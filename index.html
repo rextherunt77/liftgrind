@@ -1,0 +1,926 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover,user-scalable=no">
+<meta name="theme-color" content="#111418">
+<title>LIFTGrind</title>
+<meta name="claude:search" content="LIFTGrind is a phone barbell tracker for Olympic weightlifting. Tap the barbell end and it follows the end cap live, drawing the bar path, drift from a vertical start line, bar speed and rep count. After a set, a results graph with a draggable cursor shows height, speed and lift phase at any moment. Dark sports-app look, like a bar path or velocity tracker.">
+<style>
+:root{--bg:#111418;--card:#1b2027;--line:#2a313b;--txt:#e9edf2;--mut:#8a95a3;--acc:#ff8c00;--acc2:#3fb6ff;--ok:#3ccf7a;--warn:#ffc53d;--bad:#ff5a5a;color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+html,body{margin:0;background:var(--bg);color:var(--txt);font:15px/1.4 -apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,sans-serif;overflow-x:clip}
+body{max-width:820px;margin:auto;padding:env(safe-area-inset-top) 0 env(safe-area-inset-bottom)}
+button,select,input{font:inherit;color:var(--txt);background:var(--card);border:1px solid var(--line);border-radius:12px;min-height:44px;padding:0 14px}
+button{font-weight:600;cursor:pointer}
+button.pri{background:var(--acc);border-color:var(--acc);color:#14171c}
+button:focus-visible,select:focus-visible,input:focus-visible{outline:2px solid var(--acc2);outline-offset:2px}
+button:disabled{opacity:.4}
+header{display:flex;align-items:center;gap:8px;padding:8px 10px}
+.logo{font-weight:800;font-size:20px;letter-spacing:.5px;margin-right:auto}.logo b{color:var(--acc)}
+header select{max-width:46vw}
+.ic{width:44px;padding:0;display:grid;place-items:center}
+#stage{position:relative;height:min(60vh,62svh);min-height:300px;background:#000;overflow:hidden;touch-action:none;user-select:none;-webkit-user-select:none}
+#stage video{position:absolute;inset:0;width:100%;height:100%;object-fit:contain}
+#ov{position:absolute;inset:0;width:100%;height:100%}
+#hud{position:absolute;left:8px;top:8px;display:flex;gap:6px;flex-wrap:wrap;pointer-events:none;max-width:calc(100% - 16px)}
+.tile{background:rgba(17,20,24,.78);border-radius:12px;padding:4px 10px;min-width:64px}
+.tile small{display:block;color:var(--mut);font-size:12px}
+.tile span{font-size:24px;font-weight:800;font-variant-numeric:tabular-nums;line-height:1.1}
+.tile span i{font-style:normal;font-size:13px;font-weight:600;color:var(--mut);margin-left:2px}
+#banner{position:absolute;left:8px;right:8px;top:70px;pointer-events:none;display:flex;flex-direction:column;gap:6px;align-items:flex-start}
+.msg{background:rgba(17,20,24,.85);border-left:4px solid var(--acc2);border-radius:10px;padding:6px 10px;font-size:14px}
+.msg.w{border-color:var(--warn)}.msg.b{border-color:var(--bad)}.msg.g{border-color:var(--ok)}
+#card{position:absolute;left:8px;right:8px;bottom:8px;background:rgba(17,20,24,.9);border:1px solid var(--line);border-radius:14px;padding:8px 10px;display:none;pointer-events:none}
+#card h3{margin:0 0 4px;font-size:16px}
+#card dl{display:grid;grid-template-columns:auto auto auto auto;gap:1px 10px;margin:0;font-size:14px}
+#card dt{color:var(--mut)}#card dd{margin:0;text-align:right;font-weight:700;font-variant-numeric:tabular-nums}
+.dot{display:inline-block;width:10px;height:10px;border-radius:50%;margin-right:5px;vertical-align:0}
+.g{color:var(--ok)}.a{color:var(--warn)}.r{color:var(--bad)}
+.dg{background:var(--ok)}.da{background:var(--warn)}.dr{background:var(--bad)}
+#start{position:absolute;inset:0;display:flex;flex-direction:column;justify-content:center;gap:12px;padding:20px;background:radial-gradient(circle at 50% 38%,#202833,#0b0d10 70%)}
+#start h1{margin:0;font-size:34px;line-height:1.05}#start h1 b{color:var(--acc)}
+#start p{margin:0;color:var(--mut)}
+#start .row{display:flex;gap:8px;flex-wrap:wrap}
+#start ul{margin:0;padding-left:18px;color:var(--mut);font-size:14px}
+#controls{display:flex;gap:6px;flex-wrap:wrap;padding:8px 10px}
+#controls .sp{flex:1}
+#gwrap{padding:0 10px}
+#graph{width:100%;height:clamp(110px,20vh,180px);display:block;background:var(--card);border-radius:12px}
+.leg{display:flex;gap:14px;font-size:13px;color:var(--mut);padding:4px 2px}.leg i{display:inline-block;width:14px;height:3px;border-radius:2px;margin-right:5px;vertical-align:3px}
+#res{display:none;padding:0 10px 30px}
+#res h2{font-size:22px;margin:14px 0 6px}
+#pathc{width:100%;display:block;background:#000;border-radius:12px;touch-action:none}
+#rg{width:100%;height:220px;display:block;background:var(--card);border-radius:12px;touch-action:none;cursor:crosshair}
+#tip{font-size:14px;margin:6px 0;font-variant-numeric:tabular-nums;min-height:2.8em}
+#tip b{color:var(--acc)}
+#keys{display:flex;flex-direction:column;gap:6px;margin:8px 0}
+#keys div{display:flex;gap:6px;flex-wrap:wrap;align-items:center}
+#keys button{min-height:36px;padding:0 10px;font-size:13px;border-radius:18px}
+.scroll{overflow-x:auto}
+table{border-collapse:collapse;width:100%;font-size:14px;font-variant-numeric:tabular-nums}
+th,td{padding:6px 8px;border-bottom:1px solid var(--line);text-align:right;white-space:nowrap}
+th:first-child,td:first-child{text-align:left}
+th{color:var(--mut);font-weight:600}
+.note{color:var(--mut);font-size:13px}
+#dlg{position:fixed;inset:0;background:rgba(0,0,0,.6);display:none;align-items:center;justify-content:center;padding:16px;z-index:9}
+#dlg>div{background:var(--card);border:1px solid var(--line);border-radius:16px;padding:16px;width:min(420px,100%);max-height:90vh;overflow:auto}
+#dlg h2{margin:0 0 10px;font-size:20px}
+#dlg label{display:grid;grid-template-columns:1fr 120px;align-items:center;gap:8px;margin:8px 0}
+#dlg input,#dlg select{font-size:16px;width:100%;background:var(--bg)}
+#dlg .row{display:flex;gap:8px;justify-content:flex-end;margin-top:12px}
+.hide{display:none!important}
+@media (prefers-reduced-motion:reduce){*{transition:none!important;animation:none!important}}
+</style>
+</head>
+<body>
+<header>
+  <div class="logo">LIFT<b>Grind</b></div>
+  <select id="lift" aria-label="Lift">
+    <option value="clean">Clean</option><option value="pclean">Power clean</option><option value="hclean">Hang clean</option>
+    <option value="snatch">Snatch</option><option value="psnatch">Power snatch</option><option value="hsnatch">Hang snatch</option>
+  </select>
+  <button class="ic" id="setBtn" aria-label="Settings"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.7 1.7 0 0 0 .3 1.8l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-1.8-.3 1.7 1.7 0 0 0-1 1.5V21a2 2 0 1 1-4 0v-.1a1.7 1.7 0 0 0-1.1-1.5 1.7 1.7 0 0 0-1.8.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.7 1.7 0 0 0 .3-1.8 1.7 1.7 0 0 0-1.5-1H3a2 2 0 1 1 0-4h.1a1.7 1.7 0 0 0 1.5-1.1 1.7 1.7 0 0 0-.3-1.8l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.7 1.7 0 0 0 1.8.3H9a1.7 1.7 0 0 0 1-1.5V3a2 2 0 1 1 4 0v.1a1.7 1.7 0 0 0 1 1.5 1.7 1.7 0 0 0 1.8-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.7 1.7 0 0 0-.3 1.8V9a1.7 1.7 0 0 0 1.5 1H21a2 2 0 1 1 0 4h-.1a1.7 1.7 0 0 0-1.5 1z"/></svg></button>
+</header>
+
+<div id="live">
+  <div id="stage">
+    <video id="vid" playsinline muted></video>
+    <canvas id="ov"></canvas>
+    <div id="hud" class="hide">
+      <div class="tile"><small>Reps</small><span id="hReps">0</span></div>
+      <div class="tile"><small>Speed</small><span id="hSpd">–<i>m/s</i></span></div>
+      <div class="tile"><small>Height</small><span id="hH">–<i>cm</i></span></div>
+      <div class="tile"><small>Drift</small><span id="hDrift">–<i>cm</i></span></div>
+    </div>
+    <div id="card"></div>
+    <div id="banner"></div>
+    <div id="start">
+      <h1>LIFT<b>Grind</b></h1>
+      <p>Live bar path, speed and reps from the end of the barbell.</p>
+      <div class="row"><button class="pri" id="camBtn">Start camera</button><button id="fileBtn">Test with a video</button></div>
+      <ul>
+        <li>Phone on a tripod, side-on, lens at hip height and level.</li>
+        <li>Step back 3–4 m so the bar stays in frame overhead.</li>
+        <li>With the bar on the floor, tap the centre of the near end cap.</li>
+      </ul>
+      <p class="note">Video stays on this phone. Nothing is uploaded.</p>
+    </div>
+  </div>
+  <div id="controls" class="hide">
+    <button id="playBtn" class="hide">Play</button>
+    <span id="ringL" class="hide note" style="align-self:center">Ring</span><button id="ringM" class="hide ic" aria-label="Smaller plate ring">−</button>
+    <button id="ringP" class="hide ic" aria-label="Larger plate ring">+</button>
+    <span class="sp"></span>
+    <button id="newBtn">New set</button>
+    <button class="pri" id="finBtn">Finish set</button>
+  </div>
+  <div id="gwrap" class="hide">
+    <canvas id="graph"></canvas>
+    <div class="leg"><span><i style="background:var(--acc2)"></i>Vertical speed</span><span><i style="background:var(--warn)"></i>Horizontal speed</span></div>
+  </div>
+</div>
+
+<section id="res">
+  <div style="display:flex;align-items:center;gap:8px"><h2 style="margin-right:auto">Set results</h2><button id="backBtn">Back to camera</button></div>
+  <div class="scroll"><table id="repTable"></table></div>
+  <p class="note" id="resNote"></p>
+  <canvas id="rg"></canvas>
+  <div class="leg"><span><i style="background:var(--acc2)"></i>Vertical m/s</span><span><i style="background:var(--warn)"></i>Horizontal m/s</span><span><i style="background:#6b7684"></i>Height</span></div>
+  <div id="tip">Drag along the graph.</div>
+  <div id="keys"></div>
+  <canvas id="pathc"></canvas>
+  <p class="note">Phases come from the bar alone: first pull ends at the bar's furthest point back, second pull at peak speed, turnover at max height. Pose tracking (step 3) will refine them.</p>
+</section>
+
+<div id="dlg" role="dialog" aria-modal="true" aria-labelledby="dlgT"><div>
+  <h2 id="dlgT">Settings</h2>
+  <label>Plate diameter (mm)<input id="sPlate" type="number" inputmode="numeric" min="200" max="500"></label>
+  <label>Lifter height (cm, optional)<input id="sHeight" type="number" inputmode="numeric" min="100" max="230" placeholder="–"></label>
+  <label>Drift green up to (cm)<input id="sGreen" type="number" inputmode="decimal" step="0.5"></label>
+  <label>Drift amber up to (cm)<input id="sAmber" type="number" inputmode="decimal" step="0.5"></label>
+  <label>Lifter stands<select id="sFace"><option value="auto">Auto</option><option value="left">Left of bar</option><option value="right">Right of bar</option></select></label>
+  <label>Test video speed<select id="sRate"><option value="1">Normal</option><option value="0.5">Half</option><option value="0.25">Quarter</option></select></label>
+  <label>Show earlier reps<select id="sOld"><option value="1">Faded</option><option value="0">Hidden</option></select></label>
+  <div class="row"><button id="sCancel">Cancel</button><button class="pri" id="sSave">Save</button></div>
+</div></div>
+
+<input type="file" id="file" accept="video/*" class="hide">
+
+<script>
+// LIFTGrind core: plate measurement, end-cap tracker, rep detection, rep metrics.
+// Pure JS, no DOM, so it runs in the browser and in Node for testing.
+const LG = (() => {
+  // ---------- image helpers ----------
+  function toGray(rgba, w, h, out) {
+    const n = w * h; out = out && out.length === n ? out : new Float32Array(n);
+    for (let i = 0, j = 0; i < n; i++, j += 4) out[i] = (rgba[j] * 77 + rgba[j + 1] * 150 + rgba[j + 2] * 29) / 256;
+    return out;
+  }
+  function bil(g, w, h, x, y) {
+    if (x < 0 || y < 0 || x > w - 1.001 || y > h - 1.001) return NaN;
+    const x0 = x | 0, y0 = y | 0, fx = x - x0, fy = y - y0, i = y0 * w + x0;
+    return (g[i] * (1 - fx) + g[i + 1] * fx) * (1 - fy) + (g[i + w] * (1 - fx) + g[i + w + 1] * fx) * fy;
+  }
+  function median(a) { if (!a.length) return NaN; const s = a.slice().sort((p, q) => p - q), m = s.length >> 1; return s.length % 2 ? s[m] : (s[m - 1] + s[m]) / 2; }
+  function fitCircle(pts) { // Kasa least squares
+    let sx = 0, sy = 0, sxx = 0, syy = 0, sxy = 0, sxz = 0, syz = 0, sz = 0; const n = pts.length;
+    if (n < 5) return null;
+    for (const [x, y] of pts) { const z = x * x + y * y; sx += x; sy += y; sxx += x * x; syy += y * y; sxy += x * y; sxz += x * z; syz += y * z; sz += z; }
+    const A = [[sxx, sxy, sx], [sxy, syy, sy], [sx, sy, n]], B = [-sxz, -syz, -sz];
+    const det = m => m[0][0] * (m[1][1] * m[2][2] - m[1][2] * m[2][1]) - m[0][1] * (m[1][0] * m[2][2] - m[1][2] * m[2][0]) + m[0][2] * (m[1][0] * m[2][1] - m[1][1] * m[2][0]);
+    const D = det(A); if (Math.abs(D) < 1e-9) return null;
+    const sol = [0, 1, 2].map(c => det(A.map((r, i) => r.map((v, j) => (j === c ? B[i] : v)))) / D);
+    const cx = -sol[0] / 2, cy = -sol[1] / 2, r2 = cx * cx + cy * cy - sol[2];
+    return r2 > 0 ? { cx, cy, r: Math.sqrt(r2) } : null;
+  }
+
+  function circ3(a, b, c) {
+    const ax = a[0], ay = a[1], bx = b[0], by = b[1], cx = c[0], cy = c[1];
+    const d = 2 * (ax * (by - cy) + bx * (cy - ay) + cx * (ay - by)); if (Math.abs(d) < 1e-6) return null;
+    const a2 = ax * ax + ay * ay, b2 = bx * bx + by * by, c2 = cx * cx + cy * cy;
+    const ux = (a2 * (by - cy) + b2 * (cy - ay) + c2 * (ay - by)) / d, uy = (a2 * (cx - bx) + b2 * (ax - cx) + c2 * (bx - ax)) / d;
+    return { cx: ux, cy: uy, r: Math.hypot(ax - ux, ay - uy) };
+  }
+  // ---------- plate measurement (on tap) ----------
+  // Casts rays from the tapped point, votes for a circular edge, picks the largest
+  // consistent circle (the plate edge rather than the sleeve), then fits it.
+  function measurePlate(g, w, h, px, py) {
+    const N = 64, rMin = Math.max(5, Math.min(w, h) * 0.02), rMax = Math.min(w, h) * 0.45;
+    let cx = px, cy = py, best = null;
+    for (let iter = 0; iter < 3; iter++) {
+      const rays = [];
+      for (let k = 0; k < N; k++) {
+        const a = (k / N) * Math.PI * 2, ca = Math.cos(a), sa = Math.sin(a), prof = [];
+        for (let r = 0; r <= rMax + 3; r++) {
+          // average across 3 px perpendicular to the ray, to cut noise
+          let s = 0, c = 0;
+          for (let t = -1; t <= 1; t++) { const v = bil(g, w, h, cx + ca * r - sa * t, cy + sa * r + ca * t); if (v === v) { s += v; c++; } }
+          prof.push(c ? s / c : NaN);
+        }
+        const peaks = [];
+        let mx = 0; const d = [];
+        for (let r = 2; r < prof.length - 2; r++) { const v = Math.abs(prof[r + 2] - prof[r - 2]); d[r] = v === v ? v : 0; if (r >= rMin && d[r] > mx) mx = d[r]; }
+        for (let r = Math.ceil(rMin); r < prof.length - 3; r++) if (d[r] >= d[r - 1] && d[r] > d[r + 1] && d[r] > Math.max(12, mx * 0.3)) peaks.push([r, d[r]]);
+        rays.push({ ca, sa, peaks });
+      }
+      // RANSAC circle over the edge points (each ray keeps its 4 strongest edges)
+      const P = [];
+      rays.forEach((ry, k) => { ry.peaks.sort((p, q) => q[1] - p[1]).slice(0, 4).forEach(([r]) => P.push([cx + ry.ca * r, cy + ry.sa * r, k])); });
+      if (P.length < 10) break;
+      let seed = 12345; const rnd = () => (seed = (seed * 1103515245 + 12345) & 0x7fffffff) / 0x7fffffff;
+      const score = (c) => { const tol = Math.max(1.5, c.r * 0.04), hit = new Uint8Array(N); let n = 0; for (const p of P) if (!hit[p[2]] && Math.abs(Math.hypot(p[0] - c.cx, p[1] - c.cy) - c.r) <= tol) { hit[p[2]] = 1; n++; } return n; };
+      const found = [];
+      for (let it = 0; it < 2500; it++) {
+        const a1 = P[(rnd() * P.length) | 0], a2 = P[(rnd() * P.length) | 0], a3 = P[(rnd() * P.length) | 0];
+        if (a1[2] === a2[2] || a1[2] === a3[2] || a2[2] === a3[2]) continue;
+        const c = circ3(a1, a2, a3);
+        if (!c || c.r < rMin || c.r > rMax || Math.hypot(c.cx - px, c.cy - py) > 0.6 * c.r) continue;
+        c.s = score(c); found.push(c);
+      }
+      if (!found.length) break;
+      found.sort((p, q) => q.s - p.s);
+      let pick = found[0];
+      // tapped on the end cap? prefer a clearly larger circle (the plate) if nearly as well supported
+      const big = found.filter(c => c.r >= pick.r * 3 && c.s >= pick.s * 0.8 && Math.hypot(c.cx - pick.cx, c.cy - pick.cy) < pick.r * 1.5);
+      if (big.length) pick = big[0];
+      if (pick.s < N * 0.3) break;
+      const tol = Math.max(1.5, pick.r * 0.06), pts = [], radH = [], radV = [];
+      for (const p of P) { const d = Math.hypot(p[0] - pick.cx, p[1] - pick.cy); if (Math.abs(d - pick.r) <= tol) { pts.push([p[0], p[1]]); const a = Math.atan2(p[1] - pick.cy, p[0] - pick.cx); if (Math.abs(Math.cos(a)) > 0.85) radH.push(d); if (Math.abs(Math.sin(a)) > 0.85) radV.push(d); } }
+      const fit = fitCircle(pts);
+      if (!fit) break;
+      best = { cx: fit.cx, cy: fit.cy, r: fit.r, support: pick.s / N, rx: median(radH), ry: median(radV) };
+      if (Math.hypot(fit.cx - cx, fit.cy - cy) < 0.5) break;
+      cx = fit.cx; cy = fit.cy;
+    }
+    return best;
+  }
+
+  // ---------- template tracker ----------
+  function makeTemplate(g, w, h, cx, cy, R) {
+    const rt = R * 1.15, off = [], wt = [];
+    for (let dy = -Math.ceil(rt); dy <= Math.ceil(rt); dy++) for (let dx = -Math.ceil(rt); dx <= Math.ceil(rt); dx++) {
+      const d = Math.hypot(dx, dy); if (d > rt) continue;
+      off.push(dx, dy);
+      wt.push(d > R * 0.85 ? 2 : 1); // weight the plate edge ring more
+    }
+    const t = { off: Int16Array.from(off), wt: Float32Array.from(wt), n: wt.length, R, v: new Float32Array(wt.length) };
+    const raw = patch(g, w, h, t, Math.round(cx), Math.round(cy));
+    if (!raw) return null;
+    setVals(t, raw);
+    t.v0 = t.v.slice();
+    return t;
+  }
+  function patch(g, w, h, t, cx, cy, sc) {
+    const out = new Float32Array(t.n); sc = sc || 1;
+    for (let i = 0; i < t.n; i++) { const x = Math.round(cx + t.off[2 * i] * sc), y = Math.round(cy + t.off[2 * i + 1] * sc); if (x < 0 || y < 0 || x >= w || y >= h) return null; out[i] = g[y * w + x]; }
+    return out;
+  }
+  function setVals(t, raw) { // zero-mean weighted, unit norm
+    let sw = 0, m = 0; for (let i = 0; i < t.n; i++) { m += raw[i] * t.wt[i]; sw += t.wt[i]; } m /= sw;
+    let ss = 0; for (let i = 0; i < t.n; i++) { const v = (raw[i] - m) * t.wt[i]; t.v[i] = v; ss += v * (raw[i] - m); }
+    const s = Math.sqrt(ss) || 1; for (let i = 0; i < t.n; i++) t.v[i] /= s;
+  }
+  // weighted NCC with partial overlap; returns {c, frac}
+  function nccAt(g, w, h, t, tv, cx, cy, sc) {
+    let n = 0, sw = 0, sx = 0, sxx = 0, sxt = 0, st = 0, stt = 0; sc = sc || 1;
+    for (let i = 0; i < t.n; i++) {
+      const x = sc === 1 ? cx + t.off[2 * i] : Math.round(cx + t.off[2 * i] * sc), y = sc === 1 ? cy + t.off[2 * i + 1] : Math.round(cy + t.off[2 * i + 1] * sc);
+      if (x < 0 || y < 0 || x >= w || y >= h) continue;
+      const p = g[y * w + x], wt = t.wt[i], tvi = tv[i] / wt; // tv already weighted; recover unweighted template
+      n++; sw += wt; sx += wt * p; sxx += wt * p * p; st += wt * tvi; stt += wt * tvi * tvi; sxt += wt * p * tvi;
+    }
+    const frac = n / t.n; if (frac < 0.45 || sw === 0) return { c: -1, frac };
+    const vx = sxx - sx * sx / sw, vt = stt - st * st / sw, cov = sxt - sx * st / sw;
+    if (vx <= 1e-6 || vt <= 1e-12) return { c: 0, frac };
+    // partial overlap at the frame edge is easy to fake: penalise it
+    return { c: cov / Math.sqrt(vx * vt) - 0.5 * (1 - frac), frac };
+  }
+  function search(g, w, h, t, tv, px, py, S, step, sc) {
+    let best = { c: -2, x: px, y: py, sc };
+    const x0 = Math.round(px), y0 = Math.round(py);
+    for (let dy = -S; dy <= S; dy += step) for (let dx = -S; dx <= S; dx += step) {
+      const r = nccAt(g, w, h, t, tv, x0 + dx, y0 + dy, sc);
+      if (r.c > best.c) best = { c: r.c, x: x0 + dx, y: y0 + dy, frac: r.frac, sc };
+    }
+    return best;
+  }
+  function refine(g, w, h, t, tv, b) {
+    let cur = b; const sc = b.sc || 1;
+    for (let k = 0; k < 3; k++) {
+      const s = search(g, w, h, t, tv, cur.x, cur.y, 1, 1, sc);
+      if (s.x === cur.x && s.y === cur.y) { cur = s; break; } cur = s;
+    }
+    // sub-pixel parabola fit
+    const f = (dx, dy) => nccAt(g, w, h, t, tv, cur.x + dx, cur.y + dy, sc).c;
+    const c0 = cur.c, l = f(-1, 0), r = f(1, 0), u = f(0, -1), d = f(0, 1);
+    const sx = (l - r) / (2 * (l - 2 * c0 + r)), sy = (u - d) / (2 * (u - 2 * c0 + d));
+    return { sc, c: cur.c, frac: cur.frac, x: cur.x + (Math.abs(sx) < 1 ? sx : 0), y: cur.y + (Math.abs(sy) < 1 ? sy : 0) };
+  }
+
+  // Tracker works on a down-scaled gray image where the plate radius is ~RW px.
+  const RW = 16;
+  function Tracker() {
+    this.t = null; this.pos = null; this.vel = [0, 0]; this.lostN = 0; this.q = 0;
+  }
+  Tracker.prototype.lock = function (g, w, h, cx, cy, R) { // all in work coords
+    this.t = makeTemplate(g, w, h, cx, cy, R);
+    if (!this.t) return false;
+    this.pos = [cx, cy]; this.vel = [0, 0]; this.lostN = 0; this.q = 2; this.c = 1; this.sc = 1; this.bank = [this.t.v0]; this.nAd = 0; this.lastGood = [cx, cy];
+    return true;
+  };
+  // returns {x,y,q,c}; q: 2 locked, 1 guessing (blur), 0 lost
+  Tracker.prototype.step = function (g, w, h) {
+    const t = this.t; if (!t) return null;
+    const R = t.R;
+    if (this.lostN < 6) {
+      const sp = Math.hypot(this.vel[0], this.vel[1]), sc = this.sc;
+      const px = this.pos[0] + this.vel[0], py = this.pos[1] + this.vel[1];
+      const S = Math.min(Math.round(R * 1.5), Math.round(R * 0.45 + sp * 0.3 + 2 + this.lostN * R * 0.25));
+      const run = (tv) => {
+        let b = refine(g, w, h, t, tv, search(g, w, h, t, tv, px, py, S, S > 6 ? 2 : 1, sc));
+        // plate size changes with distance/angle: try slightly smaller and larger
+        for (const f of [0.92, 1.08]) { const s2 = sc * f; if (s2 < 0.5 || s2 > 2) continue; const b2 = refine(g, w, h, t, tv, Object.assign({}, b, { sc: s2 })); if (b2.c > b.c + 0.01) b = b2; }
+        return b;
+      };
+      let b = run(t.v);
+      if (b.c < 0.6) { const b0 = run(t.v0); if (b0.c > b.c) b = b0; }
+      // a far jump from the prediction needs a clearly good match
+      const jump = Math.hypot(b.x - px, b.y - py) / (R * sc);
+      // the bar cannot move more than ~0.4 plate radii per frame beyond the prediction
+      if ((jump > 0.6 + this.lostN * 0.2) || (this.lostN > 0 && b.c < 0.7)) b.c = Math.min(b.c, 0.3);
+      const okC = b.c >= 0.5, guessC = b.c >= 0.32;
+      if (okC || guessC) {
+        const nv = [b.x - this.pos[0], b.y - this.pos[1]];
+        if (this.lostN > 0) { this.vel = [nv[0] / (this.lostN + 1), nv[1] / (this.lostN + 1)]; }
+        else this.vel = [this.vel[0] * 0.3 + nv[0] * 0.7, this.vel[1] * 0.3 + nv[1] * 0.7];
+        this.pos = [b.x, b.y]; this.lastGood = this.pos; this.lostN = 0; this.q = okC && b.frac > 0.8 ? 2 : 1; this.c = b.c; this.sc = this.sc * 0.5 + b.sc * 0.5;
+        if (b.c > 0.6 && jump < 0.35 && b.frac > 0.98) { // adapt template slowly
+          const raw = patch(g, w, h, t, b.x, b.y, b.sc);
+          if (raw) { const old = t.v.slice(); setVals(t, raw); for (let i = 0; i < t.n; i++) t.v[i] = old[i] * 0.76 + t.v[i] * 0.2 + t.v0[i] * 0.04;
+            if (++this.nAd % 8 === 0) { this.bank.push(t.v.slice()); if (this.bank.length > 6) this.bank.shift(); } }
+        }
+        return { x: b.x, y: b.y, q: this.q, c: b.c, sc: this.sc };
+      }
+      this.lostN++; this.q = 0; this.c = b.c;
+      // keep coasting the prediction a few frames (gravity pulls it down)
+      this.pos = [this.pos[0] + this.vel[0], this.pos[1] + this.vel[1]];
+      this.vel = [this.vel[0] * 0.9, this.vel[1] * 0.9 + 0.08 * R];
+      return { x: NaN, y: NaN, q: 0, c: b.c, px: this.pos[0], py: this.pos[1] };
+    }
+    // lost for a while: re-acquire every 3rd frame with the saved good templates,
+    // first near where the bar was lost, then over the whole frame
+    this.lostN++;
+    if (this.lostN % 3 === 0) {
+      const far = this.lostN > 30, st = Math.max(2, Math.round(R / 5));
+      const x0 = far ? 0 : Math.max(0, this.lastGood[0] - 3 * R), x1 = far ? w : Math.min(w, this.lastGood[0] + 3 * R);
+      const y0 = far ? 0 : Math.max(0, this.lastGood[1] - 3 * R), y1 = far ? h : Math.min(h, this.lastGood[1] + 4 * R);
+      let best = { c: -2 };
+      for (const tv of this.bank) for (const sc of [0.85, 1, 1.15, 1.3]) for (let y = y0; y < y1; y += st) for (let x = x0; x < x1; x += st) {
+        const r = nccAt(g, w, h, t, tv, x, y, sc);
+        if (r.c > best.c) best = { c: r.c, x, y, frac: r.frac, sc, tv };
+      }
+      if (best.c > 0.45) {
+        const b = refine(g, w, h, t, best.tv, best);
+        if (b.c > 0.7) { this.pos = [b.x, b.y]; this.vel = [0, 0]; this.lostN = 0; this.q = 2; this.c = b.c; this.sc = b.sc; t.v.set(best.tv); return { x: b.x, y: b.y, q: 2, c: b.c, sc: b.sc }; }
+      }
+    }
+    this.q = 0;
+    return { x: NaN, y: NaN, q: 0, c: -1 };
+  };
+
+  // ---------- kinematics ----------
+  // velocity by local linear regression over good samples within +-half window (s)
+  function slope(S, i, key, back, fwd) {
+    let n = 0, st = 0, sv = 0, stt = 0, stv = 0; const t0 = S[i].t;
+    for (let j = i - back; j <= i + fwd; j++) {
+      const s = S[j]; if (!s || !s.q) continue;
+      const dt = s.t - t0; n++; st += dt; sv += s[key]; stt += dt * dt; stv += dt * s[key];
+    }
+    if (n < 2) return NaN;
+    const d = n * stt - st * st; return d > 1e-9 ? (n * stv - st * sv) / d : NaN;
+  }
+
+  // ---------- session: samples + rep detection ----------
+  // Units: px in full-res video coords; cm via cmPerPx; heights from floor, up positive.
+  function Session(cfg) {
+    this.cfg = cfg; this.S = []; this.reps = []; this.state = 'idle'; this.rep = null;
+    this.rest = null; this.events = [];
+  }
+  Session.prototype.setScale = function (Rpx, plateMm, y) {
+    this.Rpx = Rpx; this.cm = (plateMm / 20) / Rpx; // cm per px
+    if (this.floorY == null || y + Rpx > this.floorY) this.floorY = y + Rpx;
+  };
+  Session.prototype.add = function (t, x, y, q, frameH) {
+    const S = this.S, i = S.length, s = { t, x, y, q, h: NaN, vy: NaN, vx: NaN };
+    if (q) s.h = (this.floorY - y) * this.cm;
+    S.push(s);
+    if (q) {
+      // live speed: regression over this + 2 previous samples (3 frames)
+      s.vy = -slope(S, i, 'y', 2, 0) * this.cm / 100; s.vx = slope(S, i, 'x', 2, 0) * this.cm / 100;
+    }
+    this.frameH = frameH;
+    this._detect(i);
+    s.rep = (this.state === 'up' || this.state === 'drop') && this.rep ? this.rep.n : 0;
+    return s;
+  };
+  Session.prototype.still = function (i) {
+    const S = this.S, t1 = S[i].t; let j = i, mx = 0, my = 0, n = 0;
+    while (j >= 0 && t1 - S[j].t <= 0.35) { if (!S[j].q) return false; mx += S[j].x; my += S[j].y; n++; j--; }
+    if (j < 0 || n < 4) return false;
+    mx /= n; my /= n; let d = 0;
+    for (let k = j + 1; k <= i; k++) d = Math.max(d, Math.hypot(S[k].x - mx, S[k].y - my));
+    return d * this.cm < 1.5;
+  };
+  Session.prototype._detect = function (i) {
+    const S = this.S, s = S[i], st = this.state;
+    const isStill = s.q && this.still(i);
+    if (isStill) {
+      // floor = lowest rest position + plate radius
+      if (s.y + this.Rpx > this.floorY + this.Rpx * 0.25) { this.floorY = s.y + this.Rpx; this._rescaleH(); }
+      if (st === 'idle' || st === 'recover' || st === 'armed') { this.state = 'armed'; this.rest = { i, x: s.x, h: s.h, t: s.t }; }
+    }
+    if (this.state === 'armed' && s.q && s.vy > 0.4 && s.h > this.rest.h + 3) {
+      let lift = this.rest.i;
+      for (let k = this.rest.i; k <= i; k++) if (S[k].q && Math.abs(S[k].h - this.rest.h) > 1.5) { lift = k; break; }
+      this.rep = { n: this.reps.length + 1, restIdx: this.rest.i, liftIdx: lift, x0: this.rest.x, h0: this.rest.h, maxH: s.h, maxIdx: i, peakOut: false, t0: S[lift].t };
+      this.state = 'up'; this.events.push({ type: 'start', rep: this.rep });
+      for (let k = lift; k < i; k++) S[k].rep = this.rep.n;
+      return;
+    }
+    const r = this.rep;
+    if (this.state === 'up') {
+      if (s.q) {
+        if (s.h > r.maxH) { r.maxH = s.h; r.maxIdx = i; }
+        if (s.h < r.maxH - 4) { this.state = 'drop'; r.minH = s.h; r.minIdx = i; r.fallN = 0; }
+      } else {
+        const last = this._lastGood(i);
+        if (last && last.y < this.frameH * 0.15 && last.vy > 0) r.peakOut = true;
+      }
+      if (s.t - r.t0 > 5) { this.state = 'idle'; this.rep = null; }
+      return;
+    }
+    if (this.state === 'drop' && s.q) {
+      if (s.h < r.minH) { r.minH = s.h; r.minIdx = i; }
+      if (s.vy > -0.1 && i - r.minIdx >= 1) { this._finish(r.minIdx); }
+      else if (s.t - r.t0 > 6) this._finish(r.minIdx);
+    }
+  };
+  Session.prototype._lastGood = function (i) { for (let j = i; j >= 0; j--) if (this.S[j].q) return this.S[j]; return null; };
+  Session.prototype._rescaleH = function () { for (const s of this.S) if (s.q) s.h = (this.floorY - s.y) * this.cm; for (const r of this.reps) Object.assign(r, this.metrics(r)); };
+  Session.prototype._finish = function (catchIdx) {
+    const r = this.rep; r.catchIdx = catchIdx; this.state = 'recover'; this.rep = null;
+    if (!r.peakOut && r.maxH - r.h0 < 20) { for (const s of this.S) if (s.rep === r.n) s.rep = 0; return; } // too small to be a lift
+    for (let k = catchIdx + 1; k < this.S.length; k++) this.S[k].rep = 0;
+    Object.assign(r, this.metrics(r));
+    this.reps.push(r); this.events.push({ type: 'rep', rep: r });
+  };
+  // centered kinematics (5 frames) used for metrics and results
+  Session.prototype.smooth = function (a, b) {
+    const S = this.S;
+    for (let i = Math.max(0, a); i <= Math.min(S.length - 1, b); i++) {
+      const s = S[i]; if (!s.q) { s.cvy = s.cvx = NaN; continue; }
+      s.cvy = -slope(S, i, 'y', 2, 2) * this.cm / 100; s.cvx = slope(S, i, 'x', 2, 2) * this.cm / 100;
+    }
+  };
+  Session.prototype.metrics = function (r) {
+    const S = this.S, cm = this.cm, a = r.liftIdx, c = r.catchIdx, g = this.cfg;
+    this.smooth(a - 3, c + 3);
+    let pv = -1, pvIdx = a;
+    for (let i = a; i <= r.maxIdx; i++) if (S[i].q && S[i].cvy > pv) { pv = S[i].cvy; pvIdx = i; }
+    // direction toward the lifter: from settings, else from first-pull drift
+    let dir = g.face === 'left' ? -1 : g.face === 'right' ? 1 : 0; // lifter on the left of bar => toward lifter is -x
+    if (!dir) {
+      let sum = 0, n = 0; const hLim = r.h0 + 0.35 * (r.maxH - r.h0);
+      for (let i = a; i <= pvIdx; i++) if (S[i].q && S[i].h < hLim) { sum += S[i].x - r.x0; n++; }
+      dir = n && Math.abs(sum / n) * cm > 0.3 ? -Math.sign(sum / n) : (this.lastDir || 1);
+      // toward lifter means "back"; back = -dir*(x-x0) ... keep convention: back(i) = -dir*(x-x0)
+    }
+    this.lastDir = dir;
+    const back = i => -dir * (S[i].x - r.x0) * cm; // + = toward lifter
+    let mb = a, mbV = 0;
+    for (let i = a; i <= pvIdx; i++) if (S[i].q && back(i) > mbV) { mbV = back(i); mb = i; }
+    let fwdMax = -Infinity, fwdIdx = mb, dx2 = 0, minBack2 = Infinity;
+    for (let i = mb; i <= r.maxIdx; i++) if (S[i].q) {
+      const f = -back(i); if (f > fwdMax) { fwdMax = f; fwdIdx = i; }
+      dx2 = Math.max(dx2, back(mb) - back(i)); minBack2 = Math.min(minBack2, back(i));
+    }
+    let dx3 = 0; for (let i = fwdIdx; i <= c; i++) if (S[i].q) dx3 = Math.max(dx3, back(i) - back(fwdIdx));
+    let dev = 0, devIdx = a; for (let i = a; i <= c; i++) if (S[i].q) { const d = Math.abs(S[i].x - r.x0) * cm; if (d > dev) { dev = d; devIdx = i; } }
+    const type = fwdMax > 1 ? 1 : minBack2 < 1.5 ? 2 : 3;
+    const out = {
+      dir, peakV: pv, peakVIdx: pvIdx, mbIdx: mb, dx1: mbV, dx2, dx3, type, dev, devIdx,
+      maxDevCol: dev <= g.green ? 'g' : dev <= g.amber ? 'a' : 'r',
+      maxH: r.peakOut ? NaN : Math.max(...S.slice(a, c + 1).filter(s => s.q).map(s => s.h)),
+      catchH: r.peakOut ? NaN : S[c].h,
+      turnover: r.peakOut ? NaN : S[r.maxIdx].t - S[pvIdx].t,
+    };
+    out.drop = out.maxH - out.catchH;
+    return out;
+  };
+  Session.prototype.phaseAt = function (i) {
+    for (let k = this.reps.length - 1; k >= 0; k--) {
+      const r = this.reps[k]; if (i < r.restIdx) continue;
+      if (i < r.liftIdx) return 'Set-up';
+      if (i < r.mbIdx) return 'First pull';
+      if (i < r.peakVIdx) return 'Second pull';
+      if (i < r.maxIdx) return 'Turnover';
+      if (i <= r.catchIdx) return 'Catch';
+      return 'Recovery';
+    }
+    return 'Set-up';
+  };
+  return { toGray, measurePlate, Tracker, Session, RW, median, nccAt };
+})();
+if (typeof module !== 'undefined') module.exports = LG;
+
+</script>
+<script>
+{
+const $ = id => document.getElementById(id);
+const vid = $('vid'), ov = $('ov'), stage = $('stage');
+const COLS = ['#ff8c00', '#3fb6ff', '#3ccf7a', '#ffc53d', '#ff6b9a', '#b388ff'];
+const LIFTS = { clean: 'Clean', pclean: 'Power clean', hclean: 'Hang clean', snatch: 'Snatch', psnatch: 'Power snatch', hsnatch: 'Hang snatch' };
+const DEF = { plate: 450, height: '', green: 5, amber: 10, face: 'auto', rate: 0.5, old: 1, lift: 'clean' };
+let cfg = Object.assign({}, DEF);
+try { Object.assign(cfg, JSON.parse(localStorage.getItem('liftgrind.v1') || '{}')); } catch (e) {}
+const save = () => { try { localStorage.setItem('liftgrind.v1', JSON.stringify(cfg)); } catch (e) {} };
+$('lift').value = cfg.lift;
+$('lift').onchange = e => { cfg.lift = e.target.value; save(); };
+
+// ---------- state ----------
+let mode = null;            // 'cam' | 'file'
+let stream = null, tracker = null, sess = null, lock = null; // lock: {R, k, ww, wh, adj}
+let work = document.createElement('canvas'), wctx = work.getContext('2d', { willReadFrequently: true });
+let meas = document.createElement('canvas'), mctx = meas.getContext('2d', { willReadFrequently: true });
+let gray = null, lastT = -1, cardTimer = 0, tilt = null, msgs = {};
+const sessCfg = () => ({ face: cfg.face, green: +cfg.green, amber: +cfg.amber });
+
+// ---------- messages ----------
+function setMsg(key, text, cls) { if (text) msgs[key] = { text, cls }; else delete msgs[key]; renderMsgs(); }
+function renderMsgs() {
+  const b = $('banner'); b.textContent = '';
+  for (const k in msgs) { const d = document.createElement('div'); d.className = 'msg ' + (msgs[k].cls || ''); d.textContent = msgs[k].text; b.appendChild(d); }
+}
+
+// ---------- sources ----------
+$('camBtn').onclick = async () => {
+  try { if (window.DeviceMotionEvent && DeviceMotionEvent.requestPermission) await DeviceMotionEvent.requestPermission(); } catch (e) {}
+  try {
+    stream = await navigator.mediaDevices.getUserMedia({ audio: false, video: { facingMode: { ideal: 'environment' }, width: { ideal: 1920 }, height: { ideal: 1080 }, frameRate: { ideal: 60 } } });
+  } catch (e) {
+    setMsg('cam', 'Camera not available here (' + (e.name || 'blocked') + '). Open LIFTGrind from its own web page, or test with a video.', 'b');
+    return;
+  }
+  mode = 'cam'; vid.srcObject = stream; vid.play();
+  try { navigator.wakeLock && navigator.wakeLock.request('screen'); } catch (e) {}
+  window.addEventListener('devicemotion', onMotion);
+  ready();
+};
+$('fileBtn').onclick = () => $('file').click();
+$('file').onchange = e => {
+  const f = e.target.files[0]; if (!f) return;
+  if (stream) { stream.getTracks().forEach(t => t.stop()); stream = null; }
+  mode = 'file'; vid.srcObject = null; vid.src = URL.createObjectURL(f); vid.loop = false;
+  vid.onloadeddata = () => { vid.pause(); vid.currentTime = 0.001; };
+  ready();
+  $('playBtn').classList.remove('hide');
+};
+let looping = false;
+function ready() {
+  $('start').classList.add('hide'); $('hud').classList.remove('hide'); $('controls').classList.remove('hide'); $('gwrap').classList.remove('hide');
+  setMsg('cam', null);
+  setMsg('aim', mode === 'file' ? 'Tap the centre of the bar end on the first frame, then press Play.' : 'Aim at the plate, then tap the centre of the bar end to lock on.');
+  resetSet(); if (!looping) { looping = true; loop(); }
+}
+$('playBtn').onclick = () => {
+  if (vid.paused) { if (vid.ended) { vid.currentTime = 0; resetSet(true); } vid.playbackRate = +cfg.rate; vid.play(); } else vid.pause();
+};
+vid.addEventListener('play', () => $('playBtn').textContent = 'Pause');
+vid.addEventListener('pause', () => $('playBtn').textContent = 'Play');
+vid.addEventListener('ended', () => { if (sess && sess.reps.length) showResults(); });
+
+// ---------- tilt check ----------
+function onMotion(e) {
+  const g = e.accelerationIncludingGravity; if (!g || g.x == null) return;
+  const roll = Math.atan2(g.x, g.y) * 180 / Math.PI, dev = Math.abs(((roll % 90) + 135) % 90 - 45);
+  const pitch = Math.atan2(g.z, Math.hypot(g.x, g.y)) * 180 / Math.PI;
+  tilt = { dev, pitch };
+  setMsg('tilt', dev > 3 ? `Phone is tilted ${dev.toFixed(0)}° sideways. Level it.` : Math.abs(pitch) > 6 ? `Lens is tilted ${Math.abs(pitch).toFixed(0)}° ${pitch > 0 ? 'up' : 'down'}. Point it straight at the bar.` : null, 'w');
+}
+
+// ---------- geometry ----------
+function vrect() {
+  const sw = stage.clientWidth, sh = stage.clientHeight, vw = vid.videoWidth || 1, vh = vid.videoHeight || 1, s = Math.min(sw / vw, sh / vh);
+  return { s, ox: (sw - vw * s) / 2, oy: (sh - vh * s) / 2, vw, vh };
+}
+const cmPx = () => sess ? sess.cm : 0;
+
+// ---------- lock on ----------
+stage.addEventListener('pointerdown', e => {
+  if (!mode || !vid.videoWidth || e.target.closest('button')) return;
+  const r = stage.getBoundingClientRect(), m = vrect();
+  const x = (e.clientX - r.left - m.ox) / m.s, y = (e.clientY - r.top - m.oy) / m.s;
+  if (x < 0 || y < 0 || x > m.vw || y > m.vh) return;
+  doLock(x, y);
+});
+function doLock(x, y) {
+  const vw = vid.videoWidth, vh = vid.videoHeight, ms = Math.min(1, 640 / Math.max(vw, vh));
+  meas.width = Math.round(vw * ms); meas.height = Math.round(vh * ms);
+  mctx.drawImage(vid, 0, 0, meas.width, meas.height);
+  const g = LG.toGray(mctx.getImageData(0, 0, meas.width, meas.height).data, meas.width, meas.height);
+  const p = LG.measurePlate(g, meas.width, meas.height, x * ms, y * ms);
+  if (!p) { setMsg('aim', 'Could not find the plate edge there. Tap the centre of the bar end again, or move closer.', 'b'); return; }
+  const R = p.r / ms, cx = p.cx / ms, cy = p.cy / ms;
+  const k = Math.min(1, LG.RW / R);
+  work.width = Math.max(8, Math.round(vw * k)); work.height = Math.max(8, Math.round(vh * k));
+  wctx.drawImage(vid, 0, 0, work.width, work.height);
+  gray = LG.toGray(wctx.getImageData(0, 0, work.width, work.height).data, work.width, work.height, gray);
+  tracker = new LG.Tracker();
+  if (!tracker.lock(gray, work.width, work.height, cx * k, cy * k, R * k)) { setMsg('aim', 'The plate is too close to the edge of the frame. Move the phone so the whole plate shows.', 'b'); tracker = null; return; }
+  lock = { R, k, adj: 1, ell: p.rx && p.ry ? Math.max(p.rx, p.ry) / Math.min(p.rx, p.ry) : 1 };
+  if (!sess || !sess.S.length) sess = new LG.Session(sessCfg());
+  sess.setScale(R, +cfg.plate, cy);
+  sess.add(mediaT(), cx, cy, 2, vh);
+  setupCheck();
+  ['ringL', 'ringM', 'ringP'].forEach(id => $(id).classList.remove('hide'));
+  draw();
+}
+function setupCheck() {
+  const mm = (cmPx() * 10).toFixed(1);
+  setMsg('aim', lock.R < 20 ? 'Plate is very small. Move the phone closer.' : `Plate found. 1 px = ${mm} mm. Floor set. ${mode === 'file' ? 'Press Play.' : 'Lift when ready.'}`, lock.R < 20 ? 'w' : 'g');
+  setMsg('ell', lock.ell > 1.1 ? 'Plate looks oval: the phone is not side-on. Turn the phone to face the plate.' : null, 'w');
+  clearTimeout(setupCheck.t); setupCheck.t = setTimeout(() => setMsg('aim', null), 6000);
+}
+function ringAdj(f) {
+  if (!lock || !sess) return; lock.adj *= f;
+  const R = lock.R * lock.adj; sess.Rpx = R; sess.cm = (+cfg.plate / 20) / R; sess.floorY = null;
+  const s0 = sess.S.find(s => s.q); sess.floorY = (sess.rest ? sess.S[sess.rest.i].y : s0 ? s0.y : 0) + R; sess._rescaleH();
+  setupCheck(); draw();
+}
+$('ringM').onclick = () => ringAdj(0.97); $('ringP').onclick = () => ringAdj(1.03);
+
+// ---------- frame loop ----------
+const mediaT = () => mode === 'file' ? vid.currentTime : performance.now() / 1000;
+const hasRVFC = 'requestVideoFrameCallback' in HTMLVideoElement.prototype;
+function loop() {
+  if (hasRVFC) vid.requestVideoFrameCallback((now, meta) => { onFrame(mode === 'file' ? meta.mediaTime : now / 1000); loop(); });
+  else requestAnimationFrame(() => { const t = mediaT(); if (t !== lastT) onFrame(t); loop(); });
+}
+function onFrame(t) {
+  if (t === lastT) return; lastT = t;
+  if (tracker && sess && !$('res').style.display.includes('block') && !(mode === 'file' && vid.paused)) {
+    wctx.drawImage(vid, 0, 0, work.width, work.height);
+    gray = LG.toGray(wctx.getImageData(0, 0, work.width, work.height).data, work.width, work.height, gray);
+    const r = tracker.step(gray, work.width, work.height), k = lock.k;
+    const last = sess.S[sess.S.length - 1];
+    if (!last || t > last.t) sess.add(t, r.x / k, r.y / k, r.q, vid.videoHeight);
+    events();
+    lostMsg(r);
+  }
+  draw();
+}
+function lostMsg(r) {
+  if (r.q) { setMsg('lost', null); return; }
+  const lg = [...sess.S].reverse().find(s => s.q);
+  if (lg && lg.y < vid.videoHeight * 0.2) setMsg('lost', 'Bar out of frame. Move the phone back so the bar stays in frame overhead.', 'w');
+  else setMsg('lost', 'Bar lost. It picks up again when the plate is back in view, or tap the bar end.', 'w');
+}
+function events() {
+  while (sess.events.length) {
+    const ev = sess.events.shift();
+    if (ev.type === 'rep') showCard(ev.rep);
+  }
+}
+
+// ---------- formatting ----------
+const f1 = v => v === v && v != null ? v.toFixed(1) : '–';
+const f2 = v => v === v && v != null ? v.toFixed(2) : '–';
+const f0 = v => v === v && v != null ? Math.round(v) + '' : '–';
+const pctH = v => cfg.height && v === v ? ` (${Math.round(v / cfg.height * 100)}%)` : '';
+const typeCol = t => t === 1 ? 'r' : t === 2 ? 'a' : 'g';
+function showCard(r) {
+  const c = $('card');
+  c.innerHTML = `<h3>Rep ${r.n} · ${LIFTS[cfg.lift]}</h3><dl>
+    <dt>Peak speed</dt><dd>${f2(r.peakV)} m/s</dd>
+    <dt>Max height</dt><dd>${r.peakOut ? 'out of frame' : f0(r.maxH) + ' cm' + pctH(r.maxH)}</dd>
+    <dt>Catch height</dt><dd>${f0(r.catchH)} cm</dd>
+    <dt>Drop under</dt><dd>${f0(r.drop)} cm</dd>
+    <dt>Max drift</dt><dd class="${r.maxDevCol}">${f1(r.dev)} cm</dd>
+    <dt>Bar path</dt><dd><span class="dot d${typeCol(r.type)}"></span>Type ${r.type}</dd>
+    <dt>Turnover (bar)</dt><dd>${r.turnover === r.turnover ? Math.round(r.turnover * 1000) + ' ms' : '–'}</dd></dl>`;
+  c.style.display = 'block'; clearTimeout(cardTimer); cardTimer = setTimeout(() => c.style.display = 'none', 4000);
+}
+
+// ---------- drawing ----------
+function sizeCanvas(c) {
+  const d = devicePixelRatio || 1, w = c.clientWidth, h = c.clientHeight;
+  if (c.width !== Math.round(w * d) || c.height !== Math.round(h * d)) { c.width = Math.round(w * d); c.height = Math.round(h * d); }
+  const x = c.getContext('2d'); x.setTransform(d, 0, 0, d, 0, 0); return x;
+}
+function drawPath(x, S, map, fromIdx, opts) {
+  // draws reps in colour, the rest thin grey; gaps dashed
+  const cur = sess.rep ? sess.rep.n : (sess.reps.length ? sess.reps[sess.reps.length - 1].n : 0);
+  let prev = null;
+  for (let i = fromIdx; i < S.length; i++) {
+    const s = S[i]; if (!s.q) continue;
+    if (prev) {
+      const gap = i - prev.i > 1, n = s.rep;
+      if (n && !opts.showOld && n !== cur) { prev = { i, s }; continue; }
+      x.globalAlpha = n ? (n === cur || opts.all ? 1 : 0.35) : 0.45;
+      x.strokeStyle = n ? COLS[(n - 1) % COLS.length] : '#c9d1d9';
+      x.lineWidth = n ? (opts.lw || 3) : 1.2;
+      x.setLineDash(gap ? [6, 6] : []);
+      const a = map(prev.s.x, prev.s.y), b = map(s.x, s.y);
+      x.beginPath(); x.moveTo(a[0], a[1]); x.lineTo(b[0], b[1]); x.stroke();
+    }
+    prev = { i, s };
+  }
+  x.globalAlpha = 1; x.setLineDash([]);
+}
+function draw() {
+  const x = sizeCanvas(ov), W = ov.clientWidth, H = ov.clientHeight; x.clearRect(0, 0, W, H);
+  if (!mode) return;
+  const m = vrect(), map = (px, py) => [m.ox + px * m.s, m.oy + py * m.s];
+  if (!tracker) { // aiming crosshair in the middle of the screen
+    const cx = W / 2, cy = H / 2, r = Math.min(W, H) * 0.12;
+    x.strokeStyle = 'rgba(255,255,255,.8)'; x.lineWidth = 1.5;
+    x.beginPath(); x.arc(cx, cy, r, 0, 7); x.moveTo(cx - r * 1.5, cy); x.lineTo(cx - r * 0.3, cy); x.moveTo(cx + r * 0.3, cy); x.lineTo(cx + r * 1.5, cy);
+    x.moveTo(cx, cy - r * 1.5); x.lineTo(cx, cy - r * 0.3); x.moveTo(cx, cy + r * 0.3); x.lineTo(cx, cy + r * 1.5); x.stroke();
+    x.beginPath(); x.arc(cx, cy, 3, 0, 7); x.fillStyle = '#fff'; x.fill();
+    hud(); drawGraph(); return;
+  }
+  const S = sess.S, cm = sess.cm;
+  // start line + drift bands
+  const ref = sess.rep || (sess.state === 'armed' && sess.rest) || sess.reps[sess.reps.length - 1];
+  const x0 = ref ? (ref.x0 != null ? ref.x0 : ref.x) : null;
+  if (x0 != null) {
+    const X = map(x0, 0)[0], px = cm ? m.s / cm : 0;
+    x.lineWidth = 1;
+    for (const [d, col] of [[+cfg.green, 'rgba(60,207,122,.35)'], [+cfg.amber, 'rgba(255,197,61,.3)']]) {
+      x.strokeStyle = col; x.setLineDash([2, 6]);
+      x.beginPath(); x.moveTo(X - d * px, 0); x.lineTo(X - d * px, H); x.moveTo(X + d * px, 0); x.lineTo(X + d * px, H); x.stroke();
+    }
+    x.strokeStyle = 'rgba(255,255,255,.75)'; x.lineWidth = 1.5; x.setLineDash([8, 6]);
+    x.beginPath(); x.moveTo(X, 0); x.lineTo(X, H); x.stroke(); x.setLineDash([]);
+  }
+  drawPath(x, S, map, 0, { showOld: +cfg.old });
+  // crosshair with rings on the bar end
+  const last = S[S.length - 1], lg = last && last.q ? last : [...S].reverse().find(s => s.q);
+  if (lg) {
+    const q = last.q, col = q === 2 ? '#3ccf7a' : q === 1 ? '#ffc53d' : '#8a95a3';
+    const [cx, cy] = map(lg.x, lg.y), Rp = lock.R * lock.adj * (tracker.sc || 1) * m.s, rc = Math.max(5, Rp * 50 / +cfg.plate);
+    x.strokeStyle = col; x.lineWidth = 2; x.setLineDash(q ? [] : [5, 5]);
+    x.beginPath(); x.arc(cx, cy, Rp, 0, 7); x.stroke();
+    x.beginPath(); x.arc(cx, cy, rc, 0, 7); x.stroke();
+    x.beginPath();
+    x.moveTo(cx - Rp * 1.25, cy); x.lineTo(cx - rc * 1.4, cy); x.moveTo(cx + rc * 1.4, cy); x.lineTo(cx + Rp * 1.25, cy);
+    x.moveTo(cx, cy - Rp * 1.25); x.lineTo(cx, cy - rc * 1.4); x.moveTo(cx, cy + rc * 1.4); x.lineTo(cx, cy + Rp * 1.25);
+    x.stroke(); x.setLineDash([]);
+    x.beginPath(); x.arc(cx, cy, 2.5, 0, 7); x.fillStyle = col; x.fill();
+  }
+  hud(); drawGraph();
+}
+function hud() {
+  if (!sess || !tracker) { $('hReps').textContent = '0'; return; }
+  const S = sess.S, last = S[S.length - 1];
+  $('hReps').textContent = sess.reps.length;
+  $('hSpd').innerHTML = (last && last.q ? f2(Math.abs(last.vy) < 0.05 ? 0 : last.vy) : '–') + '<i>m/s</i>';
+  $('hH').innerHTML = (last && last.q ? f0(last.h) : '–') + '<i>cm</i>';
+  const r = sess.rep, el = $('hDrift');
+  if (r && last && last.q) {
+    const d = Math.abs(last.x - r.x0) * sess.cm; el.className = d <= cfg.green ? 'g' : d <= cfg.amber ? 'a' : 'r'; el.innerHTML = f1(d) + '<i>cm</i>';
+  } else if (sess.reps.length) {
+    const p = sess.reps[sess.reps.length - 1]; el.className = p.maxDevCol; el.innerHTML = f1(p.dev) + '<i>cm</i>';
+  } else { el.className = ''; el.innerHTML = '–<i>cm</i>'; }
+}
+function drawGraph() {
+  const c = $('graph'), x = sizeCanvas(c), W = c.clientWidth, H = c.clientHeight; x.clearRect(0, 0, W, H);
+  const lo = -2, hi = 2.5, Y = v => 6 + (hi - v) / (hi - lo) * (H - 12);
+  x.font = '11px system-ui'; x.fillStyle = '#8a95a3'; x.strokeStyle = '#2a313b'; x.lineWidth = 1;
+  for (const v of [-2, -1, 0, 1, 2]) { x.beginPath(); x.moveTo(30, Y(v)); x.lineTo(W, Y(v)); x.stroke(); x.fillText(v, 8, Y(v) + 4); }
+  if (!sess || !sess.S.length) return;
+  const S = sess.S, tEnd = S[S.length - 1].t, span = 6, X = t => 30 + (t - (tEnd - span)) / span * (W - 36);
+  let i0 = S.length - 1; while (i0 > 0 && S[i0 - 1].t >= tEnd - span) i0--;
+  for (const [key, col] of [['vx', '#ffc53d'], ['vy', '#3fb6ff']]) {
+    x.strokeStyle = col; x.lineWidth = 2; x.beginPath(); let pen = false;
+    for (let i = i0; i < S.length; i++) { const v = S[i][key]; if (v !== v) { pen = false; continue; } const px = X(S[i].t), py = Y(Math.max(lo, Math.min(hi, v))); pen ? x.lineTo(px, py) : x.moveTo(px, py); pen = true; }
+    x.stroke();
+  }
+  for (const r of sess.reps) for (const [idx, lab] of [[r.peakVIdx, 'peak'], [r.catchIdx, 'catch']]) {
+    const s = S[idx]; if (!s || s.t < tEnd - span) continue;
+    const px = X(s.t); x.strokeStyle = 'rgba(255,140,0,.6)'; x.setLineDash([3, 3]); x.beginPath(); x.moveTo(px, 4); x.lineTo(px, H - 4); x.stroke(); x.setLineDash([]);
+    x.fillStyle = '#ff8c00'; x.fillText(lab, px + 3, 14);
+  }
+}
+
+// ---------- set control ----------
+function resetSet(keepLock) {
+  sess = null; $('card').style.display = 'none';
+  if (tracker && lock) { // keep the lock: new session from the current position
+    sess = new LG.Session(sessCfg());
+    const p = tracker.pos; sess.setScale(lock.R * lock.adj, +cfg.plate, p[1] / lock.k);
+  }
+  if (!keepLock && mode === 'file') { tracker = null; lock = null; ['ringL', 'ringM', 'ringP'].forEach(id => $(id).classList.add('hide')); }
+  hud(); draw();
+}
+$('newBtn').onclick = () => { if (mode === 'file') { vid.pause(); vid.currentTime = 0.001; resetSet(); setMsg('aim', 'Tap the centre of the bar end on the first frame, then press Play.'); } else resetSet(true); };
+$('finBtn').onclick = () => { if (mode === 'file') vid.pause(); if (sess && sess.S.length) showResults(); else setMsg('aim', 'No set yet. Lock on to the bar end and lift first.', 'w'); };
+$('backBtn').onclick = () => { $('res').style.display = 'none'; $('live').classList.remove('hide'); resetSet(true); draw(); };
+
+// ---------- results ----------
+let snap = null, cur = 0, X0 = 0, X1 = 1, rgMap = null;
+function showResults() {
+  // freeze a picture of the last frame for the bar path view
+  const vw = vid.videoWidth, vh = vid.videoHeight, s = Math.min(1, 720 / Math.max(vw, vh));
+  snap = document.createElement('canvas'); snap.width = Math.round(vw * s); snap.height = Math.round(vh * s);
+  snap.getContext('2d').drawImage(vid, 0, 0, snap.width, snap.height); snap.sc = s;
+  sess.smooth(0, sess.S.length - 1);
+  $('live').classList.add('hide'); $('res').style.display = 'block';
+  repTable(); keyChips();
+  const S = sess.S, r0 = sess.reps[0];
+  cur = r0 ? r0.peakVIdx : S.length - 1;
+  drawRes(); window.scrollTo(0, 0);
+}
+function repTable() {
+  const R = sess.reps;
+  const rows = [['Rep', 'Peak m/s', 'Max cm', 'Catch cm', 'Drop cm', 'Drift cm', 'Path', 'DX1', 'DX2', 'DX3', 'Turnover']];
+  const td = R.map(r => [
+    `<span class="dot" style="background:${COLS[(r.n - 1) % COLS.length]}"></span>${r.n}`, f2(r.peakV), r.peakOut ? 'out' : f0(r.maxH), f0(r.catchH), f0(r.drop),
+    `<span class="${r.maxDevCol}">${f1(r.dev)}</span>`, `<span class="dot d${typeCol(r.type)}"></span>${r.type}`, f1(r.dx1), f1(r.dx2), f1(r.dx3),
+    r.turnover === r.turnover ? Math.round(r.turnover * 1000) + ' ms' : '–']);
+  $('repTable').innerHTML = '<tr>' + rows[0].map(h => `<th>${h}</th>`).join('') + '</tr>' + td.map(r => '<tr>' + r.map(c => `<td>${c}</td>`).join('') + '</tr>').join('');
+  $('resNote').textContent = R.length ? `${R.length} rep${R.length > 1 ? 's' : ''} · ${LIFTS[cfg.lift]} · scale 1 px = ${(sess.cm * 10).toFixed(1)} mm. Path type 1 = bar loops forward past the start line, 2 = comes back to it, 3 = stays behind it.` : 'No full reps detected. The graph still shows everything tracked.';
+}
+function keyChips() {
+  const k = $('keys'); k.innerHTML = '';
+  for (const r of sess.reps) {
+    const d = document.createElement('div');
+    d.innerHTML = `<span class="dot" style="background:${COLS[(r.n - 1) % COLS.length]}"></span><b>Rep ${r.n}</b>`;
+    for (const [lab, idx] of [['Lift-off', r.liftIdx], ['Peak speed', r.peakVIdx], [r.peakOut ? 'Top (out of frame)' : 'Max height', r.maxIdx], ['Catch', r.catchIdx]]) {
+      const b = document.createElement('button'); b.textContent = lab; b.onclick = () => { cur = idx; drawRes(); }; d.appendChild(b);
+    }
+    k.appendChild(d);
+  }
+}
+function drawRes() { drawRG(); drawPC(); tip(); }
+function drawRG() {
+  const c = $('rg'), x = sizeCanvas(c), W = c.clientWidth, H = c.clientHeight, S = sess.S; x.clearRect(0, 0, W, H);
+  const t0 = S[0].t, t1 = S[S.length - 1].t || t0 + 1; X0 = 34; X1 = W - 34;
+  const X = t => X0 + (t - t0) / Math.max(0.01, t1 - t0) * (X1 - X0);
+  const lo = -2, hi = 2.5, Y = v => 8 + (hi - v) / (hi - lo) * (H - 26);
+  const hs = S.filter(s => s.q).map(s => s.h), hMax = Math.max(50, ...hs), YH = v => 8 + (1 - v / hMax) * (H - 26);
+  rgMap = { X, t0, t1 };
+  x.font = '11px system-ui'; x.lineWidth = 1;
+  for (const v of [-2, -1, 0, 1, 2]) { x.strokeStyle = v ? '#2a313b' : '#3a4350'; x.beginPath(); x.moveTo(X0, Y(v)); x.lineTo(X1, Y(v)); x.stroke(); x.fillStyle = '#8a95a3'; x.fillText(v, 8, Y(v) + 4); }
+  x.fillText(Math.round(hMax) + ' cm', X1 + 2, 16); x.fillText('0', X1 + 4, YH(0));
+  for (let s = Math.ceil(t0); s <= t1; s++) x.fillText((s - t0).toFixed(0) + ' s', X(s) - 6, H - 4);
+  // rep spans
+  for (const r of sess.reps) { x.fillStyle = COLS[(r.n - 1) % COLS.length] + '22'; x.fillRect(X(S[r.liftIdx].t), 4, X(S[r.catchIdx].t) - X(S[r.liftIdx].t), H - 22); }
+  // height area
+  x.fillStyle = 'rgba(107,118,132,.35)'; x.beginPath(); let pen = false, lastX = 0;
+  for (const s of S) { if (!s.q) { if (pen) { x.lineTo(lastX, YH(0)); x.closePath(); x.fill(); x.beginPath(); pen = false; } continue; } const px = X(s.t); if (!pen) { x.moveTo(px, YH(0)); } x.lineTo(px, YH(s.h)); lastX = px; pen = true; }
+  if (pen) { x.lineTo(lastX, YH(0)); x.closePath(); x.fill(); }
+  for (const [key, col] of [['cvx', '#ffc53d'], ['cvy', '#3fb6ff']]) {
+    x.strokeStyle = col; x.lineWidth = 2; x.beginPath(); let p = false;
+    for (const s of S) { const v = s[key]; if (v !== v || v == null) { p = false; continue; } const px = X(s.t), py = Y(Math.max(lo, Math.min(hi, v))); p ? x.lineTo(px, py) : x.moveTo(px, py); p = true; }
+    x.stroke();
+  }
+  // key points
+  for (const r of sess.reps) for (const idx of [r.liftIdx, r.peakVIdx, r.maxIdx, r.catchIdx]) {
+    const s = S[idx]; if (!s) continue; const px = X(s.t);
+    x.fillStyle = COLS[(r.n - 1) % COLS.length]; x.beginPath(); x.moveTo(px, H - 18); x.lineTo(px - 5, H - 10); x.lineTo(px + 5, H - 10); x.fill();
+  }
+  // cursor (same look as REPGrind results)
+  const cs = S[cur]; if (cs) { const px = X(cs.t); x.strokeStyle = '#ff8c00'; x.lineWidth = 2; x.beginPath(); x.moveTo(px, 4); x.lineTo(px, H - 18); x.stroke(); }
+}
+function drawPC() {
+  const c = $('pathc'), W = c.clientWidth, H = Math.round(W * snap.height / snap.width);
+  c.style.height = Math.min(H, innerHeight * 0.8) + 'px';
+  const x = sizeCanvas(c), h = c.clientHeight, s = h / snap.height, w2 = snap.width * s, ox = (W - w2) / 2;
+  x.clearRect(0, 0, W, h); x.globalAlpha = 0.45; x.drawImage(snap, ox, 0, w2, h); x.globalAlpha = 1;
+  const map = (px, py) => [ox + px * snap.sc * s, py * snap.sc * s], S = sess.S;
+  for (const r of sess.reps) { const X = map(r.x0, 0)[0]; x.strokeStyle = COLS[(r.n - 1) % COLS.length]; x.globalAlpha = 0.6; x.setLineDash([6, 6]); x.lineWidth = 1; x.beginPath(); x.moveTo(X, 0); x.lineTo(X, h); x.stroke(); }
+  x.setLineDash([]); x.globalAlpha = 1;
+  drawPath(x, S, map, 0, { showOld: 1, all: 1, lw: 2.5 });
+  const cs = S[cur]; let p = cs && cs.q ? cs : null;
+  if (!p) for (let d = 1; d < 30 && !p; d++) p = (S[cur - d] && S[cur - d].q && S[cur - d]) || (S[cur + d] && S[cur + d].q && S[cur + d]);
+  if (p) { const [px, py] = map(p.x, p.y); x.fillStyle = '#ff8c00'; x.strokeStyle = '#fff'; x.lineWidth = 2; x.beginPath(); x.arc(px, py, 7, 0, 7); x.fill(); x.stroke(); }
+}
+function repAt(i) { for (let k = sess.reps.length - 1; k >= 0; k--) if (i >= sess.reps[k].restIdx) return sess.reps[k]; return null; }
+function tip() {
+  const S = sess.S, s = S[cur]; if (!s) return;
+  const r = repAt(cur), t = s.t - S[0].t;
+  let side = '–';
+  if (s.q && r) { const b = -r.dir * (s.x - r.x0) * sess.cm; side = `${Math.abs(b).toFixed(1)} cm ${Math.abs(b) < 0.05 ? '' : b > 0 ? 'toward lifter' : 'away from lifter'}`; }
+  $('tip').innerHTML = `<b>${t.toFixed(2)} s</b> · ${sess.phaseAt(cur)}${r ? ' (rep ' + r.n + ')' : ''}<br>Height ${s.q ? f0(s.h) + ' cm' : 'not tracked'} · Vertical ${f2(s.cvy)} m/s · Horizontal ${f2(s.cvx)} m/s · From start line ${side}`;
+}
+function curMove(e) {
+  if (e.type === 'pointermove' && e.pointerType !== 'mouse' && !e.buttons) return;
+  if (e.type === 'pointermove' && e.pointerType === 'mouse' && !e.buttons) return;
+  const c = $('rg'), rc = c.getBoundingClientRect(), px = e.clientX - rc.left, S = sess.S;
+  const t = rgMap.t0 + (Math.max(X0, Math.min(X1, px)) - X0) / (X1 - X0) * (rgMap.t1 - rgMap.t0);
+  let lo = 0, hi = S.length - 1; while (hi - lo > 1) { const m = (lo + hi) >> 1; if (S[m].t < t) lo = m; else hi = m; }
+  cur = Math.abs(S[lo].t - t) < Math.abs(S[hi].t - t) ? lo : hi; drawRes();
+}
+$('rg').addEventListener('pointerdown', e => { $('rg').setPointerCapture(e.pointerId); curMove(e); });
+$('rg').addEventListener('pointermove', curMove);
+addEventListener('keydown', e => { if ($('res').style.display !== 'block') return; if (e.key === 'ArrowLeft') { cur = Math.max(0, cur - 1); drawRes(); } if (e.key === 'ArrowRight') { cur = Math.min(sess.S.length - 1, cur + 1); drawRes(); } });
+addEventListener('resize', () => { if ($('res').style.display === 'block') drawRes(); else draw(); });
+
+// ---------- settings ----------
+const F = { sPlate: 'plate', sHeight: 'height', sGreen: 'green', sAmber: 'amber', sFace: 'face', sRate: 'rate', sOld: 'old' };
+$('setBtn').onclick = () => { for (const id in F) $(id).value = cfg[F[id]]; $('dlg').style.display = 'flex'; };
+$('sCancel').onclick = () => $('dlg').style.display = 'none';
+$('sSave').onclick = () => {
+  for (const id in F) { const v = $(id).value; cfg[F[id]] = ['face'].includes(F[id]) ? v : v === '' ? '' : +v; }
+  if (!(cfg.plate > 100)) cfg.plate = 450; save(); $('dlg').style.display = 'none';
+  if (sess) { sess.cfg = sessCfg(); if (lock) ringAdj(1); }
+  if (mode === 'file' && !vid.paused) vid.playbackRate = +cfg.rate;
+};
+
+draw();
+}
+</script>
+</body>
+</html>

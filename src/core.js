@@ -1,0 +1,365 @@
+// LIFTGrind core: plate measurement, end-cap tracker, rep detection, rep metrics.
+// Pure JS, no DOM, so it runs in the browser and in Node for testing.
+const LG = (() => {
+  // ---------- image helpers ----------
+  function toGray(rgba, w, h, out) {
+    const n = w * h; out = out && out.length === n ? out : new Float32Array(n);
+    for (let i = 0, j = 0; i < n; i++, j += 4) out[i] = (rgba[j] * 77 + rgba[j + 1] * 150 + rgba[j + 2] * 29) / 256;
+    return out;
+  }
+  function bil(g, w, h, x, y) {
+    if (x < 0 || y < 0 || x > w - 1.001 || y > h - 1.001) return NaN;
+    const x0 = x | 0, y0 = y | 0, fx = x - x0, fy = y - y0, i = y0 * w + x0;
+    return (g[i] * (1 - fx) + g[i + 1] * fx) * (1 - fy) + (g[i + w] * (1 - fx) + g[i + w + 1] * fx) * fy;
+  }
+  function median(a) { if (!a.length) return NaN; const s = a.slice().sort((p, q) => p - q), m = s.length >> 1; return s.length % 2 ? s[m] : (s[m - 1] + s[m]) / 2; }
+  function fitCircle(pts) { // Kasa least squares
+    let sx = 0, sy = 0, sxx = 0, syy = 0, sxy = 0, sxz = 0, syz = 0, sz = 0; const n = pts.length;
+    if (n < 5) return null;
+    for (const [x, y] of pts) { const z = x * x + y * y; sx += x; sy += y; sxx += x * x; syy += y * y; sxy += x * y; sxz += x * z; syz += y * z; sz += z; }
+    const A = [[sxx, sxy, sx], [sxy, syy, sy], [sx, sy, n]], B = [-sxz, -syz, -sz];
+    const det = m => m[0][0] * (m[1][1] * m[2][2] - m[1][2] * m[2][1]) - m[0][1] * (m[1][0] * m[2][2] - m[1][2] * m[2][0]) + m[0][2] * (m[1][0] * m[2][1] - m[1][1] * m[2][0]);
+    const D = det(A); if (Math.abs(D) < 1e-9) return null;
+    const sol = [0, 1, 2].map(c => det(A.map((r, i) => r.map((v, j) => (j === c ? B[i] : v)))) / D);
+    const cx = -sol[0] / 2, cy = -sol[1] / 2, r2 = cx * cx + cy * cy - sol[2];
+    return r2 > 0 ? { cx, cy, r: Math.sqrt(r2) } : null;
+  }
+
+  function circ3(a, b, c) {
+    const ax = a[0], ay = a[1], bx = b[0], by = b[1], cx = c[0], cy = c[1];
+    const d = 2 * (ax * (by - cy) + bx * (cy - ay) + cx * (ay - by)); if (Math.abs(d) < 1e-6) return null;
+    const a2 = ax * ax + ay * ay, b2 = bx * bx + by * by, c2 = cx * cx + cy * cy;
+    const ux = (a2 * (by - cy) + b2 * (cy - ay) + c2 * (ay - by)) / d, uy = (a2 * (cx - bx) + b2 * (ax - cx) + c2 * (bx - ax)) / d;
+    return { cx: ux, cy: uy, r: Math.hypot(ax - ux, ay - uy) };
+  }
+  // ---------- plate measurement (on tap) ----------
+  // Casts rays from the tapped point, votes for a circular edge, picks the largest
+  // consistent circle (the plate edge rather than the sleeve), then fits it.
+  function measurePlate(g, w, h, px, py) {
+    const N = 64, rMin = Math.max(5, Math.min(w, h) * 0.02), rMax = Math.min(w, h) * 0.45;
+    let cx = px, cy = py, best = null;
+    for (let iter = 0; iter < 3; iter++) {
+      const rays = [];
+      for (let k = 0; k < N; k++) {
+        const a = (k / N) * Math.PI * 2, ca = Math.cos(a), sa = Math.sin(a), prof = [];
+        for (let r = 0; r <= rMax + 3; r++) {
+          // average across 3 px perpendicular to the ray, to cut noise
+          let s = 0, c = 0;
+          for (let t = -1; t <= 1; t++) { const v = bil(g, w, h, cx + ca * r - sa * t, cy + sa * r + ca * t); if (v === v) { s += v; c++; } }
+          prof.push(c ? s / c : NaN);
+        }
+        const peaks = [];
+        let mx = 0; const d = [];
+        for (let r = 2; r < prof.length - 2; r++) { const v = Math.abs(prof[r + 2] - prof[r - 2]); d[r] = v === v ? v : 0; if (r >= rMin && d[r] > mx) mx = d[r]; }
+        for (let r = Math.ceil(rMin); r < prof.length - 3; r++) if (d[r] >= d[r - 1] && d[r] > d[r + 1] && d[r] > Math.max(12, mx * 0.3)) peaks.push([r, d[r]]);
+        rays.push({ ca, sa, peaks });
+      }
+      // RANSAC circle over the edge points (each ray keeps its 4 strongest edges)
+      const P = [];
+      rays.forEach((ry, k) => { ry.peaks.sort((p, q) => q[1] - p[1]).slice(0, 4).forEach(([r]) => P.push([cx + ry.ca * r, cy + ry.sa * r, k])); });
+      if (P.length < 10) break;
+      let seed = 12345; const rnd = () => (seed = (seed * 1103515245 + 12345) & 0x7fffffff) / 0x7fffffff;
+      const score = (c) => { const tol = Math.max(1.5, c.r * 0.04), hit = new Uint8Array(N); let n = 0; for (const p of P) if (!hit[p[2]] && Math.abs(Math.hypot(p[0] - c.cx, p[1] - c.cy) - c.r) <= tol) { hit[p[2]] = 1; n++; } return n; };
+      const found = [];
+      for (let it = 0; it < 2500; it++) {
+        const a1 = P[(rnd() * P.length) | 0], a2 = P[(rnd() * P.length) | 0], a3 = P[(rnd() * P.length) | 0];
+        if (a1[2] === a2[2] || a1[2] === a3[2] || a2[2] === a3[2]) continue;
+        const c = circ3(a1, a2, a3);
+        if (!c || c.r < rMin || c.r > rMax || Math.hypot(c.cx - px, c.cy - py) > 0.6 * c.r) continue;
+        c.s = score(c); found.push(c);
+      }
+      if (!found.length) break;
+      found.sort((p, q) => q.s - p.s);
+      let pick = found[0];
+      // tapped on the end cap? prefer a clearly larger circle (the plate) if nearly as well supported
+      const big = found.filter(c => c.r >= pick.r * 3 && c.s >= pick.s * 0.8 && Math.hypot(c.cx - pick.cx, c.cy - pick.cy) < pick.r * 1.5);
+      if (big.length) pick = big[0];
+      if (pick.s < N * 0.3) break;
+      const tol = Math.max(1.5, pick.r * 0.06), pts = [], radH = [], radV = [];
+      for (const p of P) { const d = Math.hypot(p[0] - pick.cx, p[1] - pick.cy); if (Math.abs(d - pick.r) <= tol) { pts.push([p[0], p[1]]); const a = Math.atan2(p[1] - pick.cy, p[0] - pick.cx); if (Math.abs(Math.cos(a)) > 0.85) radH.push(d); if (Math.abs(Math.sin(a)) > 0.85) radV.push(d); } }
+      const fit = fitCircle(pts);
+      if (!fit) break;
+      best = { cx: fit.cx, cy: fit.cy, r: fit.r, support: pick.s / N, rx: median(radH), ry: median(radV) };
+      if (Math.hypot(fit.cx - cx, fit.cy - cy) < 0.5) break;
+      cx = fit.cx; cy = fit.cy;
+    }
+    return best;
+  }
+
+  // ---------- template tracker ----------
+  function makeTemplate(g, w, h, cx, cy, R) {
+    const rt = R * 1.15, off = [], wt = [];
+    for (let dy = -Math.ceil(rt); dy <= Math.ceil(rt); dy++) for (let dx = -Math.ceil(rt); dx <= Math.ceil(rt); dx++) {
+      const d = Math.hypot(dx, dy); if (d > rt) continue;
+      off.push(dx, dy);
+      wt.push(d > R * 0.85 ? 2 : 1); // weight the plate edge ring more
+    }
+    const t = { off: Int16Array.from(off), wt: Float32Array.from(wt), n: wt.length, R, v: new Float32Array(wt.length) };
+    const raw = patch(g, w, h, t, Math.round(cx), Math.round(cy));
+    if (!raw) return null;
+    setVals(t, raw);
+    t.v0 = t.v.slice();
+    return t;
+  }
+  function patch(g, w, h, t, cx, cy, sc) {
+    const out = new Float32Array(t.n); sc = sc || 1;
+    for (let i = 0; i < t.n; i++) { const x = Math.round(cx + t.off[2 * i] * sc), y = Math.round(cy + t.off[2 * i + 1] * sc); if (x < 0 || y < 0 || x >= w || y >= h) return null; out[i] = g[y * w + x]; }
+    return out;
+  }
+  function setVals(t, raw) { // zero-mean weighted, unit norm
+    let sw = 0, m = 0; for (let i = 0; i < t.n; i++) { m += raw[i] * t.wt[i]; sw += t.wt[i]; } m /= sw;
+    let ss = 0; for (let i = 0; i < t.n; i++) { const v = (raw[i] - m) * t.wt[i]; t.v[i] = v; ss += v * (raw[i] - m); }
+    const s = Math.sqrt(ss) || 1; for (let i = 0; i < t.n; i++) t.v[i] /= s;
+  }
+  // weighted NCC with partial overlap; returns {c, frac}
+  function nccAt(g, w, h, t, tv, cx, cy, sc) {
+    let n = 0, sw = 0, sx = 0, sxx = 0, sxt = 0, st = 0, stt = 0; sc = sc || 1;
+    for (let i = 0; i < t.n; i++) {
+      const x = sc === 1 ? cx + t.off[2 * i] : Math.round(cx + t.off[2 * i] * sc), y = sc === 1 ? cy + t.off[2 * i + 1] : Math.round(cy + t.off[2 * i + 1] * sc);
+      if (x < 0 || y < 0 || x >= w || y >= h) continue;
+      const p = g[y * w + x], wt = t.wt[i], tvi = tv[i] / wt; // tv already weighted; recover unweighted template
+      n++; sw += wt; sx += wt * p; sxx += wt * p * p; st += wt * tvi; stt += wt * tvi * tvi; sxt += wt * p * tvi;
+    }
+    const frac = n / t.n; if (frac < 0.45 || sw === 0) return { c: -1, frac };
+    const vx = sxx - sx * sx / sw, vt = stt - st * st / sw, cov = sxt - sx * st / sw;
+    if (vx <= 1e-6 || vt <= 1e-12) return { c: 0, frac };
+    // partial overlap at the frame edge is easy to fake: penalise it
+    return { c: cov / Math.sqrt(vx * vt) - 0.5 * (1 - frac), frac };
+  }
+  function search(g, w, h, t, tv, px, py, S, step, sc) {
+    let best = { c: -2, x: px, y: py, sc };
+    const x0 = Math.round(px), y0 = Math.round(py);
+    for (let dy = -S; dy <= S; dy += step) for (let dx = -S; dx <= S; dx += step) {
+      const r = nccAt(g, w, h, t, tv, x0 + dx, y0 + dy, sc);
+      if (r.c > best.c) best = { c: r.c, x: x0 + dx, y: y0 + dy, frac: r.frac, sc };
+    }
+    return best;
+  }
+  function refine(g, w, h, t, tv, b) {
+    let cur = b; const sc = b.sc || 1;
+    for (let k = 0; k < 3; k++) {
+      const s = search(g, w, h, t, tv, cur.x, cur.y, 1, 1, sc);
+      if (s.x === cur.x && s.y === cur.y) { cur = s; break; } cur = s;
+    }
+    // sub-pixel parabola fit
+    const f = (dx, dy) => nccAt(g, w, h, t, tv, cur.x + dx, cur.y + dy, sc).c;
+    const c0 = cur.c, l = f(-1, 0), r = f(1, 0), u = f(0, -1), d = f(0, 1);
+    const sx = (l - r) / (2 * (l - 2 * c0 + r)), sy = (u - d) / (2 * (u - 2 * c0 + d));
+    return { sc, c: cur.c, frac: cur.frac, x: cur.x + (Math.abs(sx) < 1 ? sx : 0), y: cur.y + (Math.abs(sy) < 1 ? sy : 0) };
+  }
+
+  // Tracker works on a down-scaled gray image where the plate radius is ~RW px.
+  const RW = 16;
+  function Tracker() {
+    this.t = null; this.pos = null; this.vel = [0, 0]; this.lostN = 0; this.q = 0;
+  }
+  Tracker.prototype.lock = function (g, w, h, cx, cy, R) { // all in work coords
+    this.t = makeTemplate(g, w, h, cx, cy, R);
+    if (!this.t) return false;
+    this.pos = [cx, cy]; this.vel = [0, 0]; this.lostN = 0; this.q = 2; this.c = 1; this.sc = 1; this.bank = [this.t.v0]; this.nAd = 0; this.lastGood = [cx, cy];
+    return true;
+  };
+  // returns {x,y,q,c}; q: 2 locked, 1 guessing (blur), 0 lost
+  Tracker.prototype.step = function (g, w, h) {
+    const t = this.t; if (!t) return null;
+    const R = t.R;
+    if (this.lostN < 6) {
+      const sp = Math.hypot(this.vel[0], this.vel[1]), sc = this.sc;
+      const px = this.pos[0] + this.vel[0], py = this.pos[1] + this.vel[1];
+      const S = Math.min(Math.round(R * 1.5), Math.round(R * 0.45 + sp * 0.3 + 2 + this.lostN * R * 0.25));
+      const run = (tv) => {
+        let b = refine(g, w, h, t, tv, search(g, w, h, t, tv, px, py, S, S > 6 ? 2 : 1, sc));
+        // plate size changes with distance/angle: try slightly smaller and larger
+        for (const f of [0.92, 1.08]) { const s2 = sc * f; if (s2 < 0.5 || s2 > 2) continue; const b2 = refine(g, w, h, t, tv, Object.assign({}, b, { sc: s2 })); if (b2.c > b.c + 0.01) b = b2; }
+        return b;
+      };
+      let b = run(t.v);
+      if (b.c < 0.6) { const b0 = run(t.v0); if (b0.c > b.c) b = b0; }
+      // a far jump from the prediction needs a clearly good match
+      const jump = Math.hypot(b.x - px, b.y - py) / (R * sc);
+      // the bar cannot move more than ~0.4 plate radii per frame beyond the prediction
+      if ((jump > 0.6 + this.lostN * 0.2) || (this.lostN > 0 && b.c < 0.7)) b.c = Math.min(b.c, 0.3);
+      const okC = b.c >= 0.5, guessC = b.c >= 0.32;
+      if (okC || guessC) {
+        const nv = [b.x - this.pos[0], b.y - this.pos[1]];
+        if (this.lostN > 0) { this.vel = [nv[0] / (this.lostN + 1), nv[1] / (this.lostN + 1)]; }
+        else this.vel = [this.vel[0] * 0.3 + nv[0] * 0.7, this.vel[1] * 0.3 + nv[1] * 0.7];
+        this.pos = [b.x, b.y]; this.lastGood = this.pos; this.lostN = 0; this.q = okC && b.frac > 0.8 ? 2 : 1; this.c = b.c; this.sc = this.sc * 0.5 + b.sc * 0.5;
+        if (b.c > 0.6 && jump < 0.35 && b.frac > 0.98) { // adapt template slowly
+          const raw = patch(g, w, h, t, b.x, b.y, b.sc);
+          if (raw) { const old = t.v.slice(); setVals(t, raw); for (let i = 0; i < t.n; i++) t.v[i] = old[i] * 0.76 + t.v[i] * 0.2 + t.v0[i] * 0.04;
+            if (++this.nAd % 8 === 0) { this.bank.push(t.v.slice()); if (this.bank.length > 6) this.bank.shift(); } }
+        }
+        return { x: b.x, y: b.y, q: this.q, c: b.c, sc: this.sc };
+      }
+      this.lostN++; this.q = 0; this.c = b.c;
+      // keep coasting the prediction a few frames (gravity pulls it down)
+      this.pos = [this.pos[0] + this.vel[0], this.pos[1] + this.vel[1]];
+      this.vel = [this.vel[0] * 0.9, this.vel[1] * 0.9 + 0.08 * R];
+      return { x: NaN, y: NaN, q: 0, c: b.c, px: this.pos[0], py: this.pos[1] };
+    }
+    // lost for a while: re-acquire every 3rd frame with the saved good templates,
+    // first near where the bar was lost, then over the whole frame
+    this.lostN++;
+    if (this.lostN % 3 === 0) {
+      const far = this.lostN > 30, st = Math.max(2, Math.round(R / 5));
+      const x0 = far ? 0 : Math.max(0, this.lastGood[0] - 3 * R), x1 = far ? w : Math.min(w, this.lastGood[0] + 3 * R);
+      const y0 = far ? 0 : Math.max(0, this.lastGood[1] - 3 * R), y1 = far ? h : Math.min(h, this.lastGood[1] + 4 * R);
+      let best = { c: -2 };
+      for (const tv of this.bank) for (const sc of [0.85, 1, 1.15, 1.3]) for (let y = y0; y < y1; y += st) for (let x = x0; x < x1; x += st) {
+        const r = nccAt(g, w, h, t, tv, x, y, sc);
+        if (r.c > best.c) best = { c: r.c, x, y, frac: r.frac, sc, tv };
+      }
+      if (best.c > 0.45) {
+        const b = refine(g, w, h, t, best.tv, best);
+        if (b.c > 0.7) { this.pos = [b.x, b.y]; this.vel = [0, 0]; this.lostN = 0; this.q = 2; this.c = b.c; this.sc = b.sc; t.v.set(best.tv); return { x: b.x, y: b.y, q: 2, c: b.c, sc: b.sc }; }
+      }
+    }
+    this.q = 0;
+    return { x: NaN, y: NaN, q: 0, c: -1 };
+  };
+
+  // ---------- kinematics ----------
+  // velocity by local linear regression over good samples within +-half window (s)
+  function slope(S, i, key, back, fwd) {
+    let n = 0, st = 0, sv = 0, stt = 0, stv = 0; const t0 = S[i].t;
+    for (let j = i - back; j <= i + fwd; j++) {
+      const s = S[j]; if (!s || !s.q) continue;
+      const dt = s.t - t0; n++; st += dt; sv += s[key]; stt += dt * dt; stv += dt * s[key];
+    }
+    if (n < 2) return NaN;
+    const d = n * stt - st * st; return d > 1e-9 ? (n * stv - st * sv) / d : NaN;
+  }
+
+  // ---------- session: samples + rep detection ----------
+  // Units: px in full-res video coords; cm via cmPerPx; heights from floor, up positive.
+  function Session(cfg) {
+    this.cfg = cfg; this.S = []; this.reps = []; this.state = 'idle'; this.rep = null;
+    this.rest = null; this.events = [];
+  }
+  Session.prototype.setScale = function (Rpx, plateMm, y) {
+    this.Rpx = Rpx; this.cm = (plateMm / 20) / Rpx; // cm per px
+    if (this.floorY == null || y + Rpx > this.floorY) this.floorY = y + Rpx;
+  };
+  Session.prototype.add = function (t, x, y, q, frameH) {
+    const S = this.S, i = S.length, s = { t, x, y, q, h: NaN, vy: NaN, vx: NaN };
+    if (q) s.h = (this.floorY - y) * this.cm;
+    S.push(s);
+    if (q) {
+      // live speed: regression over this + 2 previous samples (3 frames)
+      s.vy = -slope(S, i, 'y', 2, 0) * this.cm / 100; s.vx = slope(S, i, 'x', 2, 0) * this.cm / 100;
+    }
+    this.frameH = frameH;
+    this._detect(i);
+    s.rep = (this.state === 'up' || this.state === 'drop') && this.rep ? this.rep.n : 0;
+    return s;
+  };
+  Session.prototype.still = function (i) {
+    const S = this.S, t1 = S[i].t; let j = i, mx = 0, my = 0, n = 0;
+    while (j >= 0 && t1 - S[j].t <= 0.35) { if (!S[j].q) return false; mx += S[j].x; my += S[j].y; n++; j--; }
+    if (j < 0 || n < 4) return false;
+    mx /= n; my /= n; let d = 0;
+    for (let k = j + 1; k <= i; k++) d = Math.max(d, Math.hypot(S[k].x - mx, S[k].y - my));
+    return d * this.cm < 1.5;
+  };
+  Session.prototype._detect = function (i) {
+    const S = this.S, s = S[i], st = this.state;
+    const isStill = s.q && this.still(i);
+    if (isStill) {
+      // floor = lowest rest position + plate radius
+      if (s.y + this.Rpx > this.floorY + this.Rpx * 0.25) { this.floorY = s.y + this.Rpx; this._rescaleH(); }
+      if (st === 'idle' || st === 'recover' || st === 'armed') { this.state = 'armed'; this.rest = { i, x: s.x, h: s.h, t: s.t }; }
+    }
+    if (this.state === 'armed' && s.q && s.vy > 0.4 && s.h > this.rest.h + 3) {
+      let lift = this.rest.i;
+      for (let k = this.rest.i; k <= i; k++) if (S[k].q && Math.abs(S[k].h - this.rest.h) > 1.5) { lift = k; break; }
+      this.rep = { n: this.reps.length + 1, restIdx: this.rest.i, liftIdx: lift, x0: this.rest.x, h0: this.rest.h, maxH: s.h, maxIdx: i, peakOut: false, t0: S[lift].t };
+      this.state = 'up'; this.events.push({ type: 'start', rep: this.rep });
+      for (let k = lift; k < i; k++) S[k].rep = this.rep.n;
+      return;
+    }
+    const r = this.rep;
+    if (this.state === 'up') {
+      if (s.q) {
+        if (s.h > r.maxH) { r.maxH = s.h; r.maxIdx = i; }
+        if (s.h < r.maxH - 4) { this.state = 'drop'; r.minH = s.h; r.minIdx = i; r.fallN = 0; }
+      } else {
+        const last = this._lastGood(i);
+        if (last && last.y < this.frameH * 0.15 && last.vy > 0) r.peakOut = true;
+      }
+      if (s.t - r.t0 > 5) { this.state = 'idle'; this.rep = null; }
+      return;
+    }
+    if (this.state === 'drop' && s.q) {
+      if (s.h < r.minH) { r.minH = s.h; r.minIdx = i; }
+      if (s.vy > -0.1 && i - r.minIdx >= 1) { this._finish(r.minIdx); }
+      else if (s.t - r.t0 > 6) this._finish(r.minIdx);
+    }
+  };
+  Session.prototype._lastGood = function (i) { for (let j = i; j >= 0; j--) if (this.S[j].q) return this.S[j]; return null; };
+  Session.prototype._rescaleH = function () { for (const s of this.S) if (s.q) s.h = (this.floorY - s.y) * this.cm; for (const r of this.reps) Object.assign(r, this.metrics(r)); };
+  Session.prototype._finish = function (catchIdx) {
+    const r = this.rep; r.catchIdx = catchIdx; this.state = 'recover'; this.rep = null;
+    if (!r.peakOut && r.maxH - r.h0 < 20) { for (const s of this.S) if (s.rep === r.n) s.rep = 0; return; } // too small to be a lift
+    for (let k = catchIdx + 1; k < this.S.length; k++) this.S[k].rep = 0;
+    Object.assign(r, this.metrics(r));
+    this.reps.push(r); this.events.push({ type: 'rep', rep: r });
+  };
+  // centered kinematics (5 frames) used for metrics and results
+  Session.prototype.smooth = function (a, b) {
+    const S = this.S;
+    for (let i = Math.max(0, a); i <= Math.min(S.length - 1, b); i++) {
+      const s = S[i]; if (!s.q) { s.cvy = s.cvx = NaN; continue; }
+      s.cvy = -slope(S, i, 'y', 2, 2) * this.cm / 100; s.cvx = slope(S, i, 'x', 2, 2) * this.cm / 100;
+    }
+  };
+  Session.prototype.metrics = function (r) {
+    const S = this.S, cm = this.cm, a = r.liftIdx, c = r.catchIdx, g = this.cfg;
+    this.smooth(a - 3, c + 3);
+    let pv = -1, pvIdx = a;
+    for (let i = a; i <= r.maxIdx; i++) if (S[i].q && S[i].cvy > pv) { pv = S[i].cvy; pvIdx = i; }
+    // direction toward the lifter: from settings, else from first-pull drift
+    let dir = g.face === 'left' ? -1 : g.face === 'right' ? 1 : 0; // lifter on the left of bar => toward lifter is -x
+    if (!dir) {
+      let sum = 0, n = 0; const hLim = r.h0 + 0.35 * (r.maxH - r.h0);
+      for (let i = a; i <= pvIdx; i++) if (S[i].q && S[i].h < hLim) { sum += S[i].x - r.x0; n++; }
+      dir = n && Math.abs(sum / n) * cm > 0.3 ? -Math.sign(sum / n) : (this.lastDir || 1);
+      // toward lifter means "back"; back = -dir*(x-x0) ... keep convention: back(i) = -dir*(x-x0)
+    }
+    this.lastDir = dir;
+    const back = i => -dir * (S[i].x - r.x0) * cm; // + = toward lifter
+    let mb = a, mbV = 0;
+    for (let i = a; i <= pvIdx; i++) if (S[i].q && back(i) > mbV) { mbV = back(i); mb = i; }
+    let fwdMax = -Infinity, fwdIdx = mb, dx2 = 0, minBack2 = Infinity;
+    for (let i = mb; i <= r.maxIdx; i++) if (S[i].q) {
+      const f = -back(i); if (f > fwdMax) { fwdMax = f; fwdIdx = i; }
+      dx2 = Math.max(dx2, back(mb) - back(i)); minBack2 = Math.min(minBack2, back(i));
+    }
+    let dx3 = 0; for (let i = fwdIdx; i <= c; i++) if (S[i].q) dx3 = Math.max(dx3, back(i) - back(fwdIdx));
+    let dev = 0, devIdx = a; for (let i = a; i <= c; i++) if (S[i].q) { const d = Math.abs(S[i].x - r.x0) * cm; if (d > dev) { dev = d; devIdx = i; } }
+    const type = fwdMax > 1 ? 1 : minBack2 < 1.5 ? 2 : 3;
+    const out = {
+      dir, peakV: pv, peakVIdx: pvIdx, mbIdx: mb, dx1: mbV, dx2, dx3, type, dev, devIdx,
+      maxDevCol: dev <= g.green ? 'g' : dev <= g.amber ? 'a' : 'r',
+      maxH: r.peakOut ? NaN : Math.max(...S.slice(a, c + 1).filter(s => s.q).map(s => s.h)),
+      catchH: r.peakOut ? NaN : S[c].h,
+      turnover: r.peakOut ? NaN : S[r.maxIdx].t - S[pvIdx].t,
+    };
+    out.drop = out.maxH - out.catchH;
+    return out;
+  };
+  Session.prototype.phaseAt = function (i) {
+    for (let k = this.reps.length - 1; k >= 0; k--) {
+      const r = this.reps[k]; if (i < r.restIdx) continue;
+      if (i < r.liftIdx) return 'Set-up';
+      if (i < r.mbIdx) return 'First pull';
+      if (i < r.peakVIdx) return 'Second pull';
+      if (i < r.maxIdx) return 'Turnover';
+      if (i <= r.catchIdx) return 'Catch';
+      return 'Recovery';
+    }
+    return 'Set-up';
+  };
+  return { toGray, measurePlate, Tracker, Session, RW, median, nccAt };
+})();
+if (typeof module !== 'undefined') module.exports = LG;
