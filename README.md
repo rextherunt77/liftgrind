@@ -37,3 +37,8 @@ Video stays on the phone. Nothing is uploaded.
 - Tracker allows for dropped frames (prediction, search and jump scale with the time since the last frame).
 - Layout: number tiles above the video, tips below it (tap a tip to hide it). ⏮ goes back to the start (test video and replay). LIFTcode is in Settings.
 - Bar centre mode (track point button / Settings): near plate + far plate (auto-suggested: circle search on the hands' side, checked against a standard bar 1310 mm between collars, ~1380 mm plate centre to centre, and a plausible phone lens), both tracked; the tracked point is the midpoint, scale from the harmonic mean of the plate sizes, camera angle from the plates' sideways gap vs bar length; Bar tilt tile. Bar setting: 20 kg / 15 kg.
+
+## 0.13.0 – bar line tool
+- In bar centre mode the ring button lays a straight bar over the real one: orange dots on the end caps, white dots size the two plates, drag anywhere else to move it.
+- No precise taps needed: the nearest dot within a thumb's width is taken and moves with the finger's slide, a 3x magnifier shows the dot up close, and arrow buttons fine-tune the chosen dot.
+- Snap plates fits both plates to their edges; plate positions along the bar use perspective, so the bar centre is the true middle. Use bar locks both plates.

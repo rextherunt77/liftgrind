@@ -118,7 +118,7 @@ th{color:var(--mut);font-weight:600}
 </head>
 <body>
 <header>
-  <div class="logo">LIFT<b>Grind</b> <small id="ver" title="App version">v0.12.0</small></div>
+  <div class="logo">LIFT<b>Grind</b> <small id="ver" title="App version">v0.13.0</small></div>
   <select id="lift" aria-label="Lift">
     <option value="clean">Clean</option><option value="pclean">Power clean</option><option value="hclean">Hang clean</option>
     <option value="snatch">Snatch</option><option value="psnatch">Power snatch</option><option value="hsnatch">Hang snatch</option>
@@ -170,6 +170,10 @@ th{color:var(--mut);font-weight:600}
     <button id="lcBtn" class="hide">LIFTcode</button>
     <button id="newBtn">New set</button>
     <button class="pri" id="finBtn">Finish set</button>
+  </div>
+  <div id="btBar" class="hide" style="display:flex;gap:6px;flex-wrap:wrap;align-items:center;padding:0 10px 8px">
+    <button id="btSel">Right end</button><button data-bn="-1,0">←</button><button data-bn="0,-1">↑</button><button data-bn="0,1">↓</button><button data-bn="1,0">→</button>
+    <button id="btSnap">Snap plates</button><span class="sp" style="flex:1"></span><button id="btCancel">Cancel</button><button class="pri" id="btUse">Use bar</button>
   </div>
   <div id="ringBar" class="hide" style="display:flex;gap:6px;flex-wrap:wrap;align-items:center;padding:0 10px 8px">
     <button id="ringSnap">Snap to edge</button><span class="sp" style="flex:1"></span><button id="ringCancel">Cancel</button><button class="pri" id="ringUse">Use ring</button>
@@ -894,7 +898,7 @@ const cmPx = () => sess ? sess.cm : 0;
 // and the same plate has to be found twice in a row before it locks. A tap always overrides.
 const AUTO = { last: 0, prev: null, busy: false, hits: 0 };
 function autoTick() {
-  if (cfg.autoLock !== '1' || RING.on || !mode || tracker || scaleTap || !vid.videoWidth || AUTO.busy) return;
+  if (cfg.autoLock !== '1' || RING.on || BT.on || !mode || tracker || scaleTap || !vid.videoWidth || AUTO.busy) return;
   if (!PL.lm) { if (cfg.pose === 'off') setMsg('auto', null); return; }
   if ($('res').style.display === 'block' || $('tour').style.display === 'flex') return;
   const now = performance.now(); if (now - AUTO.last < 1000) return; AUTO.last = now;
@@ -960,7 +964,7 @@ setInterval(autoTick, 250);
 const AIM = {
   plate: 'Tap the centre of the bar end on the plate to lock on.',
   sleeve: 'Tap the plate centre (for scale), then the very end of the bar sleeve.',
-  bar: 'Bar centre: tap the centre of the near plate, then the far plate.'
+  bar: 'Bar centre: tap the centre of the near plate, then the far plate. Or press the ring button to lay a bar over it.'
 };
 const BAR = { cand: null };
 let ftrk = null;
@@ -1074,7 +1078,7 @@ const toVid = e => { const r = stage.getBoundingClientRect(), m = vrect(); retur
 function ringHandles() { const c = Math.cos(RING.ang), s = Math.sin(RING.ang); return { rx: [[RING.cx + c * RING.rx, RING.cy + s * RING.rx], [RING.cx - c * RING.rx, RING.cy - s * RING.rx]], ry: [[RING.cx - s * RING.ry, RING.cy + c * RING.ry], [RING.cx + s * RING.ry, RING.cy - c * RING.ry]] }; }
 function ringDown(e) {
   stage.setPointerCapture(e.pointerId);
-  const p = toVid(e), m = vrect(), hit = 30 / m.s;
+  const p = toVid(e), m = vrect(), hit = 45 / m.s;
   RING.ptrs.set(e.pointerId, p);
   if (RING.ptrs.size === 1) {
     const H = ringHandles(); let mode2 = 'move';
@@ -1133,7 +1137,7 @@ $('ringUse').onclick = () => {
   // template from the short axis so it stays on the plate (not the legs behind it); scale from the long axis
   lockTrack(p.cx, p.cy, b, p.R, p.cy, p.ell, 'plate', null, p.yaw);
 };
-$('ringBtn').onclick = () => RING.on ? ringClose() : ringOpen();
+$('ringBtn').onclick = () => BT.on ? btClose() : RING.on ? ringClose() : cfg.ref === 'bar' ? btOpen() : ringOpen();
 function drawRing(x, map, m) {
   if (!RING.on) return;
   const [cx, cy] = map(RING.cx, RING.cy);
@@ -1145,9 +1149,131 @@ function drawRing(x, map, m) {
   x.restore();
 }
 
+// ---------- bar line tool ----------
+// For bar centre mode: a straight bar the user lays over the real one, end cap to end cap. Drag either
+// end (this turns and lengthens it), drag the middle to move it. The first plates are drawn on it where
+// they sit on a standard bar (centre ~410 mm in from each end cap of a 2200 mm bar), each with a size dot
+// to drag; "Snap plates" fits both to the plate edges. "Use bar" locks both plates. Positions along the
+// bar use perspective (the nearer end looks bigger), so the bar centre is the true middle, not the middle
+// of the picture.
+const BT = { on: false, a: null, b: null, ra: 0, rb: 0, drag: null, sel: 'a' };
+const BAR_SPEC = { 20: { len: 2200, plateIn: 410 }, 15: { len: 2010, plateIn: 315 } };
+// point at fraction t (0 = end a, 1 = end b) of the real bar, seen in perspective; sizes ~ 1 / depth
+function barAt(t, a, b, ra, rb) { const wa = (1 - t) / ra, wb = t / rb, s = wa + wb; return [(a[0] * wa + b[0] * wb) / s, (a[1] * wa + b[1] * wb) / s]; }
+function btPlates() {
+  const sp = BAR_SPEC[cfg.bar] || BAR_SPEC[20], t = sp.plateIn / sp.len;
+  return { pa: barAt(t, BT.a, BT.b, BT.ra, BT.rb), pb: barAt(1 - t, BT.a, BT.b, BT.ra, BT.rb) };
+}
+function btOpen() {
+  if (!mode || !vid.videoWidth) return;
+  if (mode === 'file' && !vid.paused) vid.pause();
+  const vw = vid.videoWidth, vh = vid.videoHeight, sp = BAR_SPEC[cfg.bar] || BAR_SPEC[20], t = sp.plateIn / sp.len;
+  if (lock && lock.ref === 'bar' && lock.near && lock.far) { // from the current lock: extend plate centres out to the end caps
+    const n = lock.near, f = lock.far, d = [f[0] - n[0], f[1] - n[1]], e = t / (1 - 2 * t);
+    Object.assign(BT, { a: [n[0] - d[0] * e, n[1] - d[1] * e], b: [f[0] + d[0] * e, f[1] + d[1] * e], ra: lock.R, rb: lock.Rf || lock.R * 0.7 });
+  } else if (scaleTap) Object.assign(BT, { a: [scaleTap.cx + scaleTap.R * 0.6, scaleTap.cy], b: [scaleTap.cx - vw * 0.45, scaleTap.cy - scaleTap.R * 0.2], ra: scaleTap.R, rb: scaleTap.R * 0.7 });
+  else { const r = Math.min(vw, vh) * 0.14; Object.assign(BT, { a: [vw * 0.82, vh * 0.62], b: [vw * 0.18, vh * 0.58], ra: r, rb: r * 0.7 }); }
+  if (BT.a[0] < BT.b[0]) { [BT.a, BT.b] = [BT.b, BT.a]; [BT.ra, BT.rb] = [BT.rb, BT.ra]; } // a = right end
+  BT.on = true; BT.drag = null; BT.sel = 'a'; btSelLabel(); RING.on && ringClose();
+  $('btBar').classList.remove('hide'); setMsg('aim', null);
+  setMsg('ring', 'Lay the bar over the real one. Put your finger near a dot and slide: the dot follows without hiding under your finger, and the magnifier shows it up close. Orange dots = end caps, white dots = plate size, anywhere else moves the whole bar. Arrows fine-tune the chosen dot. Snap plates fits the plates for you. Then Use bar.');
+  draw();
+}
+function btHandles() { const { pa, pb } = btPlates(); return { a: BT.a, b: BT.b, ra: [pa[0], pa[1] - BT.ra], rb: [pb[0], pb[1] - BT.rb] }; }
+// fine steps for the chosen dot: ends move, size dots grow (up) or shrink (down)
+function btNudge(dx, dy) {
+  if (!BT.on) return; const st = Math.max(1, vid.videoWidth / 360), k = BT.sel;
+  if (k === 'a' || k === 'b') BT[k] = [BT[k][0] + dx * st, BT[k][1] + dy * st];
+  else BT[k] = Math.max(6, BT[k] - dy * st);
+  draw();
+}
+for (const b of document.querySelectorAll('#btBar [data-bn]')) b.onclick = () => { const [dx, dy] = b.dataset.bn.split(',').map(Number); btNudge(dx, dy); };
+$('btSel').onclick = () => { const o = ['a', 'b', 'ra', 'rb']; BT.sel = o[(o.indexOf(BT.sel) + 1) % 4]; btSelLabel(); draw(); };
+function btSelLabel() { $('btSel').textContent = { a: 'Right end', b: 'Left end', ra: 'Plate 1 size', rb: 'Plate 2 size' }[BT.sel]; }
+function btClose() { BT.on = false; BT.drag = null; $('btBar').classList.add('hide'); setMsg('ring', null); draw(); }
+function btDown(e) {
+  stage.setPointerCapture(e.pointerId);
+  // no need to hit a dot exactly: the nearest one within ~a thumb's width is taken, and it moves by
+  // how far the finger moves, so it stays visible beside the finger (and in the magnifier)
+  const p = toVid(e), hit = 55 / vrect().s, hs = btHandles();
+  let m = 'move', best = hit;
+  for (const k in hs) { const dd = Math.hypot(hs[k][0] - p[0], hs[k][1] - p[1]); if (dd < best) { best = dd; m = k; } }
+  if (m !== 'move') BT.sel = m;
+  BT.drag = { m, p0: p, a0: BT.a.slice(), b0: BT.b.slice(), r0: m[0] === 'r' ? BT[m] : 0, id: e.pointerId };
+}
+function btMove(e) {
+  const g = BT.drag; if (!g || g.id !== e.pointerId) return;
+  const p = toVid(e), dx = p[0] - g.p0[0], dy = p[1] - g.p0[1];
+  if (g.m === 'a') BT.a = [g.a0[0] + dx, g.a0[1] + dy];
+  else if (g.m === 'b') BT.b = [g.b0[0] + dx, g.b0[1] + dy];
+  else if (g.m === 'move') { BT.a = [g.a0[0] + dx, g.a0[1] + dy]; BT.b = [g.b0[0] + dx, g.b0[1] + dy]; }
+  else BT[g.m] = Math.max(6, g.r0 - dy);
+  draw();
+}
+stage.addEventListener('pointermove', e => { if (BT.on) btMove(e); });
+stage.addEventListener('pointerup', e => { if (BT.on && BT.drag && BT.drag.id === e.pointerId) BT.drag = null; });
+stage.addEventListener('pointercancel', e => { if (BT.on) BT.drag = null; });
+$('btSnap').onclick = () => {
+  const { g, ms } = ringGray(), { pa, pb } = btPlates(); let n = 0;
+  for (const [c, k] of [[pa, 'ra'], [pb, 'rb']]) {
+    const f = LG.snapEllipse(g, meas.width, meas.height, { cx: c[0] * ms, cy: c[1] * ms, rx: BT[k] * ms, ry: BT[k] * ms, ang: 0 });
+    if (!f || f.support < 0.35) continue;
+    // plate height = true size (a turned plate only gets narrower)
+    const cs = Math.cos(f.ang), sn = Math.sin(f.ang), vy = Math.hypot(f.a * sn, f.b * cs) / ms;
+    BT[k] = vy; n++;
+    // move that end of the bar so the plate centre lands on the fitted centre
+    const q = btPlates()[k === 'ra' ? 'pa' : 'pb'], ddx = f.cx / ms - q[0], ddy = f.cy / ms - q[1];
+    if (k === 'ra') BT.a = [BT.a[0] + ddx, BT.a[1] + ddy]; else BT.b = [BT.b[0] + ddx, BT.b[1] + ddy];
+  }
+  setMsg('ring', n === 2 ? 'Both plates snapped to their edges. Check and press Use bar.' : n ? 'One plate snapped; set the other by hand, then Use bar.' : 'No clear plate edges near the plates. Move them closer, or size them by hand.', n === 2 ? 'g' : 'w');
+  draw();
+};
+$('btCancel').onclick = btClose;
+$('btUse').onclick = () => {
+  const { pa, pb } = btPlates();
+  // the nearer plate looks bigger
+  const A = { cx: pa[0], cy: pa[1], R: BT.ra }, B = { cx: pb[0], cy: pb[1], R: BT.rb };
+  const [n, f] = A.R >= B.R ? [A, B] : [B, A];
+  btClose(); scaleTap = null; BAR.cand = null; if (lock) lock.adj = 1;
+  lockBar(n, f);
+};
+// magnifier: 3x view of the video around the dot being dragged, in the top corner away from it
+function btLoupe(x, map, m, h) {
+  const W = ov.clientWidth, Rl = Math.min(70, W * 0.2), z = 3, P = map(h[0], h[1]);
+  const cx = P[0] > W / 2 ? Rl + 8 : W - Rl - 8, cy = Rl + 8, half = Rl / (z * m.s);
+  x.save(); x.beginPath(); x.arc(cx, cy, Rl, 0, 7); x.clip();
+  x.fillStyle = '#000'; x.fillRect(cx - Rl, cy - Rl, 2 * Rl, 2 * Rl);
+  try { x.drawImage(vid, h[0] - half, h[1] - half, 2 * half, 2 * half, cx - Rl, cy - Rl, 2 * Rl, 2 * Rl); } catch (e) {}
+  // the bar line and plate rings, magnified too
+  const L = (px, py) => [cx + (px - h[0]) * m.s * z, cy + (py - h[1]) * m.s * z];
+  const A = L(...BT.a), B = L(...BT.b); x.strokeStyle = 'rgba(233,237,242,.9)'; x.lineWidth = 2; x.beginPath(); x.moveTo(A[0], A[1]); x.lineTo(B[0], B[1]); x.stroke();
+  const { pa, pb } = btPlates(); x.strokeStyle = '#3fb6ff';
+  for (const [c, r] of [[pa, BT.ra], [pb, BT.rb]]) { const C = L(...c); x.beginPath(); x.arc(C[0], C[1], r * m.s * z, 0, 7); x.stroke(); }
+  x.strokeStyle = '#ff8c00'; x.lineWidth = 1.5; x.beginPath(); x.moveTo(cx - 12, cy); x.lineTo(cx + 12, cy); x.moveTo(cx, cy - 12); x.lineTo(cx, cy + 12); x.stroke();
+  x.restore(); x.strokeStyle = '#fff'; x.lineWidth = 2; x.beginPath(); x.arc(cx, cy, Rl, 0, 7); x.stroke();
+}
+function drawBarTool(x, map, m) {
+  if (!BT.on) return;
+  const { pa, pb } = btPlates(), A = map(BT.a[0], BT.a[1]), B = map(BT.b[0], BT.b[1]), PA = map(pa[0], pa[1]), PB = map(pb[0], pb[1]);
+  const mid = map(...barAt(0.5, BT.a, BT.b, BT.ra, BT.rb));
+  x.lineCap = 'round';
+  x.strokeStyle = 'rgba(0,0,0,.6)'; x.lineWidth = 7; x.beginPath(); x.moveTo(A[0], A[1]); x.lineTo(B[0], B[1]); x.stroke();
+  x.strokeStyle = '#e9edf2'; x.lineWidth = 3; x.beginPath(); x.moveTo(A[0], A[1]); x.lineTo(B[0], B[1]); x.stroke();
+  for (const [P, r] of [[PA, BT.ra], [PB, BT.rb]]) {
+    x.strokeStyle = 'rgba(0,0,0,.6)'; x.lineWidth = 4; x.beginPath(); x.arc(P[0], P[1], r * m.s, 0, 7); x.stroke();
+    x.strokeStyle = '#3fb6ff'; x.lineWidth = 2; x.beginPath(); x.arc(P[0], P[1], r * m.s, 0, 7); x.stroke();
+    x.fillStyle = '#fff'; x.beginPath(); x.arc(P[0], P[1] - r * m.s, 7, 0, 7); x.fill();
+  }
+  x.fillStyle = '#ff8c00'; for (const P of [A, B]) { x.beginPath(); x.arc(P[0], P[1], 9, 0, 7); x.fill(); }
+  { const h = btHandles()[BT.sel], H = map(h[0], h[1]); x.strokeStyle = '#fff'; x.lineWidth = 2; x.beginPath(); x.arc(H[0], H[1], 15, 0, 7); x.stroke(); }
+  if (BT.drag && BT.drag.m !== 'move') btLoupe(x, map, m, btHandles()[BT.drag.m]);
+  x.strokeStyle = '#ff8c00'; x.lineWidth = 2; x.beginPath(); x.moveTo(mid[0] - 8, mid[1]); x.lineTo(mid[0] + 8, mid[1]); x.moveTo(mid[0], mid[1] - 8); x.lineTo(mid[0], mid[1] + 8); x.stroke();
+}
+
 // ---------- lock on ----------
 stage.addEventListener('pointerdown', e => {
   if (!mode || !vid.videoWidth || e.target.closest('button')) return;
+  if (BT.on) { btDown(e); return; }
   if (RING.on) { ringDown(e); return; }
   const r = stage.getBoundingClientRect(), m = vrect();
   const x = (e.clientX - r.left - m.ox) / m.s, y = (e.clientY - r.top - m.oy) / m.s;
@@ -1704,7 +1830,8 @@ function draw() {
   const x = sizeCanvas(ov), W = ov.clientWidth, H = ov.clientHeight; x.clearRect(0, 0, W, H);
   if (!mode) return;
   const m = vrect(), map = (px, py) => [m.ox + px * m.s, m.oy + py * m.s];
-  if (!tracker) { // aiming crosshair in the middle of the screen
+  if (!tracker) { // aiming crosshair in the middle of the screen (hidden while laying the bar)
+    if (BT.on) { drawBarTool(x, map, m); hud(); drawGraph(); return; }
     const cx = W / 2, cy = H / 2, r = Math.min(W, H) * 0.12;
     x.strokeStyle = 'rgba(255,255,255,.8)'; x.lineWidth = 1.5;
     x.beginPath(); x.arc(cx, cy, r, 0, 7); x.moveTo(cx - r * 1.5, cy); x.lineTo(cx - r * 0.3, cy); x.moveTo(cx + r * 0.3, cy); x.lineTo(cx + r * 1.5, cy);
@@ -1713,7 +1840,7 @@ function draw() {
     if (BAR.cand && scaleTap) { const [px, py] = map(BAR.cand.cx, BAR.cand.cy); x.strokeStyle = '#ffc53d'; x.lineWidth = 2; x.setLineDash([4, 4]); x.beginPath(); x.arc(px, py, BAR.cand.R * m.s, 0, 7); x.stroke(); x.setLineDash([]); }
     if (AUTO.cand) { const [px, py] = map(AUTO.cand.x, AUTO.cand.y); x.strokeStyle = '#ffc53d'; x.lineWidth = 2; x.setLineDash([4, 4]); x.beginPath(); x.arc(px, py, AUTO.cand.r * m.s, 0, 7); x.stroke(); x.setLineDash([]); }
     if (scaleTap) { const [px, py] = map(scaleTap.cx, scaleTap.cy); x.strokeStyle = '#3fb6ff'; x.lineWidth = 2; x.setLineDash([6, 4]); x.beginPath(); x.arc(px, py, scaleTap.R * m.s, 0, 7); x.stroke(); x.setLineDash([]); }
-    drawRing(x, map, m); hud(); drawGraph(); return;
+    drawRing(x, map, m); drawBarTool(x, map, m); hud(); drawGraph(); return;
   }
   const S = sess.S, cm = sess.cmX;
   // start line + drift bands
@@ -1751,7 +1878,7 @@ function draw() {
   }
   { const lp = [...S].reverse().find(s => s.P); if (lp && S.length - S.indexOf(lp) < 6) drawSkel(x, lp.P, map, 1, lp.V);
   }
-  drawRing(x, map, m); hud(); drawGraph();
+  drawRing(x, map, m); drawBarTool(x, map, m); hud(); drawGraph();
 }
 function hud() {
   if (!sess || !tracker) { $('hReps').textContent = '0'; return; }
@@ -2222,7 +2349,7 @@ $('anaStop').onclick = () => { ANA.stop = true; ANA.run++; ANA.on = false; PL.bu
 // ---------- new version notice ----------
 // Checks version.json (never cached) on start, when the app comes back to the screen, and every 10 min.
 // A newer number shows a bar with Reload: it updates the offline copy and reloads once.
-const APP_VERSION = '0.12.0';
+const APP_VERSION = '0.13.0';
 const newer = (a, b) => { const x = a.split('.').map(Number), y = b.split('.').map(Number); for (let i = 0; i < 3; i++) if ((x[i] || 0) !== (y[i] || 0)) return (x[i] || 0) > (y[i] || 0); return false; };
 let verSeen = '';
 async function checkVersion() {
