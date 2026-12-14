@@ -42,3 +42,8 @@ Video stays on the phone. Nothing is uploaded.
 - In bar centre mode the ring button lays a straight bar over the real one: orange dots on the end caps, white dots size the two plates, drag anywhere else to move it.
 - No precise taps needed: the nearest dot within a thumb's width is taken and moves with the finger's slide, a 3x magnifier shows the dot up close, and arrow buttons fine-tune the chosen dot.
 - Snap plates fits both plates to their edges; plate positions along the bar use perspective, so the bar centre is the true middle. Use bar locks both plates.
+
+## 0.14.0 – find the whole bar automatically
+- Bar centre mode: when a video opens (and when the ring button is pressed), LIFTGrind looks for both plates by itself and lays the bar over them in the bar tool. Check it and press Use bar, or drag to fix. Settings → "Find the whole bar by itself" (on by default).
+- Uses the lifter's hands and leg length (body model) for where the bar is and how big a plate should look; plate sizes are searched in bands; pairs must fit a standard bar, pass through the hands and look like the same kind of plate.
+- Tested on the test clip and mirrored, zoomed, darker and low-resolution versions: all found. A small, far-away lifter in a wide landscape picture was not.

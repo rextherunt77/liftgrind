@@ -118,7 +118,7 @@ th{color:var(--mut);font-weight:600}
 </head>
 <body>
 <header>
-  <div class="logo">LIFT<b>Grind</b> <small id="ver" title="App version">v0.13.0</small></div>
+  <div class="logo">LIFT<b>Grind</b> <small id="ver" title="App version">v0.14.0</small></div>
   <select id="lift" aria-label="Lift">
     <option value="clean">Clean</option><option value="pclean">Power clean</option><option value="hclean">Hang clean</option>
     <option value="snatch">Snatch</option><option value="psnatch">Power snatch</option><option value="hsnatch">Hang snatch</option>
@@ -173,7 +173,7 @@ th{color:var(--mut);font-weight:600}
   </div>
   <div id="btBar" class="hide" style="display:flex;gap:6px;flex-wrap:wrap;align-items:center;padding:0 10px 8px">
     <button id="btSel">Right end</button><button data-bn="-1,0">←</button><button data-bn="0,-1">↑</button><button data-bn="0,1">↓</button><button data-bn="1,0">→</button>
-    <button id="btSnap">Snap plates</button><span class="sp" style="flex:1"></span><button id="btCancel">Cancel</button><button class="pri" id="btUse">Use bar</button>
+    <button id="btFind">Find bar</button><button id="btSnap">Snap plates</button><span class="sp" style="flex:1"></span><button id="btCancel">Cancel</button><button class="pri" id="btUse">Use bar</button>
   </div>
   <div id="ringBar" class="hide" style="display:flex;gap:6px;flex-wrap:wrap;align-items:center;padding:0 10px 8px">
     <button id="ringSnap">Snap to edge</button><span class="sp" style="flex:1"></span><button id="ringCancel">Cancel</button><button class="pri" id="ringUse">Use ring</button>
@@ -237,6 +237,7 @@ th{color:var(--mut);font-weight:600}
   <label>Drift amber up to (cm)<input id="sAmber" type="number" inputmode="decimal" step="0.5"></label>
   <label>Lifter stands<select id="sFace"><option value="auto">Auto</option><option value="left">Left of bar</option><option value="right">Right of bar</option></select></label>
   <label>Track point<select id="sRef"><option value="plate">Plate centre</option><option value="sleeve">Sleeve end</option><option value="bar">Bar centre (both ends)</option></select></label>
+  <label>Find the whole bar by itself (bar centre)<select id="sAutoBar"><option value="1">On: shown for a check, one tap to use</option><option value="0">Off</option></select></label>
   <label>Auto lock on the bar end (test)<select id="sAuto"><option value="0">Off (tap to lock)</option><option value="1">On (needs body tracking)</option></select></label>
   <label>Body tracking<select id="sPose"><option value="lite">On (lite, fast)</option><option value="full">On (full, more exact)</option><option value="off">Off</option></select></label>
   <label>Camera<select id="sCam"><option value="environment">Back</option><option value="user">Front</option></select></label>
@@ -777,7 +778,7 @@ const $ = id => document.getElementById(id);
 const vid = $('vid'), ov = $('ov'), stage = $('stage');
 const COLS = ['#ff8c00', '#3fb6ff', '#3ccf7a', '#ffc53d', '#ff6b9a', '#b388ff'];
 const LIFTS = { clean: 'Clean', pclean: 'Power clean', hclean: 'Hang clean', snatch: 'Snatch', psnatch: 'Power snatch', hsnatch: 'Hang snatch' };
-const DEF = { plate: 450, height: '', green: 5, amber: 10, face: 'auto', rate: 0.5, old: 1, lift: 'clean', cam: 'environment', name: '', ref: 'plate', pose: 'lite', autoLock: '0', bar: '20' };
+const DEF = { plate: 450, height: '', green: 5, amber: 10, face: 'auto', rate: 0.5, old: 1, lift: 'clean', cam: 'environment', name: '', ref: 'plate', pose: 'lite', autoLock: '0', autoBar: '1', bar: '20' };
 let cfg = Object.assign({}, DEF);
 try { Object.assign(cfg, JSON.parse(localStorage.getItem('liftgrind.v1') || '{}')); } catch (e) {}
 const save = () => { try { localStorage.setItem('liftgrind.v1', JSON.stringify(cfg)); } catch (e) {} };
@@ -842,7 +843,7 @@ $('file').onchange = e => {
   tracker = null; lock = null; ptrk = null; scaleTap = null; $('adjBtn').classList.add('hide'); $('adj').classList.add('hide');
   $('res').style.display = 'none'; $('live').classList.remove('hide'); $('liveBtn').classList.remove('hide');
   mode = 'file'; vid.srcObject = null; $('flipBtn').classList.add('hide'); vid.src = URL.createObjectURL(f); vid.loop = false;
-  vid.onloadeddata = () => { vid.pause(); vid.currentTime = 0.001; };
+  vid.onloadeddata = () => { vid.pause(); vid.currentTime = 0.001; if (cfg.ref === 'bar' && cfg.autoBar !== '0') { setMsg('ring', 'Looking for the bar…'); vid.addEventListener('seeked', async () => { for (let i = 0; i < 60 && cfg.pose !== 'off' && !PL.lm; i++) await new Promise(r => setTimeout(r, 250)); if (!tracker && !BT.on && !scaleTap && vid.paused) autoBar(); }, { once: true }); } };
   ready();
   ['anaBtn', 'fStart', 'playBtn', 'fBack', 'fFwd', 'spdBtn'].forEach(id => $(id).classList.remove('hide')); spdTxt();
 };
@@ -964,7 +965,7 @@ setInterval(autoTick, 250);
 const AIM = {
   plate: 'Tap the centre of the bar end on the plate to lock on.',
   sleeve: 'Tap the plate centre (for scale), then the very end of the bar sleeve.',
-  bar: 'Bar centre: tap the centre of the near plate, then the far plate. Or press the ring button to lay a bar over it.'
+  bar: 'Bar centre: press the ring button to find the bar (or lay it by hand), or tap the near plate, then the far plate.'
 };
 const BAR = { cand: null };
 let ftrk = null;
@@ -1004,7 +1005,7 @@ function lockBar(n, f) {
   draw();
 }
 // look for the far plate: a smaller plate at about the same height, on the hands' side of the near plate
-function findFar(n) {
+function findFar(n, side0, all) {
   try {
     const vw = vid.videoWidth, vh = vid.videoHeight, ms = Math.min(1, 640 / Math.max(vw, vh));
     meas.width = Math.round(vw * ms); meas.height = Math.round(vh * ms); mctx.drawImage(vid, 0, 0, meas.width, meas.height);
@@ -1014,12 +1015,12 @@ function findFar(n) {
     const sc = ms / kk;
     // which side: where the hands are (latest body points), else the side with more room
     const lp = sess && [...sess.S].reverse().find(q => q.P);
-    const side = lp ? Math.sign(lp.P[4] - n.cx) || 1 : (n.cx < vw / 2 ? 1 : -1);
+    const side = side0 ? side0 : lp ? Math.sign(lp.P[4] - n.cx) || 1 : (n.cx < vw / 2 ? 1 : -1);
     const roi = { x0: side > 0 ? n.cx + n.R * 1.2 : 0, x1: side > 0 ? vw : n.cx - n.R * 1.2, y0: n.cy - n.R * 2, y1: n.cy + n.R * 0.8 };
     const cs = LG.findCircles(g2, w2, h2, { rMin: Math.max(3, n.R * 0.4 * sc), rMax: n.R * 1.05 * sc, roi: { x0: roi.x0 * sc, x1: roi.x1 * sc, y0: roi.y0 * sc, y1: roi.y1 * sc } });
     cs.sort((a, b) => b.cov * Math.sqrt(b.r) - a.cov * Math.sqrt(a.r));
     let best = null;
-    for (const c of cs.slice(0, 6)) {
+    for (const c of cs.slice(0, 10)) {
       const cx = c.cx / sc, cy = c.cy / sc, rc = c.r / sc;
       const m = LG.measurePlate(g, meas.width, meas.height, cx * ms, cy * ms, { rMin: rc * 0.75 * ms, rMax: rc * 1.3 * ms }); if (!m) continue;
       const r = m.r / ms, mx = m.cx / ms, my = m.cy / ms;
@@ -1033,6 +1034,7 @@ function findFar(n) {
       if (r < rLo * 0.85 || r > rHi * 1.15) continue;
       const score = m.support - Math.abs(my - n.cy) / (n.R * 4); // same height preferred
       if (!best || score > best.score) best = { cx: mx, cy: my, R: r, score };
+      if (all) all.push({ cx: mx, cy: my, R: r, score });
     }
     return best;
   } catch (e) { return null; }
@@ -1137,7 +1139,7 @@ $('ringUse').onclick = () => {
   // template from the short axis so it stays on the plate (not the legs behind it); scale from the long axis
   lockTrack(p.cx, p.cy, b, p.R, p.cy, p.ell, 'plate', null, p.yaw);
 };
-$('ringBtn').onclick = () => BT.on ? btClose() : RING.on ? ringClose() : cfg.ref === 'bar' ? btOpen() : ringOpen();
+$('ringBtn').onclick = () => BT.on ? btClose() : RING.on ? ringClose() : cfg.ref === 'bar' ? (lock && lock.ref === 'bar' || cfg.autoBar === '0' ? btOpen() : autoBar().then(ok => { BT.on || btOpen(); })) : ringOpen();
 function drawRing(x, map, m) {
   if (!RING.on) return;
   const [cx, cy] = map(RING.cx, RING.cy);
@@ -1147,6 +1149,92 @@ function drawRing(x, map, m) {
   x.beginPath(); x.moveTo(-10, 0); x.lineTo(10, 0); x.moveTo(0, -10); x.lineTo(0, 10); x.stroke();
   x.fillStyle = '#ff8c00'; for (const [hx, hy] of [[RING.rx, 0], [-RING.rx, 0], [0, RING.ry], [0, -RING.ry]]) { x.beginPath(); x.arc(hx * m.s, hy * m.s, 8, 0, 7); x.fill(); }
   x.restore();
+}
+
+// ---------- find the whole bar automatically ----------
+// One look at the current frame: the body model (if on) says where the hands and legs are, so where the
+// bar must be and roughly how big a plate looks. Round things are searched part by part over the picture,
+// each is measured like a tap, and every good near-plate candidate is paired with a far plate that fits
+// a standard bar (findFar). The bar has to pass through the hands. The best pair is laid out in the bar
+// tool for one-tap checking (Use bar), so a wrong find never locks on by itself.
+async function autoBar() {
+  if (!mode || !vid.videoWidth || AUTO.busy) return false;
+  AUTO.busy = true;
+  try {
+    const vw = vid.videoWidth, vh = vid.videoHeight, mn = Math.min(vw, vh);
+    setMsg('ring', 'Looking for the bar…');
+    let hands = null, rExp = 0, feetY = null;
+    if (PL.lm) {
+      let pr = null; for (let i = 0; i < 20 && PL.busy; i++) await new Promise(r => setTimeout(r, 50));
+      if (!PL.busy) { PL.busy = true; PL.ts += 1; try { pr = await within(PL.lm.detect(PL.ts), 3000, null); } catch (e) {} finally { PL.busy = false; } }
+      const L = pr && pr.L;
+      if (L) {
+        const P = i => [L[i].x * vw, L[i].y * vh], ok = i => (L[i].visibility || 0) > 0.3;
+        hands = [15, 16].filter(ok).map(P);
+        const sd = SIDE[[0, 1].map(k => SIDE[k].reduce((a, i) => a + (L[i].visibility || 0), 0)).indexOf(Math.max(...[0, 1].map(k => SIDE[k].reduce((a, i) => a + (L[i].visibility || 0), 0))))];
+        const [, , , hip, kn, an] = sd.map(P), d = (a, b) => Math.hypot(a[0] - b[0], a[1] - b[1]);
+        const leg = d(hip, kn) + d(kn, an), H = +cfg.height || 175;
+        if (leg > 20) rExp = (+cfg.plate / 20) / (0.5 * H) * leg;
+        feetY = an[1];
+        if (!hands.length) hands = null;
+      }
+    }
+    const ms = Math.min(1, 640 / Math.max(vw, vh));
+    meas.width = Math.round(vw * ms); meas.height = Math.round(vh * ms); mctx.drawImage(vid, 0, 0, meas.width, meas.height);
+    const g = LG.toGray(mctx.getImageData(0, 0, meas.width, meas.height).data, meas.width, meas.height);
+    const kk = 3, w2 = Math.floor(meas.width / kk), h2 = Math.floor(meas.height / kk), g2 = new Float32Array(w2 * h2);
+    for (let yy = 0; yy < h2; yy++) for (let xx = 0; xx < w2; xx++) { let t = 0; for (let dy = 0; dy < kk; dy++) for (let dx = 0; dx < kk; dx++) t += g[(yy * kk + dy) * meas.width + xx * kk + dx]; g2[yy * w2 + xx] = t / (kk * kk); }
+    const sc = ms / kk;
+    const rMin = rExp ? rExp * 0.7 : mn * 0.06, rMax = rExp ? Math.min(mn * 0.45, rExp * 4) : mn * 0.4;
+    // search areas: around the hands (and down to the feet) when the body is seen, else a grid over the picture
+    const rois = [];
+    if (hands) for (const h of hands) rois.push({ x0: h[0] - 4 * rMax, x1: h[0] + 4 * rMax, y0: h[1] - 1.5 * rMax, y1: Math.max(h[1], feetY || 0) + 1.2 * rMax });
+    else for (let gy = 0; gy < 3; gy++) for (let gx = 0; gx < 2; gx++) rois.push({ x0: vw * gx / 2 - vw * 0.15, x1: vw * (gx + 1) / 2 + vw * 0.15, y0: vh * gy / 3 - vh * 0.1, y1: vh * (gy + 1) / 3 + vh * 0.1 });
+    const raw = [];
+    // radius bands searched one by one: in one wide search the many small round things outvote a big plate
+    for (let r0 = rMin; r0 < rMax; r0 *= 1.7) for (const q of rois)
+      raw.push(...LG.findCircles(g2, w2, h2, { rMin: Math.max(4, r0 * sc), rMax: Math.min(rMax, r0 * 1.9) * sc, roi: { x0: q.x0 * sc, x1: q.x1 * sc, y0: q.y0 * sc, y1: q.y1 * sc } }).slice(0, 12));
+    const near = [];
+    for (const c of raw) {
+      const x = c.cx / sc, y = c.cy / sc, rc = c.r / sc;
+      if (near.some(o => Math.hypot(o.x0 - x, o.y0 - y) < rc * 0.3 && Math.abs(o.rc / rc - 1) < 0.2)) continue;
+      const m = LG.measurePlate(g, meas.width, meas.height, x * ms, y * ms, { rMin: rc * 0.75 * ms, rMax: rc * 1.3 * ms }); if (!m) continue;
+      const r = m.r / ms, cx = m.cx / ms, cy = m.cy / ms;
+      if (Math.hypot(cx - x, cy - y) > rc * 0.3 || Math.abs(r / rc - 1) > 0.25 || m.support < 0.5) continue;
+      near.push({ cx, cy, R: r, x0: x, y0: y, rc, s: m.support + 0.15 * Math.log(r / (rExp || mn * 0.1)) });
+    }
+    near.sort((a, b) => b.s - a.s);
+    // distance from a point to the bar line (between the two plate centres, a bit beyond)
+    const off = (h, n, f) => { const dx = f.cx - n.cx, dy = f.cy - n.cy, L2 = dx * dx + dy * dy, t = Math.max(-0.2, Math.min(1.2, ((h[0] - n.cx) * dx + (h[1] - n.cy) * dy) / L2)); return Math.hypot(h[0] - n.cx - t * dx, h[1] - n.cy - t * dy); };
+    // the two plates are the same kind of plate: compare the rubber between hub and rim (mean and spread)
+    const look = c => { let t = 0, t2 = 0, k = 0; const W = meas.width, H = meas.height;
+      for (let a = 0; a < 48; a++) for (const f of [0.55, 0.65, 0.75, 0.85]) { const x = Math.round((c.cx + Math.cos(a * 0.1309) * c.R * f) * ms), y = Math.round((c.cy + Math.sin(a * 0.1309) * c.R * f) * ms);
+        if (x < 0 || y < 0 || x >= W || y >= H) continue; const v = g[y * W + x]; t += v; t2 += v * v; k++; }
+      const m = k ? t / k : 0; return [m, k ? Math.sqrt(Math.max(0, t2 / k - m * m)) : 99]; };
+    let best = null;
+    for (const n of near.slice(0, 8)) {
+      const side = hands ? Math.sign(hands.reduce((a, h) => a + h[0], 0) / hands.length - n.cx) || 1 : 0;
+      const fs = []; findFar(n, side, fs); fs.sort((a, b) => b.score - a.score); if (!fs.length) fs.push(null);
+      for (const f of fs.slice(0, 4)) {
+      let sc2 = n.s + (f ? f.score + 0.6 : 0);
+      if (f) { const A = look(n), B = look(f); sc2 -= Math.abs(A[0] - B[0]) / 50 + Math.abs(A[1] - B[1]) / 50; }
+      // the leg gives the plate size at the lifter's depth: the far plate is behind the lifter (not much
+      // bigger than that), the near plate in front (not smaller)
+      if (rExp) sc2 -= Math.max(0, (f ? f.R : 0) / rExp - 1.8) + 2 * Math.max(0, 0.8 - n.R / rExp);
+      if (hands) {
+        if (f) { const o = Math.min(...hands.map(h => off(h, n, f))); if (o > n.R * 1.2) continue; sc2 -= o / (n.R * 3); }
+        else { const o = Math.min(...hands.map(h => Math.abs(h[1] - n.cy))); if (o > n.R * 1.5) continue; }
+      }
+      if (!best || sc2 > best.sc) best = { n, f, sc: sc2 };
+      }
+    }
+    if (!best) { setMsg('ring', 'Could not find the plates by itself. Lay the bar by hand: drag the orange dots onto the end caps.', 'w'); return false; }
+    const { n } = best, f = best.f ? { cx: best.f.cx, cy: best.f.cy, R: best.f.R } : { cx: n.cx + (n.cx < vw / 2 ? 1 : -1) * n.R * 3, cy: n.cy - n.R * 0.1, R: n.R * 0.6 };
+    btOpen(btFromPlates(n, f));
+    BT.found = { n, f: best.f, hands: !!hands };
+    setMsg('ring', best.f ? 'Found the bar. Check that the rings sit on the two plates, then press Use bar (or drag to fix).' : 'Found the near plate only. Drag the far orange dot onto the far end cap, then Use bar.', best.f ? 'g' : 'w');
+    return !!best.f;
+  } finally { AUTO.busy = false; }
 }
 
 // ---------- bar line tool ----------
@@ -1164,20 +1252,27 @@ function btPlates() {
   const sp = BAR_SPEC[cfg.bar] || BAR_SPEC[20], t = sp.plateIn / sp.len;
   return { pa: barAt(t, BT.a, BT.b, BT.ra, BT.rb), pb: barAt(1 - t, BT.a, BT.b, BT.ra, BT.rb) };
 }
-function btOpen() {
+function btOpen(pre) {
   if (!mode || !vid.videoWidth) return;
   if (mode === 'file' && !vid.paused) vid.pause();
   const vw = vid.videoWidth, vh = vid.videoHeight, sp = BAR_SPEC[cfg.bar] || BAR_SPEC[20], t = sp.plateIn / sp.len;
-  if (lock && lock.ref === 'bar' && lock.near && lock.far) { // from the current lock: extend plate centres out to the end caps
-    const n = lock.near, f = lock.far, d = [f[0] - n[0], f[1] - n[1]], e = t / (1 - 2 * t);
-    Object.assign(BT, { a: [n[0] - d[0] * e, n[1] - d[1] * e], b: [f[0] + d[0] * e, f[1] + d[1] * e], ra: lock.R, rb: lock.Rf || lock.R * 0.7 });
+  if (pre) Object.assign(BT, pre);
+  else if (lock && lock.ref === 'bar' && lock.near && lock.far) { // from the current lock: extend plate centres out to the end caps
+    Object.assign(BT, btFromPlates({ cx: lock.near[0], cy: lock.near[1], R: lock.R }, { cx: lock.far[0], cy: lock.far[1], R: lock.Rf || lock.R * 0.7 }));
   } else if (scaleTap) Object.assign(BT, { a: [scaleTap.cx + scaleTap.R * 0.6, scaleTap.cy], b: [scaleTap.cx - vw * 0.45, scaleTap.cy - scaleTap.R * 0.2], ra: scaleTap.R, rb: scaleTap.R * 0.7 });
   else { const r = Math.min(vw, vh) * 0.14; Object.assign(BT, { a: [vw * 0.82, vh * 0.62], b: [vw * 0.18, vh * 0.58], ra: r, rb: r * 0.7 }); }
   if (BT.a[0] < BT.b[0]) { [BT.a, BT.b] = [BT.b, BT.a]; [BT.ra, BT.rb] = [BT.rb, BT.ra]; } // a = right end
   BT.on = true; BT.drag = null; BT.sel = 'a'; btSelLabel(); RING.on && ringClose();
-  $('btBar').classList.remove('hide'); setMsg('aim', null);
+  $('btBar').classList.remove('hide'); setMsg('aim', null); setMsg('auto', null);
   setMsg('ring', 'Lay the bar over the real one. Put your finger near a dot and slide: the dot follows without hiding under your finger, and the magnifier shows it up close. Orange dots = end caps, white dots = plate size, anywhere else moves the whole bar. Arrows fine-tune the chosen dot. Snap plates fits the plates for you. Then Use bar.');
   draw();
+}
+// end caps that put the plates (seen in perspective, see barAt) exactly on the given plate centres
+function btFromPlates(n, f) {
+  const sp = BAR_SPEC[cfg.bar] || BAR_SPEC[20], t = sp.plateIn / sp.len, ra = n.R, rb = f.R;
+  const al = u => { const wa = (1 - u) / ra, wb = u / rb; return wa / (wa + wb); }, a1 = al(t), b1 = 1 - a1, a2 = al(1 - t), b2 = 1 - a2, det = a1 * b2 - a2 * b1;
+  const P = [n.cx, n.cy], Q = [f.cx, f.cy];
+  return { a: [0, 1].map(i => (P[i] * b2 - Q[i] * b1) / det), b: [0, 1].map(i => (a1 * Q[i] - a2 * P[i]) / det), ra, rb };
 }
 function btHandles() { const { pa, pb } = btPlates(); return { a: BT.a, b: BT.b, ra: [pa[0], pa[1] - BT.ra], rb: [pb[0], pb[1] - BT.rb] }; }
 // fine steps for the chosen dot: ends move, size dots grow (up) or shrink (down)
@@ -1229,6 +1324,7 @@ $('btSnap').onclick = () => {
   draw();
 };
 $('btCancel').onclick = btClose;
+$('btFind').onclick = () => { autoBar().then(() => draw()); };
 $('btUse').onclick = () => {
   const { pa, pb } = btPlates();
   // the nearer plate looks bigger
@@ -2042,7 +2138,7 @@ addEventListener('keydown', e => { if ($('res').style.display !== 'block') retur
 addEventListener('resize', () => { if ($('res').style.display === 'block') drawRes(); else draw(); });
 
 // ---------- settings ----------
-const F = { sPlate: 'plate', sHeight: 'height', sGreen: 'green', sAmber: 'amber', sFace: 'face', sRate: 'rate', sOld: 'old', sCam: 'cam', sName: 'name', sRef: 'ref', sPose: 'pose', sAuto: 'autoLock', sBar: 'bar' };
+const F = { sPlate: 'plate', sHeight: 'height', sGreen: 'green', sAmber: 'amber', sFace: 'face', sRate: 'rate', sOld: 'old', sCam: 'cam', sName: 'name', sRef: 'ref', sPose: 'pose', sAuto: 'autoLock', sAutoBar: 'autoBar', sBar: 'bar' };
 // IWF bars (20 kg and 15 kg) both have 1310 mm between the inner collars; the first plates' centres
 // sit about 35 mm further out on each side
 const BAR_L = { 20: 1380, 15: 1380 };
@@ -2349,7 +2445,7 @@ $('anaStop').onclick = () => { ANA.stop = true; ANA.run++; ANA.on = false; PL.bu
 // ---------- new version notice ----------
 // Checks version.json (never cached) on start, when the app comes back to the screen, and every 10 min.
 // A newer number shows a bar with Reload: it updates the offline copy and reloads once.
-const APP_VERSION = '0.13.0';
+const APP_VERSION = '0.14.0';
 const newer = (a, b) => { const x = a.split('.').map(Number), y = b.split('.').map(Number); for (let i = 0; i < 3; i++) if ((x[i] || 0) !== (y[i] || 0)) return (x[i] || 0) > (y[i] || 0); return false; };
 let verSeen = '';
 async function checkVersion() {
