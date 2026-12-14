@@ -54,3 +54,8 @@ Video stays on the phone. Nothing is uploaded.
 - Then "Add body analysis" runs the body model only on the frames around each rep (optional).
 - Hang lifts: lifting the bar from the floor to the hips is not a rep. A rep's top needs 2 frames under the highest point (one jittery frame no longer ends it).
 - Tested on a side-on hang clean clip (1 rep, ~122 cm) and the old test clip.
+
+## 0.15.1 – Analyse plays instead of seeking; body model only on request
+- Analyse (and the checking and body passes) play through the video and pause on each frame while it is worked on, instead of seeking to each frame. Phones seek slowly (each seek decodes from the last key frame) and some seeks never finish, which made Analyse stall. If a phone gives no frame callback, it falls back to seeking. Twice as fast on the test computer.
+- The body model is not loaded or run unless asked: "Add body analysis" after the bar loads it. Live skeleton while filming/playing is a separate setting, off by default.
+- The video's end no longer opens the results in the middle of an analysis.

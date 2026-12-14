@@ -118,7 +118,7 @@ th{color:var(--mut);font-weight:600}
 </head>
 <body>
 <header>
-  <div class="logo">LIFT<b>Grind</b> <small id="ver" title="App version">v0.15.0</small></div>
+  <div class="logo">LIFT<b>Grind</b> <small id="ver" title="App version">v0.15.1</small></div>
   <select id="lift" aria-label="Lift">
     <option value="clean">Clean</option><option value="pclean">Power clean</option><option value="hclean">Hang clean</option>
     <option value="snatch">Snatch</option><option value="psnatch">Power snatch</option><option value="hsnatch">Hang snatch</option>
@@ -239,7 +239,8 @@ th{color:var(--mut);font-weight:600}
   <label>Track point<select id="sRef"><option value="plate">Plate centre</option><option value="sleeve">Sleeve end</option><option value="bar">Bar centre (both ends)</option></select></label>
   <label>Find the whole bar by itself (bar centre)<select id="sAutoBar"><option value="1">On: shown for a check, one tap to use</option><option value="0">Off</option></select></label>
   <label>Auto lock on the bar end (test)<select id="sAuto"><option value="0">Off (tap to lock)</option><option value="1">On (needs body tracking)</option></select></label>
-  <label>Body tracking<select id="sPose"><option value="lite">On (lite, fast)</option><option value="full">On (full, more exact)</option><option value="off">Off</option></select></label>
+  <label>Body analysis (after the bar, when asked)<select id="sPose"><option value="lite">Lite, fast</option><option value="full">Full, more exact</option><option value="off">Never</option></select></label>
+  <label>Body tracking while filming or playing<select id="sLiveBody"><option value="0">Off: bar only (best bar tracking)</option><option value="1">On (live skeleton, uses more power)</option></select></label>
   <label>Camera<select id="sCam"><option value="environment">Back</option><option value="user">Front</option></select></label>
   <label>Test video speed<select id="sRate"><option value="1">Normal</option><option value="0.5">Half</option><option value="0.25">Quarter</option><option value="0.125">Eighth</option></select></label>
   <label>Show earlier reps<select id="sOld"><option value="1">Faded</option><option value="0">Hidden</option></select></label>
@@ -781,7 +782,7 @@ const $ = id => document.getElementById(id);
 const vid = $('vid'), ov = $('ov'), stage = $('stage');
 const COLS = ['#ff8c00', '#3fb6ff', '#3ccf7a', '#ffc53d', '#ff6b9a', '#b388ff'];
 const LIFTS = { clean: 'Clean', pclean: 'Power clean', hclean: 'Hang clean', snatch: 'Snatch', psnatch: 'Power snatch', hsnatch: 'Hang snatch' };
-const DEF = { plate: 450, height: '', green: 5, amber: 10, face: 'auto', rate: 0.5, old: 1, lift: 'clean', cam: 'environment', name: '', ref: 'plate', pose: 'lite', autoLock: '0', autoBar: '1', bar: '20' };
+const DEF = { plate: 450, height: '', green: 5, amber: 10, face: 'auto', rate: 0.5, old: 1, lift: 'clean', cam: 'environment', name: '', ref: 'plate', pose: 'lite', autoLock: '0', autoBar: '1', liveBody: '0', bar: '20' };
 let cfg = Object.assign({}, DEF);
 try { Object.assign(cfg, JSON.parse(localStorage.getItem('liftgrind.v1') || '{}')); } catch (e) {}
 const save = () => { try { localStorage.setItem('liftgrind.v1', JSON.stringify(cfg)); } catch (e) {} };
@@ -846,7 +847,7 @@ $('file').onchange = e => {
   tracker = null; lock = null; ptrk = null; scaleTap = null; $('adjBtn').classList.add('hide'); $('adj').classList.add('hide');
   $('res').style.display = 'none'; $('live').classList.remove('hide'); $('liveBtn').classList.remove('hide');
   mode = 'file'; vid.srcObject = null; $('flipBtn').classList.add('hide'); vid.src = URL.createObjectURL(f); vid.loop = false;
-  vid.onloadeddata = () => { vid.pause(); vid.currentTime = 0.001; if (cfg.ref === 'bar' && cfg.autoBar !== '0') { setMsg('ring', 'Looking for the bar…'); vid.addEventListener('seeked', async () => { for (let i = 0; i < 60 && cfg.pose !== 'off' && !PL.lm; i++) await new Promise(r => setTimeout(r, 250)); if (!tracker && !BT.on && !scaleTap && vid.paused) autoBar(); }, { once: true }); } };
+  vid.onloadeddata = () => { vid.pause(); vid.currentTime = 0.001; if (cfg.ref === 'bar' && cfg.autoBar !== '0') { setMsg('ring', 'Looking for the bar…'); vid.addEventListener('seeked', async () => { for (let i = 0; i < 60 && cfg.pose !== 'off' && cfg.liveBody === '1' && !PL.lm; i++) await new Promise(r => setTimeout(r, 250)); if (!tracker && !BT.on && !scaleTap && vid.paused) autoBar(); }, { once: true }); } };
   ready();
   ['anaBtn', 'fStart', 'playBtn', 'fBack', 'fFwd', 'spdBtn'].forEach(id => $(id).classList.remove('hide')); spdTxt();
 };
@@ -855,7 +856,7 @@ function ready() {
   $('start').classList.add('hide'); $('hud').classList.remove('hide'); $('controls').classList.remove('hide'); $('gwrap').classList.remove('hide');
   setMsg('cam', null);
   setMsg('aim', (AIM[cfg.ref] || AIM.plate) + (mode === 'file' ? ' Then press Analyse (every frame, most accurate) or Play.' : ''));
-  resetSet(); loadPose(); if (!looping) { looping = true; loop(); }
+  resetSet(); if (cfg.liveBody === '1') loadPose(); if (!looping) { looping = true; loop(); }
 }
 // test video: speed and frame stepping. Frames are analysed once, in order; stepping back only shows the picture.
 const SPDS = [1, 0.5, 0.25, 0.125], spdLab = v => ({ 1: '1×', 0.5: '½×', 0.25: '¼×', 0.125: '⅛×' })[v] || v + '×';
@@ -875,7 +876,7 @@ $('playBtn').onclick = () => {
 };
 vid.addEventListener('play', () => $('playBtn').textContent = 'Pause');
 vid.addEventListener('pause', () => $('playBtn').textContent = 'Play');
-vid.addEventListener('ended', () => { if (sess && sess.reps.length) showResults(); });
+vid.addEventListener('ended', () => { if (!ANA.on && sess && sess.reps.length) showResults(); });
 
 // ---------- tilt check ----------
 function onMotion(e) {
@@ -903,7 +904,7 @@ const cmPx = () => sess ? sess.cm : 0;
 const AUTO = { last: 0, prev: null, busy: false, hits: 0 };
 function autoTick() {
   if (cfg.autoLock !== '1' || RING.on || BT.on || !mode || tracker || scaleTap || !vid.videoWidth || AUTO.busy) return;
-  if (!PL.lm) { if (cfg.pose === 'off') setMsg('auto', null); return; }
+  if (!PL.lm) { if (cfg.pose === 'off') setMsg('auto', null); else loadPose(); return; }
   if ($('res').style.display === 'block' || $('tour').style.display === 'flex') return;
   const now = performance.now(); if (now - AUTO.last < 1000) return; AUTO.last = now;
   AUTO.busy = true;
@@ -1708,8 +1709,10 @@ async function poseMain() {
   try { const c = document.createElement('canvas'); c.width = c.height = 256; c.getContext('2d').fillRect(0, 0, 256, 256); lm.detectForVideo(c, ++ts); } catch (e) {}
   return { kind: 'main', async detect(t) { const t0 = performance.now(); ts = Math.max(ts + 1, t); let r = null; try { r = lm.detectForVideo(vid, ts); } catch (e) {} return { ms: performance.now() - t0, L: r && r.landmarks && r.landmarks[0], W: r && r.worldLandmarks && r.worldLandmarks[0] }; }, close() { try { lm.close(); } catch (e) {} } };
 }
+// The body model loads only when it is used: live body tracking (Settings) or "Add body analysis".
 async function loadPose() {
-  if (cfg.pose === 'off' || PL.lm || PL.loading) return;
+  if (cfg.pose === 'off' || PL.lm) return;
+  if (PL.loading) { while (PL.loading) await new Promise(r => setTimeout(r, 200)); return; }
   PL.loading = true; setMsg('pose', 'Loading the body model (a few MB, first time only)…');
   try {
     try { PL.lm = await poseWorker(); } catch (e) { console.warn('pose worker failed, using main thread', e); PL.lm = await poseMain(); }
@@ -1719,7 +1722,7 @@ async function loadPose() {
 }
 const SIDE = [[11, 13, 15, 23, 25, 27], [12, 14, 16, 24, 26, 28]];
 function poseFrame(t, s) {
-  if (!PL.lm || cfg.pose === 'off' || PL.busy) return;
+  if (!PL.lm || cfg.pose === 'off' || cfg.liveBody !== '1' || PL.busy) return;
   // main-thread fallback: at most ~8 per second so the bar tracker keeps every frame
   const now = performance.now(); if (PL.lm.kind === 'main' && now - PL.last < Math.max(120, PL.ms * 4)) return;
   // leave CPU for the bar tracker: at most ~12 body frames a second, none while the bar is lost
@@ -2157,7 +2160,7 @@ addEventListener('keydown', e => { if ($('res').style.display !== 'block') retur
 addEventListener('resize', () => { if ($('res').style.display === 'block') drawRes(); else draw(); });
 
 // ---------- settings ----------
-const F = { sPlate: 'plate', sHeight: 'height', sGreen: 'green', sAmber: 'amber', sFace: 'face', sRate: 'rate', sOld: 'old', sCam: 'cam', sName: 'name', sRef: 'ref', sPose: 'pose', sAuto: 'autoLock', sAutoBar: 'autoBar', sBar: 'bar' };
+const F = { sPlate: 'plate', sHeight: 'height', sGreen: 'green', sAmber: 'amber', sFace: 'face', sRate: 'rate', sOld: 'old', sCam: 'cam', sName: 'name', sRef: 'ref', sPose: 'pose', sAuto: 'autoLock', sAutoBar: 'autoBar', sLiveBody: 'liveBody', sBar: 'bar' };
 // IWF bars (20 kg and 15 kg) both have 1310 mm between the inner collars; the first plates' centres
 // sit about 35 mm further out on each side
 const BAR_L = { 20: 1380, 15: 1380 };
@@ -2168,7 +2171,7 @@ $('sSave').onclick = () => {
   if (!(cfg.plate > 100)) cfg.plate = 450; save(); $('dlg').style.display = 'none';
   if (sess) { sess.cfg = sessCfg(); if (lock) ringAdj(1); }
   if (mode === 'file' && !vid.paused) vid.playbackRate = +cfg.rate;
-  if (PL.key && PL.key !== cfg.pose) { try { PL.lm && PL.lm.close(); } catch (e) {} PL.lm = null; PL.key = ''; } loadPose();
+  if (PL.key && PL.key !== cfg.pose) { try { PL.lm && PL.lm.close(); } catch (e) {} PL.lm = null; PL.key = ''; } if (cfg.liveBody === '1') loadPose();
   if (mode === 'cam' && stream && stream.cam !== cfg.cam) startCam();
   if (lock && lock.ref !== cfg.ref) { cfg.ref = lock.ref; $('refBtn').click(); } else refIcon();
 };
@@ -2405,27 +2408,78 @@ function seekFrame(t) {
     vid.currentTime = t;
   }), 2000, null).then(mt => mt == null ? (vid.readyState >= 2 ? vid.currentTime : null) : mt);
 }
+// Visit every frame from t0 to t1 in order, calling fn(frameTime) for each new picture.
+// Phones seek slowly (each seek decodes from the last key frame, and some never finish), so the video
+// is played instead, paused on each frame while it is worked on, then played on. Without the frame
+// callback (old browsers) it falls back to seeking frame by frame.
+let noRVFC = false; // set when this phone's frame callback turns out not to fire
+async function walkFrames(t0, t1, run, fn) {
+  const live = () => !ANA.stop && run === ANA.run;
+  if (!hasRVFC || noRVFC) return seekWalk(t0, t1, run, fn, -1);
+  const lastDone = await playWalk(t0, t1, run, fn);
+  if (lastDone !== true && live()) { noRVFC = true; return seekWalk(Math.max(t0, lastDone), t1, run, fn, lastDone); }
+}
+async function seekWalk(t0, t1, run, fn, last) {
+  const live = () => !ANA.stop && run === ANA.run;
+  {
+    let t = t0, fails = 0;
+    while (live() && t < t1 - 0.001) {
+      t = Math.min(t1, t + 1 / 60);
+      let mt; try { mt = await seekFrame(t); } catch (e) { mt = null; }
+      if (!live()) return;
+      if (mt == null) { if (++fails > 20) return; continue; } fails = 0;
+      if (mt <= last + 0.001) continue; last = mt; await fn(mt);
+    }
+  }
+}
+// returns true when done, or the last frame time when the frame callback stopped coming
+async function playWalk(t0, t1, run, fn) {
+  const live = () => !ANA.stop && run === ANA.run;
+  if (t0 > 0.001) await seekFrame(t0); else { await seekFrame(0.001); }
+  if (!live()) return true;
+  const wasMuted = vid.muted; vid.muted = true; vid.playbackRate = 0.5;
+  return await new Promise(res => {
+    let last = -1, done = false, seen = performance.now(), nudges = 0;
+    const finish = (ok = true) => { if (done) return; done = true; clearInterval(wd); vid.removeEventListener('ended', onEnd); vid.pause(); vid.playbackRate = 1; vid.muted = wasMuted; res(ok === true ? true : last); };
+    const onEnd = () => finish(last >= t1 - 0.25 ? true : false);
+    const cb = async (now, meta) => {
+      if (done) return; if (!live()) return finish();
+      vid.pause(); seen = performance.now(); nudges = 0;
+      const mt = meta.mediaTime;
+      if (mt > last + 0.001) { last = mt; try { await fn(mt); } catch (e) { console.warn('frame', e); } }
+      if (!live()) return finish();
+      if (mt >= t1 - 0.001 || vid.ended) return finish();
+      seen = performance.now(); vid.requestVideoFrameCallback(cb); vid.play().catch(() => {});
+    };
+    vid.addEventListener('ended', onEnd);
+    // watchdog: no new frame for 3 s -> nudge play again; at the end -> done
+    const wd = setInterval(() => {
+      if (!live()) return finish();
+      if (performance.now() - seen < 3000) return;
+      if (vid.ended || vid.currentTime >= t1 - 0.02) return finish();
+      if (++nudges > 2) return finish(false); // the frame callback does not come on this phone: seek instead
+      seen = performance.now(); vid.play().catch(() => {});
+    }, 1000);
+    vid.requestVideoFrameCallback(cb); vid.play().catch(() => {});
+  });
+}
 async function analyseAll() {
   if (mode !== 'file' || !vid.duration || ANA.on) return;
   if (!tracker) { setMsg('aim', 'Lock on first: tap the bar end (or use the ring) on the first frame, then press Analyse.', 'b'); return; }
   try { if (window.Notification && Notification.permission === 'default') Notification.requestPermission(); } catch (e) {}
   vid.pause(); ANA.on = true; ANA.stop = false; setMsg('aim', null); const run = ++ANA.run; let poseFails = 0, seekFails = 0;
   $('ana').classList.remove('hide'); $('anaAsk').classList.add('hide'); $('anaStop').classList.remove('hide'); $('anaBtn').disabled = true; $('playBtn').disabled = true;
-  const t0 = performance.now(), dur = vid.duration, step = 1 / 60;
-  let t = vid.currentTime, last = sess.S.length ? sess.S[sess.S.length - 1].t : -1, n = 0;
-  while (!ANA.stop && run === ANA.run && t < dur - 0.001) {
-    t = Math.min(dur, t + step);
-    let mt; try { mt = await seekFrame(t); } catch (e) { mt = null; }
-    if (ANA.stop || run !== ANA.run) break;
-    if (mt == null) { if (++seekFails > 20) break; continue; } seekFails = 0;
-    if (mt <= last + 0.001) continue; // same picture as before (30 fps video stepped at 60)
-    last = mt; n++;
+  const t0 = performance.now(), dur = vid.duration, tStart = vid.currentTime;
+  let last = sess.S.length ? sess.S[sess.S.length - 1].t : -1, n = 0;
+  await walkFrames(tStart, dur, run, async mt => {
+    if (mt <= last + 0.001) return; last = mt; n++;
     try { onFrame(mt, true); } catch (e) { console.warn('analyse frame', e); }
-    const f = t / dur, el = (performance.now() - t0) / 1000;
+    const f = (mt - tStart) / Math.max(0.01, dur - tStart), el = (performance.now() - t0) / 1000;
     $('anaBar').firstChild.style.width = (f * 100).toFixed(1) + '%';
     $('anaT').textContent = `Analysing… ${Math.round(f * 100)}%`;
     $('anaS').textContent = `${n} frames · ${sess ? sess.reps.length : 0} reps so far` + (f > 0.05 ? ` · about ${Math.max(1, Math.round(el / f - el))} s left` : '');
-  }
+    if (n % 3 === 0) await new Promise(r => setTimeout(r, 0)); // let the screen update
+  });
   if (run !== ANA.run) return; // cancelled: the UI is already back
   if (!ANA.stop && lock.ref === 'plate') { // second pass over the same frames: check the bar against the round plate
     const ch = await checkPass(run); if (run !== ANA.run) return;
@@ -2436,7 +2490,7 @@ async function analyseAll() {
   $('anaT').textContent = 'Bar analysis done'; $('anaBar').firstChild.style.width = '100%';
   const nr = sess ? sess.reps.length : 0;
   anaNotify(nr);
-  if (nr && PL.lm && cfg.pose !== 'off') { // ask: body second, only if wanted
+  if (nr && cfg.pose !== 'off') { // ask: body second, only if wanted
     const fr = bodyFrames().length;
     $('anaS').textContent = `${nr} rep${nr > 1 ? 's' : ''} found. Add the body (elbows, catch, depth)? It looks at ${fr} frames around the reps.`;
     $('anaAsk').classList.remove('hide'); $('anaStop').classList.add('hide'); return;
@@ -2457,12 +2511,11 @@ async function checkPass(run) {
   let L = { x: S[i0].x, y: S[i0].y, t: S[i0].t }, changed = 0;
   const near = (x, y, dt) => Math.abs(x - L.x) <= Rt * (0.3 + dt * 1.5) && Math.abs(y - L.y) <= Rt * Math.min(1.6, 0.8 + dt * 8);
   const inRoi = (x, y) => Math.abs(x - L.x) < Rt && Math.abs(y - L.y) < Rt * 3;
-  const t0 = performance.now();
-  for (let i = i0 + 1; i < S.length; i++) {
-    if (ANA.stop || run !== ANA.run) return -1;
-    const s = S[i]; let mt; try { mt = await seekFrame(s.t); } catch (e) { mt = null; }
-    if (run !== ANA.run) return -1;
-    if (mt == null) continue;
+  const t0 = performance.now(); let j = i0 + 1;
+  await walkFrames(S[i0].t, S[S.length - 1].t + 0.001, run, async mt => {
+    while (j < S.length && S[j].t < mt - 0.004) j++;
+    if (j >= S.length || Math.abs(S[j].t - mt) > 0.004) return;
+    const i = j++, s = S[i];
     meas.width = Math.round(vw * ms); meas.height = Math.round(vh * ms); mctx.drawImage(vid, 0, 0, meas.width, meas.height);
     const g = LG.toGray(mctx.getImageData(0, 0, meas.width, meas.height).data, meas.width, meas.height);
     const at = (x, y) => LG.measurePlate(g, meas.width, meas.height, x * ms, y * ms, { rMin: R1, rMax: R2 });
@@ -2498,7 +2551,8 @@ async function checkPass(run) {
     $('anaT').textContent = `Checking the bar… ${Math.round(f * 100)}%`;
     $('anaS').textContent = `${i} / ${S.length} frames` + (f > 0.05 ? ` · about ${Math.max(1, Math.round(el / f - el))} s left` : '');
     if (i % 10 === 0) draw();
-  }
+  });
+  if (ANA.stop || run !== ANA.run) return -1;
   return changed;
 }
 // find the reps again from the checked bar positions
@@ -2536,13 +2590,17 @@ function bodyFrames() {
 }
 async function bodyPass() {
   $('anaAsk').classList.add('hide'); $('anaStop').classList.remove('hide');
+  if (!PL.lm) { $('anaT').textContent = 'Loading the body model…'; $('anaS').textContent = 'A few MB, first time only.'; await loadPose(); }
+  if (!PL.lm) { $('anaT').textContent = 'Body model could not load'; $('anaS').textContent = 'Showing the bar results.'; setTimeout(() => { $('ana').classList.add('hide'); showResults(); }, 1500); return; }
   ANA.on = true; ANA.stop = false; const run = ++ANA.run, idx = bodyFrames(), S = sess.S, t0 = performance.now(); let fails = 0, k = 0;
   $('anaBtn').disabled = true; $('playBtn').disabled = true;
-  for (const i of idx) {
-    if (ANA.stop || run !== ANA.run || fails >= 3) break;
-    const s = S[i]; let mt; try { mt = await seekFrame(s.t); } catch (e) { mt = null; }
-    if (run !== ANA.run) return;
-    if (mt != null) {
+  const want = new Set(idx); let j = 0;
+  if (idx.length) await walkFrames(S[idx[0]].t, S[idx[idx.length - 1]].t + 0.001, run, async mt => {
+    if (fails >= 3) return;
+    while (j < S.length && S[j].t < mt - 0.004) j++;
+    if (j >= S.length || Math.abs(S[j].t - mt) > 0.004 || !want.has(j)) return;
+    const i = j++, s = S[i];
+    {
       PL.busy = true; PL.ts = Math.max(PL.ts + 1, Math.round(s.t * 1000));
       try { const d = await within(PL.lm.detect(PL.ts), 3000, null); if (d) { applyPose(s, d.L, d.W); fails = 0; } else fails++; } catch (e) { fails++; }
       PL.busy = false;
@@ -2552,7 +2610,7 @@ async function bodyPass() {
     $('anaT').textContent = `Body… ${Math.round(f * 100)}%`;
     $('anaS').textContent = `${k} / ${idx.length} frames` + (f > 0.05 ? ` · about ${Math.max(1, Math.round(el / f - el))} s left` : '');
     if (k % 10 === 0) draw();
-  }
+  });
   if (run !== ANA.run) return;
   ANA.on = false; $('anaBtn').disabled = false; $('playBtn').disabled = false;
   if (fails >= 3) setMsg('pose', 'Body model is not answering on this phone: results have the bar only.', 'w');
@@ -2584,7 +2642,7 @@ $('anaStop').onclick = () => { ANA.stop = true; ANA.run++; ANA.on = false; PL.bu
 // ---------- new version notice ----------
 // Checks version.json (never cached) on start, when the app comes back to the screen, and every 10 min.
 // A newer number shows a bar with Reload: it updates the offline copy and reloads once.
-const APP_VERSION = '0.15.0';
+const APP_VERSION = '0.15.1';
 const newer = (a, b) => { const x = a.split('.').map(Number), y = b.split('.').map(Number); for (let i = 0; i < 3; i++) if ((x[i] || 0) !== (y[i] || 0)) return (x[i] || 0) > (y[i] || 0); return false; };
 let verSeen = '';
 async function checkVersion() {
