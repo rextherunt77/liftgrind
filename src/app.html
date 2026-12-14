@@ -52,6 +52,7 @@ header select{max-width:46vw}
 #start ul{margin:0;padding-left:18px;color:var(--mut);font-size:14px}
 #controls{display:flex;gap:6px;flex-wrap:wrap;padding:8px 10px}
 #controls .sp{flex:1}
+#adj .ic{width:40px}
 #gwrap{padding:0 10px}
 #graph{width:100%;height:clamp(110px,20vh,180px);display:block;background:var(--card);border-radius:12px}
 .leg{display:flex;gap:14px;font-size:13px;color:var(--mut);padding:4px 2px}.leg i{display:inline-block;width:14px;height:3px;border-radius:2px;margin-right:5px;vertical-align:3px}
@@ -118,6 +119,7 @@ th{color:var(--mut);font-weight:600}
       <div class="tile"><small>Speed</small><span id="hSpd">–<i>m/s</i></span></div>
       <div class="tile"><small>Height</small><span id="hH">–<i>cm</i></span></div>
       <div class="tile"><small>Drift</small><span id="hDrift">–<i>cm</i></span></div>
+      <div class="tile hide" id="tAng"><small>Angle</small><span id="hAng">–</span></div>
     </div>
     <div id="card"></div>
     <div id="banner"></div>
@@ -137,13 +139,18 @@ th{color:var(--mut);font-weight:600}
   <div id="controls" class="hide">
     <button id="playBtn" class="hide">Play</button>
     <button id="flipBtn" class="hide ic" aria-label="Switch front or back camera" title="Switch camera"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M3 7h3l2-3h8l2 3h3v12H3z"/><path d="M9 13a3 3 0 0 0 5.2 2M15 13a3 3 0 0 0-5.2-2"/><path d="M14 15.5l.3-1.5 1.4.5M10 10.5l-.3 1.5-1.4-.5"/></svg></button>
-    <span id="ringL" class="hide note" style="align-self:center">Ring</span><button id="ringM" class="hide ic" aria-label="Smaller plate ring">−</button>
-    <button id="ringP" class="hide ic" aria-label="Larger plate ring">+</button>
+    <button id="adjBtn" class="hide">Adjust</button>
     <button id="refBtn" class="ic" aria-label="Track point" title="Track point: plate centre or sleeve end"></button>
     <span class="sp"></span>
     <button id="lcBtn" class="hide">LIFTcode</button>
     <button id="newBtn">New set</button>
     <button class="pri" id="finBtn">Finish set</button>
+  </div>
+  <div id="adj" class="hide" style="display:flex;gap:4px;flex-wrap:wrap;align-items:center;padding:0 10px 8px">
+    <span class="note">Ring</span><button id="ringM" class="ic" aria-label="Smaller plate ring">−</button><button id="ringP" class="ic" aria-label="Larger plate ring">+</button>
+    <span class="note" style="margin-left:6px">Move</span>
+    <button class="ic" data-n="-1,0" aria-label="Move point left">←</button><button class="ic" data-n="0,-1" aria-label="Move point up">↑</button><button class="ic" data-n="0,1" aria-label="Move point down">↓</button><button class="ic" data-n="1,0" aria-label="Move point right">→</button>
+    <button id="adjDone">Done</button>
   </div>
   <div id="gwrap" class="hide">
     <canvas id="graph"></canvas>
@@ -258,7 +265,7 @@ async function startCam() {
   }
   mode = 'cam'; vid.srcObject = stream; vid.play();
   // the view changed: drop the lock and start a fresh set
-  if (tracker) { tracker = null; lock = null; ['ringL', 'ringM', 'ringP'].forEach(id => $(id).classList.add('hide')); resetSet(); setMsg('aim', 'Camera switched. Tap the centre of the bar end to lock on.'); }
+  if (tracker) { tracker = null; lock = null; $('adjBtn').classList.add('hide'); $('adj').classList.add('hide'); resetSet(); setMsg('aim', 'Camera switched. Tap the centre of the bar end to lock on.'); }
   return true;
 }
 $('flipBtn').onclick = () => { cfg.cam = cfg.cam === 'user' ? 'environment' : 'user'; save(); startCam(); };
@@ -320,11 +327,16 @@ function measureAt(x, y) {
   mctx.drawImage(vid, 0, 0, meas.width, meas.height);
   const g = LG.toGray(mctx.getImageData(0, 0, meas.width, meas.height).data, meas.width, meas.height);
   const p = LG.measurePlate(g, meas.width, meas.height, x * ms, y * ms);
-  return p && { R: p.r / ms, cx: p.cx / ms, cy: p.cy / ms, ell: p.rx && p.ry ? Math.max(p.rx, p.ry) / Math.min(p.rx, p.ry) : 1 };
+  if (!p) return null;
+  // The plate is a circle: its long axis is its true size (scale) and short/long tells how far the
+  // camera is turned from side-on. Near-round fits are treated as side-on (the ratio is noisy there).
+  const e = p.ell, ok = e && e.a / p.r > 0.8 && e.a / p.r < 1.25, ratio = ok ? e.b / e.a : 1;
+  const yaw = ratio > 0.97 ? 0 : Math.acos(Math.max(0.5, ratio)) * 180 / Math.PI;
+  return { R: (ok ? e.a : p.r) / ms, cx: p.cx / ms, cy: p.cy / ms, yaw, ell: 1 / ratio };
 }
 function doLock(x, y) {
   if (cfg.ref === 'sleeve') {
-    const sc = lock && lock.ref === 'sleeve' ? { R: lock.R, cy: null, ell: lock.ell, keep: true } : scaleTap;
+    const sc = lock && lock.ref === 'sleeve' ? { R: lock.R, cy: null, ell: lock.ell, yaw: lock.yaw, keep: true } : scaleTap;
     if (!sc) {
       const p = measureAt(x, y);
       if (!p) { setMsg('aim', 'Could not find the plate edge. Tap the centre of the plate (for scale).', 'b'); return; }
@@ -332,14 +344,14 @@ function doLock(x, y) {
     }
     scaleTap = null;
     // template about 6 cm across around the tip: sleeve end (50 mm) plus a little background
-    lockTrack(x, y, sc.R * 0.24, sc.R, sc.cy == null ? null : y, sc.ell, 'sleeve', sc.keep ? null : sc);
+    lockTrack(x, y, sc.R * 0.24, sc.R, sc.cy == null ? null : y, sc.ell, 'sleeve', sc.keep ? null : sc, sc.yaw);
     return;
   }
   const p = measureAt(x, y);
   if (!p) { setMsg('aim', 'Could not find the plate edge there. Tap the centre of the bar end again, or move closer.', 'b'); return; }
-  lockTrack(p.cx, p.cy, p.R, p.R, p.cy, p.ell, 'plate');
+  lockTrack(p.cx, p.cy, p.R, p.R, p.cy, p.ell, 'plate', null, p.yaw);
 }
-function lockTrack(cx, cy, Rt, R, floorFromY, ell, ref, plate) {
+function lockTrack(cx, cy, Rt, R, floorFromY, ell, ref, plate, yaw) {
   const vw = vid.videoWidth, vh = vid.videoHeight, k = Math.min(1, LG.RW / Rt);
   work.width = Math.max(8, Math.round(vw * k)); work.height = Math.max(8, Math.round(vh * k));
   wctx.drawImage(vid, 0, 0, work.width, work.height);
@@ -347,7 +359,8 @@ function lockTrack(cx, cy, Rt, R, floorFromY, ell, ref, plate) {
   tracker = new LG.Tracker();
   if (!tracker.lock(gray, work.width, work.height, cx * k, cy * k, Rt * k)) { setMsg('aim', 'Too close to the edge of the frame. Move the phone so the bar end is well inside the picture.', 'b'); tracker = null; return; }
   const adj = lock && lock.ref === ref ? lock.adj : 1, old = lock;
-  lock = { R, Rt, k, adj, ell, ref };
+  yaw = yaw || 0;
+  lock = { R, Rt, k, adj, ell, ref, yaw, cos: Math.cos(yaw * Math.PI / 180), nud: [0, 0] };
   // sleeve end: the plate is tracked too (big and robust); the tip is searched next to it
   if (ref !== 'sleeve') ptrk = null;
   else if (plate) {
@@ -359,10 +372,10 @@ function lockTrack(cx, cy, Rt, R, floorFromY, ell, ref, plate) {
   if (!sess || !sess.S.length) { sess = new LG.Session(sessCfg()); sess.sid = Date.now().toString(36); }
   if (!rec.on) recStart();
   // the bar axis (plate centre or sleeve tip) sits one plate radius above the floor at rest
-  sess.setScale(R * adj, +cfg.plate, floorFromY == null ? cy : floorFromY);
+  sess.cosYaw = lock.cos; sess.setScale(R * adj, +cfg.plate, floorFromY == null ? cy : floorFromY);
   sess.add(mediaT(), cx, cy, 2, vh);
   setupCheck();
-  ['ringL', 'ringM', 'ringP'].forEach(id => $(id).classList.remove('hide'));
+  $('adjBtn').classList.remove('hide');
   draw();
 }
 function refIcon() {
@@ -375,7 +388,7 @@ function refIcon() {
 }
 $('refBtn').onclick = () => {
   cfg.ref = cfg.ref === 'sleeve' ? 'plate' : 'sleeve'; save(); refIcon(); scaleTap = null;
-  if (tracker) { tracker = null; lock = null; ['ringL', 'ringM', 'ringP'].forEach(id => $(id).classList.add('hide')); resetSet(true); }
+  if (tracker) { tracker = null; lock = null; $('adjBtn').classList.add('hide'); $('adj').classList.add('hide'); resetSet(true); }
   setMsg('aim', cfg.ref === 'sleeve' ? 'Sleeve end: tap the centre of the plate once (for scale), then the very end of the bar.' : 'Plate centre: tap the centre of the bar end on the plate.');
   draw();
 };
@@ -383,16 +396,30 @@ refIcon();
 function setupCheck() {
   const mm = (cmPx() * 10).toFixed(1);
   setMsg('aim', lock.R < 20 ? 'Plate is very small. Move the phone closer.' : `${lock.ref === 'sleeve' ? 'Sleeve end locked.' : 'Plate found.'} 1 px = ${mm} mm. Floor set. ${mode === 'file' ? 'Press Play.' : 'Lift when ready.'}`, lock.R < 20 ? 'w' : 'g');
-  setMsg('ell', lock.ref !== 'sleeve' && lock.ell > 1.1 ? 'Plate looks oval: the phone is not side-on. Turn the phone to face the plate.' : null, 'w');
+  const y = Math.round(lock.yaw);
+  setMsg('ell', y > 30 ? `Camera angle ${y}°: sideways numbers are corrected, but accuracy is reduced. Film more side-on for best results.` : y > 0 ? `Camera angle ${y}°: sideways numbers corrected.` : null, y > 30 ? 'w' : '');
+  $('tAng').classList.remove('hide'); $('hAng').textContent = y + '°'; $('hAng').className = y <= 15 ? 'g' : y <= 30 ? 'a' : 'r';
   clearTimeout(setupCheck.t); setupCheck.t = setTimeout(() => setMsg('aim', null), 6000);
 }
 function ringAdj(f) {
   if (!lock || !sess) return; lock.adj *= f;
-  const R = lock.R * lock.adj; sess.Rpx = R; sess.cm = (+cfg.plate / 20) / R; sess.floorY = null;
+  const R = lock.R * lock.adj; sess.Rpx = R; sess.cm = (+cfg.plate / 20) / R; sess.cmX = sess.cm / (sess.cosYaw || 1); sess.floorY = null;
   const s0 = sess.S.find(s => s.q); sess.floorY = (sess.rest ? sess.S[sess.rest.i].y : s0 ? s0.y : 0) + R; sess._rescaleH();
   setupCheck(); draw();
 }
 $('ringM').onclick = () => ringAdj(0.97); $('ringP').onclick = () => ringAdj(1.03);
+$('adjBtn').onclick = () => $('adj').classList.toggle('hide');
+$('adjDone').onclick = () => $('adj').classList.add('hide');
+// nudge the locked point in small steps (about 4–5 mm); the whole set's path moves with it
+function nudge(dx, dy) {
+  if (!lock || !sess) return;
+  const st = Math.max(1, lock.R * 0.02); dx *= st; dy *= st;
+  lock.nud[0] += dx; lock.nud[1] += dy;
+  for (const s of sess.S) if (s.q) { s.x += dx; s.y += dy; }
+  if (sess.rest) sess.rest.x += dx; if (sess.rep) sess.rep.x0 += dx; for (const r of sess.reps) r.x0 += dx;
+  sess.floorY += dy; sess._rescaleH(); draw();
+}
+for (const b of document.querySelectorAll('#adj [data-n]')) b.onclick = () => { const [dx, dy] = b.dataset.n.split(',').map(Number); nudge(dx, dy); };
 
 // ---------- frame loop ----------
 const mediaT = () => mode === 'file' ? vid.currentTime : performance.now() / 1000;
@@ -422,7 +449,7 @@ function onFrame(t) {
       } else r = tracker.step(gray, work.width, work.height);
     } else r = tracker.step(gray, work.width, work.height);
     const last = sess.S[sess.S.length - 1];
-    if (!last || t > last.t) { sess.add(t, r.x / k, r.y / k, r.q, vid.videoHeight); events(); grab(sess.S.length - 1); }
+    if (!last || t > last.t) { sess.add(t, r.x / k + lock.nud[0], r.y / k + lock.nud[1], r.q, vid.videoHeight); events(); grab(sess.S.length - 1); }
     else events();
     lostMsg(r);
   }
@@ -570,7 +597,7 @@ function draw() {
     if (scaleTap) { const [px, py] = map(scaleTap.cx, scaleTap.cy); x.strokeStyle = '#3fb6ff'; x.lineWidth = 2; x.setLineDash([6, 4]); x.beginPath(); x.arc(px, py, scaleTap.R * m.s, 0, 7); x.stroke(); x.setLineDash([]); }
     hud(); drawGraph(); return;
   }
-  const S = sess.S, cm = sess.cm;
+  const S = sess.S, cm = sess.cmX;
   // start line + drift bands
   const ref = sess.rep || (sess.state === 'armed' && sess.rest) || sess.reps[sess.reps.length - 1];
   const x0 = ref ? (ref.x0 != null ? ref.x0 : ref.x) : null;
@@ -609,7 +636,7 @@ function hud() {
   $('hH').innerHTML = (last && last.q ? f0(last.h) : '–') + '<i>cm</i>';
   const r = sess.rep, el = $('hDrift');
   if (r && last && last.q) {
-    const d = Math.abs(last.x - r.x0) * sess.cm; el.className = d <= cfg.green ? 'g' : d <= cfg.amber ? 'a' : 'r'; el.innerHTML = f1(d) + '<i>cm</i>';
+    const d = Math.abs(last.x - r.x0) * sess.cmX; el.className = d <= cfg.green ? 'g' : d <= cfg.amber ? 'a' : 'r'; el.innerHTML = f1(d) + '<i>cm</i>';
   } else if (sess.reps.length) {
     const p = sess.reps[sess.reps.length - 1]; el.className = p.maxDevCol; el.innerHTML = f1(p.dev) + '<i>cm</i>';
   } else { el.className = ''; el.innerHTML = '–<i>cm</i>'; }
@@ -642,7 +669,7 @@ function resetSet(keepLock) {
     const p = tracker.pos; sess.setScale(lock.R * lock.adj, +cfg.plate, p[1] / lock.k); sess.sid = Date.now().toString(36);
     recStart();
   }
-  if (!keepLock && mode === 'file') { tracker = null; lock = null; ['ringL', 'ringM', 'ringP'].forEach(id => $(id).classList.add('hide')); }
+  if (!keepLock && mode === 'file') { tracker = null; lock = null; $('adjBtn').classList.add('hide'); $('adj').classList.add('hide'); }
   hud(); draw();
 }
 $('newBtn').onclick = () => { if (mode === 'file') { vid.pause(); vid.currentTime = 0.001; resetSet(); setMsg('aim', 'Tap the centre of the bar end on the first frame, then press Play.'); } else resetSet(true); };
@@ -735,7 +762,7 @@ function tip() {
   const S = sess.S, s = S[cur]; if (!s) return;
   const r = repAt(cur), t = s.t - S[0].t;
   let side = '–';
-  if (s.q && r) { const b = -r.dir * (s.x - r.x0) * sess.cm; side = `${Math.abs(b).toFixed(1)} cm ${Math.abs(b) < 0.05 ? '' : b > 0 ? 'toward lifter' : 'away from lifter'}`; }
+  if (s.q && r) { const b = -r.dir * (s.x - r.x0) * sess.cmX; side = `${Math.abs(b).toFixed(1)} cm ${Math.abs(b) < 0.05 ? '' : b > 0 ? 'toward lifter' : 'away from lifter'}`; }
   $('tip').innerHTML = `<b>${t.toFixed(2)} s</b> · ${sess.phaseAt(cur)}${r ? ' (rep ' + r.n + ')' : ''}<br>Height ${s.q ? f0(s.h) + ' cm' : 'not tracked'} · Vertical ${f2(s.cvy)} m/s · Horizontal ${f2(s.cvx)} m/s · From start line ${side}`;
 }
 function curMove(e) {
@@ -801,7 +828,7 @@ function packRep(r) {
   const rows = []; for (let i = a; i <= b; i++) { const s = S[i]; rows.push([r2(s.t - t0), r2(s.x), r2(s.y), s.q, r2(s.h), r2(s.cvy), r2(s.cvx)]); }
   const m = {}; for (const k of ['peakV', 'maxH', 'catchH', 'drop', 'dev', 'maxDevCol', 'type', 'dx1', 'dx2', 'dx3', 'turnover', 'peakOut', 'dir']) m[k] = typeof r[k] === 'number' ? r2(r[k]) : r[k];
   const ix = {}; for (const k of ['restIdx', 'liftIdx', 'mbIdx', 'hipIdx', 'peakVIdx', 'maxIdx', 'catchIdx']) ix[k] = r[k] - a;
-  return { v: 1, sid: sess.sid, n: r.n, lift: cfg.lift, who: cfg.name || '', at: Date.now(), t0, x0: r2(r.x0), cm: sess.cm, vw: vid.videoWidth, vh: vid.videoHeight, green: +cfg.green, amber: +cfg.amber, plate: +cfg.plate, rows, m, ix,
+  return { v: 1, sid: sess.sid, n: r.n, lift: cfg.lift, who: cfg.name || '', at: Date.now(), t0, x0: r2(r.x0), cm: sess.cm, cmX: sess.cmX, yaw: lock ? Math.round(lock.yaw) : 0, vw: vid.videoWidth, vh: vid.videoHeight, green: +cfg.green, amber: +cfg.amber, plate: +cfg.plate, rows, m, ix,
     snaps: (r.snaps || []).map(sn => ({ lab: sn.lab, i: sn.i - a, url: sn.url, blob: sn.blob })) };
 }
 const PHN = p => [['Set-up', p.ix.restIdx], ['First pull', p.ix.liftIdx], ['Second pull', p.ix.mbIdx], ['Turnover', p.ix.peakVIdx], ['Catch', p.ix.maxIdx], ['Recovery', p.ix.catchIdx + 1]];
@@ -852,7 +879,7 @@ function drawRp() {
   if (RP.v && rv.readyState >= 2) x.drawImage(rv, ox, oy, p.vw * s, p.vh * s);
   else { let bg = null; for (const o of RP.imgs) if (o.i <= ci && o.im.complete && o.im.naturalWidth) bg = o.im; if (!bg) bg = RP.imgs.find(o => o.im.complete && o.im.naturalWidth); if (bg) { x.globalAlpha = 0.9; x.drawImage(bg.im || bg, ox, oy, p.vw * s, p.vh * s); x.globalAlpha = 1; } }
   // start line and drift bands
-  const X = map(p.x0, 0)[0], cmPx = s / p.cm;
+  const X = map(p.x0, 0)[0], cmPx = s / (p.cmX || p.cm);
   x.lineWidth = 1;
   for (const [d, cl] of [[p.green, 'rgba(60,207,122,.45)'], [p.amber, 'rgba(255,197,61,.4)']]) { x.strokeStyle = cl; x.setLineDash([2, 6]); x.beginPath(); x.moveTo(X - d * cmPx, oy); x.lineTo(X - d * cmPx, oy + p.vh * s); x.moveTo(X + d * cmPx, oy); x.lineTo(X + d * cmPx, oy + p.vh * s); x.stroke(); }
   x.strokeStyle = 'rgba(255,255,255,.8)'; x.setLineDash([8, 6]); x.lineWidth = 1.5; x.beginPath(); x.moveTo(X, oy); x.lineTo(X, oy + p.vh * s); x.stroke(); x.setLineDash([]);
@@ -868,7 +895,7 @@ function drawRp() {
   for (const [k, cl] of [[6, '#ffc53d'], [5, '#3fb6ff']]) { y.strokeStyle = cl; y.lineWidth = 2; y.beginPath(); let pen = false; for (const r of R) { if (r[k] == null) { pen = false; continue; } const a = Xg(r[0]), b = Yg(Math.max(-2, Math.min(2.5, r[k]))); pen ? y.lineTo(a, b) : y.moveTo(a, b); pen = true; } y.stroke(); }
   for (const sn of p.snaps) { const a = Xg(R[Math.min(R.length - 1, sn.i)][0]); y.fillStyle = '#8a95a3'; y.fillRect(a - 1, gh - 8, 2, 8); }
   y.strokeStyle = '#ff8c00'; y.lineWidth = 2; y.beginPath(); y.moveTo(Xg(RP.t), 0); y.lineTo(Xg(RP.t), gh); y.stroke();
-  const r = R[ci], back = r[3] ? -p.m.dir * (r[1] - p.x0) * p.cm : NaN;
+  const r = R[ci], back = r[3] ? -p.m.dir * (r[1] - p.x0) * (p.cmX || p.cm) : NaN;
   $('rpTip').innerHTML = `<b style="color:var(--acc)">${(R[ci][0] - R[p.ix.liftIdx][0]).toFixed(2)} s</b> · ${phaseOf(p, ci)}<br>Height ${r[3] ? f0(r[4]) + ' cm' : '–'} · Vertical ${f2(r[5])} m/s · Horizontal ${f2(r[6])} m/s · Start line ${back === back ? Math.abs(back).toFixed(1) + ' cm' : '–'}`;
   $('rpPos').value = Math.round(RP.t / RP.dur * 1000);
 }

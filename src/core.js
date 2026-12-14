@@ -25,6 +25,31 @@ const LG = (() => {
     return r2 > 0 ? { cx, cy, r: Math.sqrt(r2) } : null;
   }
 
+  // Ellipse fit: A x^2 + B xy + C y^2 + D x + E y = 1 (points centred and scaled first).
+  // Returns centre, semi-axes a >= b and the long axis angle (radians, from the image x axis).
+  function fitEllipse(pts, cx0, cy0, sc) {
+    if (pts.length < 8) return null;
+    const M = [[0, 0, 0, 0, 0, 0], [0, 0, 0, 0, 0, 0], [0, 0, 0, 0, 0, 0], [0, 0, 0, 0, 0, 0], [0, 0, 0, 0, 0, 0]];
+    for (const [px, py] of pts) {
+      const x = (px - cx0) / sc, y = (py - cy0) / sc, v = [x * x, x * y, y * y, x, y];
+      for (let i = 0; i < 5; i++) { for (let j = 0; j < 5; j++) M[i][j] += v[i] * v[j]; M[i][5] += v[i]; }
+    }
+    for (let c = 0; c < 5; c++) { // Gauss-Jordan with partial pivoting
+      let piv = c; for (let r = c + 1; r < 5; r++) if (Math.abs(M[r][c]) > Math.abs(M[piv][c])) piv = r;
+      if (Math.abs(M[piv][c]) < 1e-12) return null; [M[c], M[piv]] = [M[piv], M[c]];
+      for (let r = 0; r < 5; r++) if (r !== c) { const f = M[r][c] / M[c][c]; for (let k = c; k < 6; k++) M[r][k] -= f * M[c][k]; }
+    }
+    const [A, B, C, D, E] = M.map((r, i) => r[5] / r[i]);
+    const den = 4 * A * C - B * B; if (den <= 0) return null; // not an ellipse
+    const x0 = (B * E - 2 * C * D) / den, y0 = (B * D - 2 * A * E) / den;
+    const F = 1 + A * x0 * x0 + B * x0 * y0 + C * y0 * y0; // value at centre, moved to the right side
+    const t = 0.5 * Math.atan2(B, A - C), ct = Math.cos(t), st = Math.sin(t);
+    const l1 = A * ct * ct + B * ct * st + C * st * st, l2 = A * st * st - B * ct * st + C * ct * ct;
+    if (l1 <= 0 || l2 <= 0 || F <= 0) return null;
+    let a1 = Math.sqrt(F / l1) * sc, a2 = Math.sqrt(F / l2) * sc, ang = t;
+    if (a2 > a1) { [a1, a2] = [a2, a1]; ang = t + Math.PI / 2; }
+    return { cx: cx0 + x0 * sc, cy: cy0 + y0 * sc, a: a1, b: a2, ang };
+  }
   function circ3(a, b, c) {
     const ax = a[0], ay = a[1], bx = b[0], by = b[1], cx = c[0], cy = c[1];
     const d = 2 * (ax * (by - cy) + bx * (cy - ay) + cx * (ay - by)); if (Math.abs(d) < 1e-6) return null;
@@ -79,7 +104,7 @@ const LG = (() => {
       for (const p of P) { const d = Math.hypot(p[0] - pick.cx, p[1] - pick.cy); if (Math.abs(d - pick.r) <= tol) { pts.push([p[0], p[1]]); const a = Math.atan2(p[1] - pick.cy, p[0] - pick.cx); if (Math.abs(Math.cos(a)) > 0.85) radH.push(d); if (Math.abs(Math.sin(a)) > 0.85) radV.push(d); } }
       const fit = fitCircle(pts);
       if (!fit) break;
-      best = { cx: fit.cx, cy: fit.cy, r: fit.r, support: pick.s / N, rx: median(radH), ry: median(radV) };
+      best = { cx: fit.cx, cy: fit.cy, r: fit.r, support: pick.s / N, rx: median(radH), ry: median(radV), ell: fitEllipse(pts, fit.cx, fit.cy, fit.r) };
       if (Math.hypot(fit.cx - cx, fit.cy - cy) < 0.5) break;
       cx = fit.cx; cy = fit.cy;
     }
@@ -240,8 +265,11 @@ const LG = (() => {
     this.cfg = cfg; this.S = []; this.reps = []; this.state = 'idle'; this.rep = null;
     this.rest = null; this.events = [];
   }
-  Session.prototype.setScale = function (Rpx, plateMm, y) {
+  Session.prototype.setScale = function (Rpx, plateMm, y, cosYaw) {
+    if (cosYaw) this.cosYaw = cosYaw;
     this.Rpx = Rpx; this.cm = (plateMm / 20) / Rpx; // cm per px
+    // camera turned away from side-on squeezes sideways movement by cos(angle): undo it
+    this.cmX = this.cm / (this.cosYaw || 1);
     if (this.floorY == null || y + Rpx > this.floorY) this.floorY = y + Rpx;
   };
   Session.prototype.add = function (t, x, y, q, frameH) {
@@ -250,7 +278,7 @@ const LG = (() => {
     S.push(s);
     if (q) {
       // live speed: regression over this + 2 previous samples (3 frames)
-      s.vy = -slope(S, i, 'y', 2, 0) * this.cm / 100; s.vx = slope(S, i, 'x', 2, 0) * this.cm / 100;
+      s.vy = -slope(S, i, 'y', 2, 0) * this.cm / 100; s.vx = slope(S, i, 'x', 2, 0) * this.cmX / 100;
     }
     this.frameH = frameH;
     this._detect(i);
@@ -313,11 +341,11 @@ const LG = (() => {
     const S = this.S;
     for (let i = Math.max(0, a); i <= Math.min(S.length - 1, b); i++) {
       const s = S[i]; if (!s.q) { s.cvy = s.cvx = NaN; continue; }
-      s.cvy = -slope(S, i, 'y', 2, 2) * this.cm / 100; s.cvx = slope(S, i, 'x', 2, 2) * this.cm / 100;
+      s.cvy = -slope(S, i, 'y', 2, 2) * this.cm / 100; s.cvx = slope(S, i, 'x', 2, 2) * this.cmX / 100;
     }
   };
   Session.prototype.metrics = function (r) {
-    const S = this.S, cm = this.cm, a = r.liftIdx, c = r.catchIdx, g = this.cfg;
+    const S = this.S, cm = this.cmX, a = r.liftIdx, c = r.catchIdx, g = this.cfg;
     this.smooth(a - 3, c + 3);
     let pv = -1, pvIdx = a;
     for (let i = a; i <= r.maxIdx; i++) if (S[i].q && S[i].cvy > pv) { pv = S[i].cvy; pvIdx = i; }
