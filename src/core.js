@@ -408,7 +408,9 @@ const LG = (() => {
       if (s.y + this.Rpx > this.floorY + this.Rpx * 0.25) { this.floorY = s.y + this.Rpx; this._rescaleH(); }
       if (st === 'idle' || st === 'recover' || st === 'armed') { this.state = 'armed'; this.rest = { i, x: s.x, h: s.h, t: s.t }; }
     }
-    if (this.state === 'armed' && s.q && s.vy > 0.4 && s.h > this.rest.h + 3) {
+    // hang lifts start from the hips or thighs: lifting the bar off the floor to get there is not a rep
+    const fromFloor = this.rest && this.rest.h < this.Rpx * this.cm + 15;
+    if (this.state === 'armed' && s.q && s.vy > 0.4 && s.h > this.rest.h + 3 && !(this.cfg.hang && fromFloor)) {
       let lift = this.rest.i;
       for (let k = this.rest.i; k <= i; k++) if (S[k].q && Math.abs(S[k].h - this.rest.h) > 1.5) { lift = k; break; }
       this.rep = { n: this.reps.length + 1, restIdx: this.rest.i, liftIdx: lift, x0: this.rest.x, h0: this.rest.h, maxH: s.h, maxIdx: i, peakOut: false, t0: S[lift].t };
@@ -420,7 +422,8 @@ const LG = (() => {
     if (this.state === 'up') {
       if (s.q) {
         if (s.h > r.maxH) { r.maxH = s.h; r.maxIdx = i; }
-        if (s.h < r.maxH - 4) { this.state = 'drop'; r.minH = s.h; r.minIdx = i; r.fallN = 0; }
+        // one jittery frame is not the top: the bar has to stay 4 cm under its highest point for 2 frames
+        if (s.h < r.maxH - 4) { if (++r.belowN >= 2) { this.state = 'drop'; r.minH = s.h; r.minIdx = i; r.fallN = 0; } } else r.belowN = 0;
       } else {
         const last = this._lastGood(i);
         if (last && last.y < this.frameH * 0.15 && last.vy > 0) r.peakOut = true;

@@ -118,7 +118,7 @@ th{color:var(--mut);font-weight:600}
 </head>
 <body>
 <header>
-  <div class="logo">LIFT<b>Grind</b> <small id="ver" title="App version">v0.14.0</small></div>
+  <div class="logo">LIFT<b>Grind</b> <small id="ver" title="App version">v0.15.0</small></div>
   <select id="lift" aria-label="Lift">
     <option value="clean">Clean</option><option value="pclean">Power clean</option><option value="hclean">Hang clean</option>
     <option value="snatch">Snatch</option><option value="psnatch">Power snatch</option><option value="hsnatch">Hang snatch</option>
@@ -248,7 +248,7 @@ th{color:var(--mut);font-weight:600}
   <div class="row"><button id="sCancel">Cancel</button><button class="pri" id="sSave">Save</button></div>
 </div></div>
 
-<div id="ana" class="hide" role="status"><div><b id="anaT">Analysing…</b><div id="anaBar"><i></i></div><small id="anaS"></small></div><button id="anaStop">Cancel</button></div>
+<div id="ana" class="hide" role="status"><div><b id="anaT">Analysing…</b><div id="anaBar"><i></i></div><small id="anaS"></small><div id="anaAsk" class="hide" style="display:flex;gap:6px;margin-top:6px"><button class="pri" id="anaBody">Add body analysis</button><button id="anaRes">Results</button></div></div><button id="anaStop">Cancel</button></div>
 <div id="upd" class="hide" role="status"><span>New version <b id="updV"></b> is ready.</span><button id="updLater">Later</button><button class="pri" id="updGo">Reload</button></div>
 
 <div id="tour" role="dialog" aria-modal="true" aria-labelledby="tourT"><div>
@@ -674,7 +674,9 @@ const LG = (() => {
       if (s.y + this.Rpx > this.floorY + this.Rpx * 0.25) { this.floorY = s.y + this.Rpx; this._rescaleH(); }
       if (st === 'idle' || st === 'recover' || st === 'armed') { this.state = 'armed'; this.rest = { i, x: s.x, h: s.h, t: s.t }; }
     }
-    if (this.state === 'armed' && s.q && s.vy > 0.4 && s.h > this.rest.h + 3) {
+    // hang lifts start from the hips or thighs: lifting the bar off the floor to get there is not a rep
+    const fromFloor = this.rest && this.rest.h < this.Rpx * this.cm + 15;
+    if (this.state === 'armed' && s.q && s.vy > 0.4 && s.h > this.rest.h + 3 && !(this.cfg.hang && fromFloor)) {
       let lift = this.rest.i;
       for (let k = this.rest.i; k <= i; k++) if (S[k].q && Math.abs(S[k].h - this.rest.h) > 1.5) { lift = k; break; }
       this.rep = { n: this.reps.length + 1, restIdx: this.rest.i, liftIdx: lift, x0: this.rest.x, h0: this.rest.h, maxH: s.h, maxIdx: i, peakOut: false, t0: S[lift].t };
@@ -686,7 +688,8 @@ const LG = (() => {
     if (this.state === 'up') {
       if (s.q) {
         if (s.h > r.maxH) { r.maxH = s.h; r.maxIdx = i; }
-        if (s.h < r.maxH - 4) { this.state = 'drop'; r.minH = s.h; r.minIdx = i; r.fallN = 0; }
+        // one jittery frame is not the top: the bar has to stay 4 cm under its highest point for 2 frames
+        if (s.h < r.maxH - 4) { if (++r.belowN >= 2) { this.state = 'drop'; r.minH = s.h; r.minIdx = i; r.fallN = 0; } } else r.belowN = 0;
       } else {
         const last = this._lastGood(i);
         if (last && last.y < this.frameH * 0.15 && last.vy > 0) r.peakOut = true;
@@ -783,7 +786,7 @@ let cfg = Object.assign({}, DEF);
 try { Object.assign(cfg, JSON.parse(localStorage.getItem('liftgrind.v1') || '{}')); } catch (e) {}
 const save = () => { try { localStorage.setItem('liftgrind.v1', JSON.stringify(cfg)); } catch (e) {} };
 $('lift').value = cfg.lift;
-$('lift').onchange = e => { cfg.lift = e.target.value; save(); };
+$('lift').onchange = e => { cfg.lift = e.target.value; save(); if (sess) sess.cfg = sessCfg(); };
 
 // ---------- state ----------
 let mode = null;            // 'cam' | 'file'
@@ -792,7 +795,7 @@ let work = document.createElement('canvas'), wctx = work.getContext('2d', { will
 let workP = document.createElement('canvas'), wpctx = workP.getContext('2d', { willReadFrequently: true }), grayP = null, ptrk = null;
 let meas = document.createElement('canvas'), mctx = meas.getContext('2d', { willReadFrequently: true });
 let gray = null, lastT = -1, cardTimer = 0, tilt = null, msgs = {};
-const sessCfg = () => ({ face: cfg.face, green: +cfg.green, amber: +cfg.amber });
+const sessCfg = () => ({ face: cfg.face, green: +cfg.green, amber: +cfg.amber, hang: /^h/.test(cfg.lift) });
 
 // ---------- messages ----------
 function setMsg(key, text, cls) { if (text) msgs[key] = { text, cls }; else delete msgs[key]; renderMsgs(); }
@@ -1381,12 +1384,28 @@ stage.addEventListener('pointerdown', e => {
 // 'sleeve' = tip of the bar sleeve sticking out past the plate: tap the plate once for scale,
 // then tap the sleeve tip, which is what gets tracked. Later taps only move the tip lock.
 let scaleTap = null;
+// A tap on the plate centre: plates have rings inside them (hub, change plates, logo) and big round
+// shapes around them. One open search can grab the wrong one, so sizes are tried band by band and the
+// biggest circle that has a clear rim all round and fits an oval outline is the plate.
+function plateBands(g, w, h, x, y) {
+  const mn = Math.min(w, h), ok = [], all = [];
+  for (let r0 = mn * 0.04; r0 < mn * 0.45; r0 *= 1.5) {
+    const m = LG.measurePlate(g, w, h, x, y, { rMin: r0, rMax: r0 * 1.6 }); if (!m) continue;
+    if (all.some(o => Math.abs(o.r / m.r - 1) < 0.08 && Math.hypot(o.cx - m.cx, o.cy - m.cy) < m.r * 0.1)) continue;
+    all.push(m);
+    if (m.support < 0.75 || Math.hypot(m.cx - x, m.cy - y) > m.r * 0.5) continue;
+    const sn = LG.snapEllipse(g, w, h, { cx: m.cx, cy: m.cy, rx: m.r, ry: m.r });
+    if (sn && sn.support >= 0.4) ok.push(m);
+  }
+  if (ok.length) return ok.reduce((a, b) => b.r > a.r ? b : a);
+  return all.length ? all.reduce((a, b) => b.support > a.support ? b : a) : LG.measurePlate(g, w, h, x, y);
+}
 function measureAt(x, y, rHint) {
   const vw = vid.videoWidth, vh = vid.videoHeight, ms = Math.min(1, 640 / Math.max(vw, vh));
   meas.width = Math.round(vw * ms); meas.height = Math.round(vh * ms);
   mctx.drawImage(vid, 0, 0, meas.width, meas.height);
   const g = LG.toGray(mctx.getImageData(0, 0, meas.width, meas.height).data, meas.width, meas.height);
-  const p = LG.measurePlate(g, meas.width, meas.height, x * ms, y * ms, rHint ? { rMin: rHint * 0.8 * ms, rMax: rHint * 1.25 * ms } : null);
+  const p = rHint ? LG.measurePlate(g, meas.width, meas.height, x * ms, y * ms, { rMin: rHint * 0.8 * ms, rMax: rHint * 1.25 * ms }) : plateBands(g, meas.width, meas.height, x * ms, y * ms);
   if (!p) return null;
   // edge snap: fit an oval to the plate outline around the circle found. A plate turned from the
   // camera gets narrower, never wider, so its height is the true size and width/height gives the angle.
@@ -2371,8 +2390,9 @@ if (/iP(hone|ad|od)/.test(navigator.userAgent) && !navigator.standalone) $('iosH
 if ('serviceWorker' in navigator && (location.protocol === 'https:' || location.hostname === 'localhost')) addEventListener('load', () => navigator.serviceWorker.register('sw.js').catch(() => {}));
 
 // ---------- analyse a whole video, frame by frame ----------
-// Accuracy over speed: every frame is visited in order (seek, wait for that frame, track it, run the
-// body model on it and wait for the answer), so nothing is skipped however slow the phone is.
+// Accuracy over speed: every frame is visited in order (seek, wait for that frame, track it), so nothing
+// is skipped however slow the phone is. Two passes: the bar first, with nothing else running, then (if
+// the user wants it) the body model only on the frames of each rep, waited for frame by frame.
 // A notice (sound, vibration and, when the app is in the background, a system notification) says when it is done.
 const ANA = { on: false, stop: false, run: 0 };
 // Never waits forever: some phones skip the frame callback or 'seeked' for some videos.
@@ -2390,7 +2410,7 @@ async function analyseAll() {
   if (!tracker) { setMsg('aim', 'Lock on first: tap the bar end (or use the ring) on the first frame, then press Analyse.', 'b'); return; }
   try { if (window.Notification && Notification.permission === 'default') Notification.requestPermission(); } catch (e) {}
   vid.pause(); ANA.on = true; ANA.stop = false; setMsg('aim', null); const run = ++ANA.run; let poseFails = 0, seekFails = 0;
-  $('ana').classList.remove('hide'); $('anaBtn').disabled = true; $('playBtn').disabled = true;
+  $('ana').classList.remove('hide'); $('anaAsk').classList.add('hide'); $('anaStop').classList.remove('hide'); $('anaBtn').disabled = true; $('playBtn').disabled = true;
   const t0 = performance.now(), dur = vid.duration, step = 1 / 60;
   let t = vid.currentTime, last = sess.S.length ? sess.S[sess.S.length - 1].t : -1, n = 0;
   while (!ANA.stop && run === ANA.run && t < dur - 0.001) {
@@ -2401,28 +2421,147 @@ async function analyseAll() {
     if (mt <= last + 0.001) continue; // same picture as before (30 fps video stepped at 60)
     last = mt; n++;
     try { onFrame(mt, true); } catch (e) { console.warn('analyse frame', e); }
-    // body model on this very frame, waited for
-    const s = sess && sess.S[sess.S.length - 1];
-    if (PL.lm && cfg.pose !== 'off' && s && s.t === mt && poseFails < 3) {
-      PL.busy = true; PL.ts = Math.max(PL.ts + 1, Math.round(mt * 1000));
-      try { const d = await within(PL.lm.detect(PL.ts), 3000, null); if (d) { applyPose(s, d.L, d.W); poseFails = 0; } else poseFails++; } catch (e) { poseFails++; }
-      PL.busy = false;
-      if (poseFails >= 3) setMsg('pose', 'Body model is not answering on this phone: analysing the bar only.', 'w');
-    }
     const f = t / dur, el = (performance.now() - t0) / 1000;
     $('anaBar').firstChild.style.width = (f * 100).toFixed(1) + '%';
     $('anaT').textContent = `Analysing… ${Math.round(f * 100)}%`;
     $('anaS').textContent = `${n} frames · ${sess ? sess.reps.length : 0} reps so far` + (f > 0.05 ? ` · about ${Math.max(1, Math.round(el / f - el))} s left` : '');
   }
   if (run !== ANA.run) return; // cancelled: the UI is already back
+  if (!ANA.stop && lock.ref === 'plate') { // second pass over the same frames: check the bar against the round plate
+    const ch = await checkPass(run); if (run !== ANA.run) return;
+    if (ch > 0) { redoReps(); await snapsAgain(run); if (run !== ANA.run) return; }
+  }
   ANA.on = false; $('anaBtn').disabled = false; $('playBtn').disabled = false;
   if (ANA.stop) { $('ana').classList.add('hide'); return; }
-  $('anaT').textContent = 'Analysis done'; $('anaBar').firstChild.style.width = '100%';
+  $('anaT').textContent = 'Bar analysis done'; $('anaBar').firstChild.style.width = '100%';
   const nr = sess ? sess.reps.length : 0;
-  $('anaS').textContent = nr ? `${nr} rep${nr > 1 ? 's' : ''} found. Opening the results.` : 'No full reps found. Check the lock and try again.';
   anaNotify(nr);
+  if (nr && PL.lm && cfg.pose !== 'off') { // ask: body second, only if wanted
+    const fr = bodyFrames().length;
+    $('anaS').textContent = `${nr} rep${nr > 1 ? 's' : ''} found. Add the body (elbows, catch, depth)? It looks at ${fr} frames around the reps.`;
+    $('anaAsk').classList.remove('hide'); $('anaStop').classList.add('hide'); return;
+  }
+  $('anaS').textContent = nr ? `${nr} rep${nr > 1 ? 's' : ''} found. Opening the results.` : 'No full reps found. Check the lock and try again.';
   setTimeout(() => { $('ana').classList.add('hide'); if (nr) showResults(); }, 1800);
 }
+// ---------- second bar pass: check every frame against the round plate ----------
+// The picture tracker can slide onto legs or body that cover the plate, or onto a plate on the wall
+// while the bar is out of the picture. A plate is round however it spins, so each frame is checked:
+// a plate of the locked size at the tracked spot fine-corrects it; if there is none, the plate is looked
+// for near the last one found (bars move mostly up and down, so sideways steps must be small). A frame
+// with no plate near the last one is marked lost rather than kept wrong.
+async function checkPass(run) {
+  const S = sess.S, vw = vid.videoWidth, vh = vid.videoHeight, ms = Math.min(1, 640 / Math.max(vw, vh)), Rt = lock.Rt;
+  const R1 = Math.min(lock.Rt, lock.R) * 0.78 * ms, R2 = Math.max(lock.Rt, lock.R) * 1.22 * ms;
+  let i0 = 0; while (i0 < S.length && !S[i0].q) i0++; if (i0 >= S.length) return 0;
+  let L = { x: S[i0].x, y: S[i0].y, t: S[i0].t }, changed = 0;
+  const near = (x, y, dt) => Math.abs(x - L.x) <= Rt * (0.3 + dt * 1.5) && Math.abs(y - L.y) <= Rt * Math.min(1.6, 0.8 + dt * 8);
+  const inRoi = (x, y) => Math.abs(x - L.x) < Rt && Math.abs(y - L.y) < Rt * 3;
+  const t0 = performance.now();
+  for (let i = i0 + 1; i < S.length; i++) {
+    if (ANA.stop || run !== ANA.run) return -1;
+    const s = S[i]; let mt; try { mt = await seekFrame(s.t); } catch (e) { mt = null; }
+    if (run !== ANA.run) return -1;
+    if (mt == null) continue;
+    meas.width = Math.round(vw * ms); meas.height = Math.round(vh * ms); mctx.drawImage(vid, 0, 0, meas.width, meas.height);
+    const g = LG.toGray(mctx.getImageData(0, 0, meas.width, meas.height).data, meas.width, meas.height);
+    const at = (x, y) => LG.measurePlate(g, meas.width, meas.height, x * ms, y * ms, { rMin: R1, rMax: R2 });
+    const dtl = s.t - L.t, ox = s.x, oy = s.y, oq = s.q;
+    let ok = false;
+    if (s.q) {
+      const m = at(s.x, s.y);
+      if (m && m.support >= 0.7) {
+        const cx = m.cx / ms, cy = m.cy / ms;
+        if (Math.hypot(cx - s.x, cy - s.y) < Rt * 0.5 && (dtl > 0.4 ? inRoi(cx, cy) : near(cx, cy, dtl))) { s.x = cx; s.y = cy; L = { x: cx, y: cy, t: s.t }; ok = true; }
+      }
+    }
+    if (!ok && dtl <= 0.4) {
+      let best = null, bs = -9;
+      for (const [dx, dy] of [[0, 0], [0, -0.6], [0, 0.6], [-0.6, 0], [0.6, 0], [0, -1.2], [0, 1.2]]) {
+        const m = at(L.x + dx * Rt, L.y + dy * Rt); if (!m || m.support < 0.75) continue;
+        const sc = m.support - (Math.abs(m.cx / ms - L.x) * 0.5 + Math.abs(m.cy / ms - L.y) * 0.25) / Rt;
+        if (sc > bs) { bs = sc; best = m; }
+      }
+      if (best && near(best.cx / ms, best.cy / ms, dtl)) { s.x = best.cx / ms; s.y = best.cy / ms; s.q = 1; L = { x: s.x, y: s.y, t: s.t }; }
+      else if (s.q && !near(s.x, s.y, dtl)) s.q = 0;
+    } else if (!ok) { // gone a while (out of the picture): look for it coming back near where it left
+      let best = null;
+      for (let gx = -1.2; gx <= 1.21; gx += 0.6) for (let gy = -2.4; gy <= 2.41; gy += 0.6) {
+        const x = L.x + gx * Rt, y = L.y + gy * Rt; if (y < Rt * 0.3 || y > vh) continue;
+        const m = at(x, y); if (m && m.support >= 0.8 && inRoi(m.cx / ms, m.cy / ms) && (!best || m.support > best.support)) best = m;
+      }
+      if (best) { s.x = best.cx / ms; s.y = best.cy / ms; s.q = 1; L = { x: s.x, y: s.y, t: s.t }; } else s.q = 0;
+    }
+    if (s.q !== oq || Math.hypot(s.x - ox, s.y - oy) > Rt * 0.3) changed++;
+    const f = (i - i0) / (S.length - i0), el = (performance.now() - t0) / 1000;
+    $('anaBar').firstChild.style.width = (f * 100).toFixed(1) + '%';
+    $('anaT').textContent = `Checking the bar… ${Math.round(f * 100)}%`;
+    $('anaS').textContent = `${i} / ${S.length} frames` + (f > 0.05 ? ` · about ${Math.max(1, Math.round(el / f - el))} s left` : '');
+    if (i % 10 === 0) draw();
+  }
+  return changed;
+}
+// find the reps again from the checked bar positions
+function redoReps() {
+  const old = sess, ns = new LG.Session(sessCfg());
+  ns.sid = old.sid; ns.cosYaw = old.cosYaw; ns.Rpx = old.Rpx; ns.cm = old.cm; ns.cmX = old.cmX; ns.floorY = old.floorY;
+  for (const s of old.S) ns.add(s.t, s.x, s.y, s.q, vid.videoHeight);
+  for (const r of old.reps) for (const q of r.snaps || []) if (q.url) URL.revokeObjectURL(q.url);
+  while (buf.length) pool.push(buf.shift().c);
+  ns.events = []; sess = ns;
+  for (const r of sess.reps) Object.assign(r, poseMetrics(r));
+}
+// pictures of each rep's phases, taken again from the video after the bar was checked
+async function snapsAgain(run) {
+  const vw = vid.videoWidth, vh = vid.videoHeight, sc = Math.min(1, SNAP / Math.max(vw, vh));
+  for (const r of sess.reps) {
+    r.snaps = [];
+    for (const [lab, i] of PH(r)) {
+      if (i == null || !sess.S[i] || run !== ANA.run) continue;
+      if (await seekFrame(sess.S[i].t) == null) continue;
+      const c = document.createElement('canvas'); c.width = Math.round(vw * sc); c.height = Math.round(vh * sc); c.getContext('2d').drawImage(vid, 0, 0, c.width, c.height);
+      addSnap(r, lab, i, { i, t: sess.S[i].t, c, sc });
+    }
+  }
+}
+// sample indices from a little before each rep to a little after its catch
+function bodyFrames() {
+  const S = sess.S, out = new Set();
+  for (const r of sess.reps) {
+    let a = S.findIndex(q => q.rep === r.n), b = r.catchIdx != null ? r.catchIdx : a; if (a < 0) a = r.peakVIdx || 0;
+    const t0 = S[a].t - 0.4, t1 = S[Math.max(a, b)].t + 1.2;
+    S.forEach((q, i) => { if (q.t >= t0 && q.t <= t1) out.add(i); });
+  }
+  return [...out].sort((x, y) => x - y);
+}
+async function bodyPass() {
+  $('anaAsk').classList.add('hide'); $('anaStop').classList.remove('hide');
+  ANA.on = true; ANA.stop = false; const run = ++ANA.run, idx = bodyFrames(), S = sess.S, t0 = performance.now(); let fails = 0, k = 0;
+  $('anaBtn').disabled = true; $('playBtn').disabled = true;
+  for (const i of idx) {
+    if (ANA.stop || run !== ANA.run || fails >= 3) break;
+    const s = S[i]; let mt; try { mt = await seekFrame(s.t); } catch (e) { mt = null; }
+    if (run !== ANA.run) return;
+    if (mt != null) {
+      PL.busy = true; PL.ts = Math.max(PL.ts + 1, Math.round(s.t * 1000));
+      try { const d = await within(PL.lm.detect(PL.ts), 3000, null); if (d) { applyPose(s, d.L, d.W); fails = 0; } else fails++; } catch (e) { fails++; }
+      PL.busy = false;
+    }
+    k++; const f = k / idx.length, el = (performance.now() - t0) / 1000;
+    $('anaBar').firstChild.style.width = (f * 100).toFixed(1) + '%';
+    $('anaT').textContent = `Body… ${Math.round(f * 100)}%`;
+    $('anaS').textContent = `${k} / ${idx.length} frames` + (f > 0.05 ? ` · about ${Math.max(1, Math.round(el / f - el))} s left` : '');
+    if (k % 10 === 0) draw();
+  }
+  if (run !== ANA.run) return;
+  ANA.on = false; $('anaBtn').disabled = false; $('playBtn').disabled = false;
+  if (fails >= 3) setMsg('pose', 'Body model is not answering on this phone: results have the bar only.', 'w');
+  for (const r of sess.reps) Object.assign(r, poseMetrics(r));
+  $('anaT').textContent = 'Analysis done'; $('anaS').textContent = 'Opening the results.'; anaNotify(sess.reps.length);
+  setTimeout(() => { $('ana').classList.add('hide'); showResults(); }, 1200);
+}
+$('anaBody').onclick = bodyPass;
+$('anaRes').onclick = () => { $('anaAsk').classList.add('hide'); $('anaStop').classList.remove('hide'); $('ana').classList.add('hide'); showResults(); };
 function anaNotify(nr) {
   const txt = nr ? `${nr} rep${nr > 1 ? 's' : ''} analysed. Tap to see the results.` : 'No full reps found in the video.';
   try { navigator.vibrate && navigator.vibrate([120, 80, 120]); } catch (e) {}
@@ -2445,7 +2584,7 @@ $('anaStop').onclick = () => { ANA.stop = true; ANA.run++; ANA.on = false; PL.bu
 // ---------- new version notice ----------
 // Checks version.json (never cached) on start, when the app comes back to the screen, and every 10 min.
 // A newer number shows a bar with Reload: it updates the offline copy and reloads once.
-const APP_VERSION = '0.14.0';
+const APP_VERSION = '0.15.0';
 const newer = (a, b) => { const x = a.split('.').map(Number), y = b.split('.').map(Number); for (let i = 0; i < 3; i++) if ((x[i] || 0) !== (y[i] || 0)) return (x[i] || 0) > (y[i] || 0); return false; };
 let verSeen = '';
 async function checkVersion() {

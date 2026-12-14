@@ -47,3 +47,10 @@ Video stays on the phone. Nothing is uploaded.
 - Bar centre mode: when a video opens (and when the ring button is pressed), LIFTGrind looks for both plates by itself and lays the bar over them in the bar tool. Check it and press Use bar, or drag to fix. Settings → "Find the whole bar by itself" (on by default).
 - Uses the lifter's hands and leg length (body model) for where the bar is and how big a plate should look; plate sizes are searched in bands; pairs must fit a standard bar, pass through the hands and look like the same kind of plate.
 - Tested on the test clip and mirrored, zoomed, darker and low-resolution versions: all found. A small, far-away lifter in a wide landscape picture was not.
+
+## 0.15.0 – bar first, then body; plate check pass
+- Tapping the plate: sizes are tried band by band and the biggest circle with a clean rim is taken. Before, a close plate with rings inside (hub, change plates) could be measured ~3x too big, so the tracker followed the lifter's body and legs.
+- Analyse runs the bar alone first (no body model), then a second pass over the same frames checks every position against the round plate of the locked size: a plate there fine-corrects it; if not, the plate is looked for near the last one found (small sideways steps only); a frame with no plate near the last one is marked lost instead of kept wrong. Reps are counted again from the checked positions and phase pictures retaken.
+- Then "Add body analysis" runs the body model only on the frames around each rep (optional).
+- Hang lifts: lifting the bar from the floor to the hips is not a rep. A rep's top needs 2 frames under the highest point (one jittery frame no longer ends it).
+- Tested on a side-on hang clean clip (1 rep, ~122 cm) and the old test clip.
