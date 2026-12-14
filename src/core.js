@@ -338,8 +338,11 @@ const LG = (() => {
     let dx3 = 0; for (let i = fwdIdx; i <= c; i++) if (S[i].q) dx3 = Math.max(dx3, back(i) - back(fwdIdx));
     let dev = 0, devIdx = a; for (let i = a; i <= c; i++) if (S[i].q) { const d = Math.abs(S[i].x - r.x0) * cm; if (d > dev) { dev = d; devIdx = i; } }
     const type = fwdMax > 1 ? 1 : minBack2 < 1.5 ? 2 : 3;
+    // hip/thigh contact: the bar gets bumped away from the lifter, so forward horizontal speed peaks
+    let hipIdx = pvIdx, hv = -Infinity;
+    for (let i = Math.min(mb, a + ((pvIdx - a) >> 1)); i <= pvIdx; i++) if (S[i].q && dir * S[i].cvx > hv) { hv = dir * S[i].cvx; hipIdx = i; }
     const out = {
-      dir, peakV: pv, peakVIdx: pvIdx, mbIdx: mb, dx1: mbV, dx2, dx3, type, dev, devIdx,
+      dir, peakV: pv, peakVIdx: pvIdx, mbIdx: mb, hipIdx, dx1: mbV, dx2, dx3, type, dev, devIdx,
       maxDevCol: dev <= g.green ? 'g' : dev <= g.amber ? 'a' : 'r',
       maxH: r.peakOut ? NaN : Math.max(...S.slice(a, c + 1).filter(s => s.q).map(s => s.h)),
       catchH: r.peakOut ? NaN : S[c].h,

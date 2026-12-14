@@ -4,6 +4,13 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover,user-scalable=no">
 <meta name="theme-color" content="#111418">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" type="image/svg+xml" href="icons/liftgrind-icon.svg">
+<link rel="apple-touch-icon" sizes="180x180" href="icons/apple-touch-icon-180.png">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black">
+<meta name="apple-mobile-web-app-title" content="LIFTGrind">
 <title>LIFTGrind</title>
 <meta name="claude:search" content="LIFTGrind is a phone barbell tracker for Olympic weightlifting. Tap the barbell end and it follows the end cap live, drawing the bar path, drift from a vertical start line, bar speed and rep count. After a set, a results graph with a draggable cursor shows height, speed and lift phase at any moment. Dark sports-app look, like a bar path or velocity tracker.">
 <style>
@@ -69,6 +76,25 @@ th{color:var(--mut);font-weight:600}
 #dlg label{display:grid;grid-template-columns:1fr 120px;align-items:center;gap:8px;margin:8px 0}
 #dlg input,#dlg select{font-size:16px;width:100%;background:var(--bg)}
 #dlg .row{display:flex;gap:8px;justify-content:flex-end;margin-top:12px}
+.strip{display:flex;gap:8px;overflow-x:auto;scroll-snap-type:x mandatory;padding:4px 0 8px}
+.strip figure{margin:0;flex:none;width:118px;scroll-snap-align:start;cursor:pointer}
+.strip img{width:118px;height:150px;object-fit:cover;border-radius:10px;display:block;background:#000;border:2px solid transparent}
+.strip figure.on img{border-color:var(--acc)}
+.strip figcaption{font-size:12px;color:var(--mut);margin-top:3px;line-height:1.25}.strip figcaption b{color:var(--txt);display:block;font-size:13px}
+#lb{position:fixed;inset:0;background:rgba(0,0,0,.92);display:none;flex-direction:column;align-items:center;justify-content:center;gap:8px;padding:12px;z-index:10}
+#lb img{max-width:100%;max-height:78vh;border-radius:10px}#lb p{margin:0;text-align:center;font-size:14px;max-width:560px}
+#lb .row{display:flex;gap:8px}
+#rp{position:fixed;inset:0;background:#0b0d10;display:none;flex-direction:column;z-index:11;padding:env(safe-area-inset-top) 0 env(safe-area-inset-bottom)}
+#rp header{padding:8px 10px}
+#rpC{flex:1;width:100%;min-height:0;display:block;touch-action:none}
+#rpG{width:100%;height:70px;display:block;touch-action:none}
+#rpTip{font-size:13px;padding:4px 10px;min-height:2.6em;font-variant-numeric:tabular-nums}
+#rpBar{display:flex;gap:6px;align-items:center;padding:6px 10px 10px}#rpBar input[type=range]{flex:1;accent-color:var(--acc);min-height:44px}
+#coach{display:none;padding:0 10px 30px}
+.rc{background:var(--card);border:1px solid var(--line);border-radius:14px;padding:10px;margin:10px 0}
+.rc h3{margin:0 0 6px;font-size:17px;display:flex;gap:8px;align-items:center}.rc h3 span{margin-left:auto;font-size:13px;color:var(--mut);font-weight:400}
+.mg{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:6px;margin-bottom:6px}.mg div{background:var(--bg);border-radius:10px;padding:4px 8px}.mg small{display:block;color:var(--mut);font-size:12px}.mg b{font-size:17px;font-variant-numeric:tabular-nums}
+.codebig{font:800 44px/1 ui-monospace,Menlo,monospace;letter-spacing:6px;color:var(--acc);text-align:center;margin:8px 0}
 .hide{display:none!important}
 @media (prefers-reduced-motion:reduce){*{transition:none!important;animation:none!important}}
 </style>
@@ -98,20 +124,23 @@ th{color:var(--mut);font-weight:600}
     <div id="start">
       <h1>LIFT<b>Grind</b></h1>
       <p>Live bar path, speed and reps from the end of the barbell.</p>
-      <div class="row"><button class="pri" id="camBtn">Start camera</button><button id="fileBtn">Test with a video</button></div>
+      <div class="row"><button class="pri" id="camBtn">Start camera</button><button id="fileBtn">Test with a video</button><button id="joinBtn">Coach: join LIFTcode</button></div>
       <ul>
         <li>Phone on a tripod, side-on, lens at hip height and level.</li>
         <li>Step back 3–4 m so the bar stays in frame overhead.</li>
         <li>With the bar on the floor, tap the centre of the near end cap.</li>
       </ul>
       <p class="note">Video stays on this phone. Nothing is uploaded.</p>
+      <div class="row"><button id="instBtn" class="hide">Install app</button><p class="note hide" id="iosHint">To install: Share, then Add to Home Screen.</p></div>
     </div>
   </div>
   <div id="controls" class="hide">
     <button id="playBtn" class="hide">Play</button>
+    <button id="flipBtn" class="hide ic" aria-label="Switch front or back camera" title="Switch camera"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M3 7h3l2-3h8l2 3h3v12H3z"/><path d="M9 13a3 3 0 0 0 5.2 2M15 13a3 3 0 0 0-5.2-2"/><path d="M14 15.5l.3-1.5 1.4.5M10 10.5l-.3 1.5-1.4-.5"/></svg></button>
     <span id="ringL" class="hide note" style="align-self:center">Ring</span><button id="ringM" class="hide ic" aria-label="Smaller plate ring">−</button>
     <button id="ringP" class="hide ic" aria-label="Larger plate ring">+</button>
     <span class="sp"></span>
+    <button id="lcBtn" class="hide">LIFTcode</button>
     <button id="newBtn">New set</button>
     <button class="pri" id="finBtn">Finish set</button>
   </div>
@@ -129,24 +158,52 @@ th{color:var(--mut);font-weight:600}
   <div class="leg"><span><i style="background:var(--acc2)"></i>Vertical m/s</span><span><i style="background:var(--warn)"></i>Horizontal m/s</span><span><i style="background:#6b7684"></i>Height</span></div>
   <div id="tip">Drag along the graph.</div>
   <div id="keys"></div>
+  <h2>Phase pictures</h2>
+  <p class="note">Captured into memory during each rep. They are gone when you start a new set or close the app. Tap one to see it large.</p>
+  <div id="snaps"></div>
   <canvas id="pathc"></canvas>
   <p class="note">Phases come from the bar alone: first pull ends at the bar's furthest point back, second pull at peak speed, turnover at max height. Pose tracking (step 3) will refine them.</p>
 </section>
 
+<section id="coach">
+  <div style="display:flex;align-items:center;gap:8px"><h2 style="margin:14px auto 6px 0">Coach view</h2><button id="cLeave">Leave</button></div>
+  <p id="cStat" class="note"></p>
+  <div id="cList"></div>
+</section>
+
+<div id="rp" role="dialog" aria-modal="true" aria-label="Replay">
+  <header><div class="logo" id="rpT">Replay</div><button id="rpClose">Close</button></header>
+  <canvas id="rpC"></canvas>
+  <canvas id="rpG"></canvas>
+  <div id="rpTip"></div>
+  <div id="rpBar"><button id="rpPlay" class="pri" style="min-width:76px">Play</button><input id="rpPos" type="range" min="0" max="1000" value="0" aria-label="Replay position"><select id="rpSpd" aria-label="Replay speed"><option value="1">1×</option><option value="0.5">½×</option><option value="0.25" selected>¼×</option></select></div>
+  <video id="rpVid" playsinline muted class="hide"></video>
+</div>
+
+<div id="lcDlg" class="dlgw" role="dialog" aria-modal="true" style="position:fixed;inset:0;background:rgba(0,0,0,.6);display:none;align-items:center;justify-content:center;padding:16px;z-index:12"><div style="background:var(--card);border:1px solid var(--line);border-radius:16px;padding:16px;width:min(420px,100%)">
+  <h2 id="lcT" style="margin:0 0 6px;font-size:20px">LIFTcode</h2>
+  <div id="lcBody"></div>
+  <div style="display:flex;gap:8px;justify-content:flex-end;margin-top:12px;flex-wrap:wrap" id="lcBtns"></div>
+</div></div>
+
 <div id="dlg" role="dialog" aria-modal="true" aria-labelledby="dlgT"><div>
   <h2 id="dlgT">Settings</h2>
+  <label>Athlete name (for LIFTcode)<input id="sName" type="text" maxlength="24" placeholder="–"></label>
   <label>Plate diameter (mm)<input id="sPlate" type="number" inputmode="numeric" min="200" max="500"></label>
   <label>Lifter height (cm, optional)<input id="sHeight" type="number" inputmode="numeric" min="100" max="230" placeholder="–"></label>
   <label>Drift green up to (cm)<input id="sGreen" type="number" inputmode="decimal" step="0.5"></label>
   <label>Drift amber up to (cm)<input id="sAmber" type="number" inputmode="decimal" step="0.5"></label>
   <label>Lifter stands<select id="sFace"><option value="auto">Auto</option><option value="left">Left of bar</option><option value="right">Right of bar</option></select></label>
+  <label>Camera<select id="sCam"><option value="environment">Back</option><option value="user">Front</option></select></label>
   <label>Test video speed<select id="sRate"><option value="1">Normal</option><option value="0.5">Half</option><option value="0.25">Quarter</option></select></label>
   <label>Show earlier reps<select id="sOld"><option value="1">Faded</option><option value="0">Hidden</option></select></label>
   <div class="row"><button id="sCancel">Cancel</button><button class="pri" id="sSave">Save</button></div>
 </div></div>
 
 <input type="file" id="file" accept="video/*" class="hide">
+<div id="lb" role="dialog" aria-modal="true"><img id="lbImg" alt=""><p id="lbTxt"></p><div class="row"><button id="lbPrev">Previous</button><button id="lbClose">Close</button><button id="lbNext">Next</button></div></div>
 
+<script src="trystero.js"></script>
 <script>
 /*CORE*/
 </script>
@@ -156,7 +213,7 @@ const $ = id => document.getElementById(id);
 const vid = $('vid'), ov = $('ov'), stage = $('stage');
 const COLS = ['#ff8c00', '#3fb6ff', '#3ccf7a', '#ffc53d', '#ff6b9a', '#b388ff'];
 const LIFTS = { clean: 'Clean', pclean: 'Power clean', hclean: 'Hang clean', snatch: 'Snatch', psnatch: 'Power snatch', hsnatch: 'Hang snatch' };
-const DEF = { plate: 450, height: '', green: 5, amber: 10, face: 'auto', rate: 0.5, old: 1, lift: 'clean' };
+const DEF = { plate: 450, height: '', green: 5, amber: 10, face: 'auto', rate: 0.5, old: 1, lift: 'clean', cam: 'environment', name: '' };
 let cfg = Object.assign({}, DEF);
 try { Object.assign(cfg, JSON.parse(localStorage.getItem('liftgrind.v1') || '{}')); } catch (e) {}
 const save = () => { try { localStorage.setItem('liftgrind.v1', JSON.stringify(cfg)); } catch (e) {} };
@@ -181,28 +238,39 @@ function renderMsgs() {
 // ---------- sources ----------
 $('camBtn').onclick = async () => {
   try { if (window.DeviceMotionEvent && DeviceMotionEvent.requestPermission) await DeviceMotionEvent.requestPermission(); } catch (e) {}
-  try {
-    stream = await navigator.mediaDevices.getUserMedia({ audio: false, video: { facingMode: { ideal: 'environment' }, width: { ideal: 1920 }, height: { ideal: 1080 }, frameRate: { ideal: 60 } } });
-  } catch (e) {
-    setMsg('cam', 'Camera not available here (' + (e.name || 'blocked') + '). Open LIFTGrind from its own web page, or test with a video.', 'b');
-    return;
-  }
-  mode = 'cam'; vid.srcObject = stream; vid.play();
+  if (!(await startCam())) return;
   try { navigator.wakeLock && navigator.wakeLock.request('screen'); } catch (e) {}
   window.addEventListener('devicemotion', onMotion);
+  $('flipBtn').classList.remove('hide');
   ready();
 };
+async function startCam() {
+  if (stream) { stream.getTracks().forEach(t => t.stop()); stream = null; }
+  try {
+    stream = await navigator.mediaDevices.getUserMedia({ audio: false, video: { facingMode: { ideal: cfg.cam }, width: { ideal: 1920 }, height: { ideal: 1080 }, frameRate: { ideal: 60 } } });
+    stream.cam = cfg.cam;
+  } catch (e) {
+    setMsg('cam', 'Camera not available here (' + (e.name || 'blocked') + '). Open LIFTGrind from its own web page, or test with a video.', 'b');
+    return false;
+  }
+  mode = 'cam'; vid.srcObject = stream; vid.play();
+  // the view changed: drop the lock and start a fresh set
+  if (tracker) { tracker = null; lock = null; ['ringL', 'ringM', 'ringP'].forEach(id => $(id).classList.add('hide')); resetSet(); setMsg('aim', 'Camera switched. Tap the centre of the bar end to lock on.'); }
+  return true;
+}
+$('flipBtn').onclick = () => { cfg.cam = cfg.cam === 'user' ? 'environment' : 'user'; save(); startCam(); };
 $('fileBtn').onclick = () => $('file').click();
 $('file').onchange = e => {
   const f = e.target.files[0]; if (!f) return;
   if (stream) { stream.getTracks().forEach(t => t.stop()); stream = null; }
-  mode = 'file'; vid.srcObject = null; vid.src = URL.createObjectURL(f); vid.loop = false;
+  mode = 'file'; vid.srcObject = null; $('flipBtn').classList.add('hide'); vid.src = URL.createObjectURL(f); vid.loop = false;
   vid.onloadeddata = () => { vid.pause(); vid.currentTime = 0.001; };
   ready();
   $('playBtn').classList.remove('hide');
 };
 let looping = false;
 function ready() {
+  $('lcBtn').classList.remove('hide');
   $('start').classList.add('hide'); $('hud').classList.remove('hide'); $('controls').classList.remove('hide'); $('gwrap').classList.remove('hide');
   setMsg('cam', null);
   setMsg('aim', mode === 'file' ? 'Tap the centre of the bar end on the first frame, then press Play.' : 'Aim at the plate, then tap the centre of the bar end to lock on.');
@@ -254,7 +322,8 @@ function doLock(x, y) {
   tracker = new LG.Tracker();
   if (!tracker.lock(gray, work.width, work.height, cx * k, cy * k, R * k)) { setMsg('aim', 'The plate is too close to the edge of the frame. Move the phone so the whole plate shows.', 'b'); tracker = null; return; }
   lock = { R, k, adj: 1, ell: p.rx && p.ry ? Math.max(p.rx, p.ry) / Math.min(p.rx, p.ry) : 1 };
-  if (!sess || !sess.S.length) sess = new LG.Session(sessCfg());
+  if (!sess || !sess.S.length) { sess = new LG.Session(sessCfg()); sess.sid = Date.now().toString(36); }
+  if (!rec.on) recStart();
   sess.setScale(R, +cfg.plate, cy);
   sess.add(mediaT(), cx, cy, 2, vh);
   setupCheck();
@@ -289,8 +358,8 @@ function onFrame(t) {
     gray = LG.toGray(wctx.getImageData(0, 0, work.width, work.height).data, work.width, work.height, gray);
     const r = tracker.step(gray, work.width, work.height), k = lock.k;
     const last = sess.S[sess.S.length - 1];
-    if (!last || t > last.t) sess.add(t, r.x / k, r.y / k, r.q, vid.videoHeight);
-    events();
+    if (!last || t > last.t) { sess.add(t, r.x / k, r.y / k, r.q, vid.videoHeight); events(); grab(sess.S.length - 1); }
+    else events();
     lostMsg(r);
   }
   draw();
@@ -304,9 +373,80 @@ function lostMsg(r) {
 function events() {
   while (sess.events.length) {
     const ev = sess.events.shift();
-    if (ev.type === 'rep') showCard(ev.rep);
+    if (ev.type === 'rep') { showCard(ev.rep); makeSnaps(ev.rep); lcSendSoon(ev.rep); }
   }
 }
+
+// ---------- phase pictures (kept in memory only) ----------
+// Frames are buffered small while a rep may be happening; once a rep is detected the
+// key-phase frames are turned into JPEGs with the bar path drawn on, and the rest is freed.
+const SNAP = 400, PRE = 0.8, CAP = 240;
+let buf = [], pool = [], pendRec = null;
+function grab(i) {
+  const st = sess.state, live = st === 'up' || st === 'drop';
+  const vw = vid.videoWidth, vh = vid.videoHeight, sc = Math.min(1, SNAP / Math.max(vw, vh));
+  let c = pool.pop() || document.createElement('canvas');
+  if (c.width !== Math.round(vw * sc)) { c.width = Math.round(vw * sc); c.height = Math.round(vh * sc); }
+  c.getContext('2d').drawImage(vid, 0, 0, c.width, c.height);
+  buf.push({ i, t: sess.S[i].t, c, sc });
+  // outside a rep keep only a short pre-roll; inside, keep everything (up to a cap)
+  const tNow = sess.S[i].t;
+  while (buf.length && ((!live && tNow - buf[0].t > PRE && !buf.keep) || buf.length > CAP)) pool.push(buf.shift().c);
+  if (pendRec && (st === 'armed' || tNow - pendRec.t > 4)) { const r = pendRec.rep; pendRec = null; addSnap(r, 'Recovery', i, buf[buf.length - 1]); }
+}
+function frameAt(i) { let b = null; for (const f of buf) { if (f.i <= i) b = f; else break; } return b || buf[0]; }
+const PH = r => [['Set-up', r.restIdx], ['Lift-off', r.liftIdx], ['End of first pull', r.mbIdx], ['Hip contact', r.hipIdx], ['Full extension', r.peakVIdx], [r.peakOut ? 'Top (out of frame)' : 'Max height', r.maxIdx], ['Catch', r.catchIdx]];
+function makeSnaps(r) {
+  r.snaps = [];
+  for (const [lab, i] of PH(r)) addSnap(r, lab, i, frameAt(i));
+  // free the frames of this rep, keep the newest few for the next pre-roll
+  while (buf.length > 1 && buf[0].i < r.catchIdx) pool.push(buf.shift().c);
+  pendRec = { rep: r, t: sess.S[r.catchIdx].t };
+}
+function addSnap(r, lab, i, f) {
+  if (!f) return;
+  const c = document.createElement('canvas'); c.width = f.c.width; c.height = f.c.height;
+  const x = c.getContext('2d'); x.drawImage(f.c, 0, 0);
+  const S = sess.S, map = (px, py) => [px * f.sc, py * f.sc], col = COLS[(r.n - 1) % COLS.length];
+  const X0 = map(r.x0, 0)[0];
+  x.strokeStyle = 'rgba(255,255,255,.7)'; x.setLineDash([5, 5]); x.lineWidth = 1; x.beginPath(); x.moveTo(X0, 0); x.lineTo(X0, c.height); x.stroke(); x.setLineDash([]);
+  x.strokeStyle = col; x.lineWidth = 2.5; x.beginPath(); let pen = false;
+  for (let k = r.liftIdx; k <= Math.min(f.i, S.length - 1); k++) { const s = S[k]; if (!s.q) { pen = false; continue; } const [a, b] = map(s.x, s.y); pen ? x.lineTo(a, b) : x.moveTo(a, b); pen = true; }
+  x.stroke();
+  const s = S[f.i]; if (s && s.q) { const [a, b] = map(s.x, s.y); x.fillStyle = col; x.strokeStyle = '#fff'; x.lineWidth = 2; x.beginPath(); x.arc(a, b, 6, 0, 7); x.fill(); x.stroke(); }
+  x.fillStyle = 'rgba(17,20,24,.8)'; x.fillRect(0, 0, c.width, 26); x.fillStyle = '#fff'; x.font = 'bold 15px system-ui'; x.fillText(`Rep ${r.n} · ${lab}`, 8, 18);
+  const snap = { lab, i: f.i, url: null }; (r.snaps = r.snaps || []).push(snap);
+  c.toBlob(b => { if (b) { snap.blob = b; snap.url = URL.createObjectURL(b); } if ($('res').style.display === 'block') snapStrip(); }, 'image/jpeg', 0.85);
+}
+function freeSnaps() {
+  if (sess) for (const r of sess.reps) for (const s of r.snaps || []) if (s.url) URL.revokeObjectURL(s.url);
+  while (buf.length) pool.push(buf.shift().c); pendRec = null;
+}
+function snapStrip() {
+  const el = $('snaps'); el.innerHTML = '';
+  const all = [];
+  for (const r of sess.reps) {
+    if (!r.snaps || !r.snaps.length) continue;
+    const h = document.createElement('div'); h.innerHTML = `<b><span class="dot" style="background:${COLS[(r.n - 1) % COLS.length]}"></span>Rep ${r.n}</b>`; el.appendChild(h);
+    const st = document.createElement('div'); st.className = 'strip';
+    for (const sn of r.snaps) {
+      if (!sn.url) continue; const k = all.push(sn) - 1;
+      const fg = document.createElement('figure'); if (sn.i === cur) fg.className = 'on';
+      const im = document.createElement('img'); im.src = sn.url; im.alt = `Rep ${r.n} ${sn.lab}`;
+      const cap = document.createElement('figcaption'); const b = document.createElement('b'); b.textContent = sn.lab; cap.appendChild(b);
+      cap.appendChild(document.createTextNode((sess.S[sn.i].t - sess.S[r.liftIdx].t).toFixed(2) + ' s'));
+      fg.append(im, cap); fg.onclick = () => openLb(all, k); st.appendChild(fg);
+    }
+    el.appendChild(st);
+  }
+  if (!all.length) el.innerHTML = '<p class="note">No pictures yet.</p>';
+}
+let lbList = [], lbK = 0;
+function openLb(list, k) { lbList = list; lbK = k; showLb(); $('lb').style.display = 'flex'; }
+function showLb() { const sn = lbList[lbK]; $('lbImg').src = sn.url; cur = sn.i; drawRes(); $('lbTxt').innerHTML = $('tip').innerHTML; }
+$('lbClose').onclick = () => { $('lb').style.display = 'none'; snapStrip(); };
+$('lbPrev').onclick = () => { lbK = (lbK - 1 + lbList.length) % lbList.length; showLb(); };
+$('lbNext').onclick = () => { lbK = (lbK + 1) % lbList.length; showLb(); };
 
 // ---------- formatting ----------
 const f1 = v => v === v && v != null ? v.toFixed(1) : '–';
@@ -431,17 +571,18 @@ function drawGraph() {
 
 // ---------- set control ----------
 function resetSet(keepLock) {
-  sess = null; $('card').style.display = 'none';
+  freeSnaps(); recDrop(); sess = null; $('card').style.display = 'none';
   if (tracker && lock) { // keep the lock: new session from the current position
     sess = new LG.Session(sessCfg());
-    const p = tracker.pos; sess.setScale(lock.R * lock.adj, +cfg.plate, p[1] / lock.k);
+    const p = tracker.pos; sess.setScale(lock.R * lock.adj, +cfg.plate, p[1] / lock.k); sess.sid = Date.now().toString(36);
+    recStart();
   }
   if (!keepLock && mode === 'file') { tracker = null; lock = null; ['ringL', 'ringM', 'ringP'].forEach(id => $(id).classList.add('hide')); }
   hud(); draw();
 }
 $('newBtn').onclick = () => { if (mode === 'file') { vid.pause(); vid.currentTime = 0.001; resetSet(); setMsg('aim', 'Tap the centre of the bar end on the first frame, then press Play.'); } else resetSet(true); };
 $('finBtn').onclick = () => { if (mode === 'file') vid.pause(); if (sess && sess.S.length) showResults(); else setMsg('aim', 'No set yet. Lock on to the bar end and lift first.', 'w'); };
-$('backBtn').onclick = () => { $('res').style.display = 'none'; $('live').classList.remove('hide'); resetSet(true); draw(); };
+$('backBtn').onclick = () => { $('res').style.display = 'none'; $('lcBtn').classList.toggle('hide', mode !== 'cam' && mode !== 'file'); $('live').classList.remove('hide'); resetSet(true); draw(); };
 
 // ---------- results ----------
 let snap = null, cur = 0, X0 = 0, X1 = 1, rgMap = null;
@@ -451,8 +592,9 @@ function showResults() {
   snap = document.createElement('canvas'); snap.width = Math.round(vw * s); snap.height = Math.round(vh * s);
   snap.getContext('2d').drawImage(vid, 0, 0, snap.width, snap.height); snap.sc = s;
   sess.smooth(0, sess.S.length - 1);
+  recStop();
   $('live').classList.add('hide'); $('res').style.display = 'block';
-  repTable(); keyChips();
+  repTable(); keyChips(); snapStrip();
   const S = sess.S, r0 = sess.reps[0];
   cur = r0 ? r0.peakVIdx : S.length - 1;
   drawRes(); window.scrollTo(0, 0);
@@ -472,9 +614,10 @@ function keyChips() {
   for (const r of sess.reps) {
     const d = document.createElement('div');
     d.innerHTML = `<span class="dot" style="background:${COLS[(r.n - 1) % COLS.length]}"></span><b>Rep ${r.n}</b>`;
-    for (const [lab, idx] of [['Lift-off', r.liftIdx], ['Peak speed', r.peakVIdx], [r.peakOut ? 'Top (out of frame)' : 'Max height', r.maxIdx], ['Catch', r.catchIdx]]) {
+    for (const [lab, idx] of [['Lift-off', r.liftIdx], ['Hip contact', r.hipIdx], ['Peak speed', r.peakVIdx], [r.peakOut ? 'Top (out of frame)' : 'Max height', r.maxIdx], ['Catch', r.catchIdx]]) {
       const b = document.createElement('button'); b.textContent = lab; b.onclick = () => { cur = idx; drawRes(); }; d.appendChild(b);
     }
+    const rb = document.createElement('button'); rb.className = 'pri'; rb.textContent = 'Replay'; rb.onclick = () => openReplay(packRep(r), recVideo()); d.appendChild(rb);
     k.appendChild(d);
   }
 }
@@ -544,15 +687,221 @@ addEventListener('keydown', e => { if ($('res').style.display !== 'block') retur
 addEventListener('resize', () => { if ($('res').style.display === 'block') drawRes(); else draw(); });
 
 // ---------- settings ----------
-const F = { sPlate: 'plate', sHeight: 'height', sGreen: 'green', sAmber: 'amber', sFace: 'face', sRate: 'rate', sOld: 'old' };
+const F = { sPlate: 'plate', sHeight: 'height', sGreen: 'green', sAmber: 'amber', sFace: 'face', sRate: 'rate', sOld: 'old', sCam: 'cam', sName: 'name' };
 $('setBtn').onclick = () => { for (const id in F) $(id).value = cfg[F[id]]; $('dlg').style.display = 'flex'; };
 $('sCancel').onclick = () => $('dlg').style.display = 'none';
 $('sSave').onclick = () => {
-  for (const id in F) { const v = $(id).value; cfg[F[id]] = ['face'].includes(F[id]) ? v : v === '' ? '' : +v; }
+  for (const id in F) { const v = $(id).value; cfg[F[id]] = ['face', 'cam', 'name'].includes(F[id]) ? v : v === '' ? '' : +v; }
   if (!(cfg.plate > 100)) cfg.plate = 450; save(); $('dlg').style.display = 'none';
   if (sess) { sess.cfg = sessCfg(); if (lock) ringAdj(1); }
   if (mode === 'file' && !vid.paused) vid.playbackRate = +cfg.rate;
+  if (mode === 'cam' && stream && stream.cam !== cfg.cam) startCam();
 };
+
+// ---------- set video for replay (kept in memory only) ----------
+// Camera: MediaRecorder records the set from lock-on to Finish set. Test video: the file itself.
+const rec = { on: false, mr: null, chunks: [], t0: 0, url: null };
+function recStart() {
+  recDrop();
+  if (mode !== 'cam' || !stream || !window.MediaRecorder) return;
+  const types = ['video/mp4;codecs=avc1', 'video/mp4', 'video/webm;codecs=vp9', 'video/webm;codecs=vp8', 'video/webm'];
+  const mime = types.find(t => { try { return MediaRecorder.isTypeSupported(t); } catch (e) { return false; } });
+  try { rec.mr = new MediaRecorder(stream, Object.assign({ videoBitsPerSecond: 2500000 }, mime ? { mimeType: mime } : {})); } catch (e) { rec.mr = null; return; }
+  rec.chunks = []; rec.on = true;
+  rec.mr.ondataavailable = e => { if (e.data && e.data.size) rec.chunks.push(e.data); };
+  rec.mr.onstart = () => { rec.t0 = performance.now() / 1000; };
+  rec.t0 = performance.now() / 1000;
+  rec.mr.start(1000);
+}
+function recStop() {
+  if (!rec.mr || rec.mr.state === 'inactive') return;
+  rec.mr.onstop = () => { rec.url = URL.createObjectURL(new Blob(rec.chunks, { type: rec.mr.mimeType || 'video/webm' })); rec.chunks = []; };
+  try { rec.mr.stop(); } catch (e) {}
+  rec.on = false;
+}
+function recDrop() {
+  try { if (rec.mr && rec.mr.state !== 'inactive') { rec.mr.onstop = null; rec.mr.stop(); } } catch (e) {}
+  if (rec.url) URL.revokeObjectURL(rec.url);
+  rec.mr = null; rec.chunks = []; rec.url = null; rec.on = false;
+}
+// returns {url, t0} or a promise-like getter; t0 maps session time to video time: video t = sample t - t0
+function recVideo() { return mode === 'file' ? { url: vid.currentSrc || vid.src, t0: 0 } : { get url() { return rec.url; }, t0: rec.t0 }; }
+
+// ---------- rep packs: one rep, self-contained (used by replay and LIFTcode) ----------
+const r2 = v => v === v && v != null ? Math.round(v * 100) / 100 : null;
+function packRep(r) {
+  const S = sess.S, a = Math.max(0, r.restIdx - 5), b = Math.min(S.length - 1, r.catchIdx + 50), t0 = S[a].t;
+  sess.smooth(a, b);
+  const rows = []; for (let i = a; i <= b; i++) { const s = S[i]; rows.push([r2(s.t - t0), r2(s.x), r2(s.y), s.q, r2(s.h), r2(s.cvy), r2(s.cvx)]); }
+  const m = {}; for (const k of ['peakV', 'maxH', 'catchH', 'drop', 'dev', 'maxDevCol', 'type', 'dx1', 'dx2', 'dx3', 'turnover', 'peakOut', 'dir']) m[k] = typeof r[k] === 'number' ? r2(r[k]) : r[k];
+  const ix = {}; for (const k of ['restIdx', 'liftIdx', 'mbIdx', 'hipIdx', 'peakVIdx', 'maxIdx', 'catchIdx']) ix[k] = r[k] - a;
+  return { v: 1, sid: sess.sid, n: r.n, lift: cfg.lift, who: cfg.name || '', at: Date.now(), t0, x0: r2(r.x0), cm: sess.cm, vw: vid.videoWidth, vh: vid.videoHeight, green: +cfg.green, amber: +cfg.amber, plate: +cfg.plate, rows, m, ix,
+    snaps: (r.snaps || []).map(sn => ({ lab: sn.lab, i: sn.i - a, url: sn.url, blob: sn.blob })) };
+}
+const PHN = p => [['Set-up', p.ix.restIdx], ['First pull', p.ix.liftIdx], ['Second pull', p.ix.mbIdx], ['Turnover', p.ix.peakVIdx], ['Catch', p.ix.maxIdx], ['Recovery', p.ix.catchIdx + 1]];
+function phaseOf(p, i) { let lab = 'Set-up'; for (const [l, k] of PHN(p)) if (i >= k) lab = l; return lab; }
+
+// ---------- replay player ----------
+// Background: the set video when this phone has it, else the phase pictures. The bar path grows as it plays.
+const RP = { p: null, v: null, imgs: [], t: 0, play: false, last: 0, dur: 1 };
+function openReplay(p, video) {
+  RP.p = p; RP.v = null; RP.t = 0; RP.play = false; RP.dur = p.rows[p.rows.length - 1][0] || 1;
+  RP.imgs = p.snaps.map(sn => { const im = new Image(); im.src = sn.url; return { i: sn.i, im }; });
+  const rv = $('rpVid');
+  const url = video && video.url;
+  if (url) { RP.v = { t0: video.t0 }; rv.src = url; rv.load(); rv.onloadeddata = () => seekRp(RP.t); } else { rv.removeAttribute('src'); rv.load(); }
+  $('rpT').textContent = `Rep ${p.n} · ${LIFTS[p.lift] || ''}${p.who ? ' · ' + p.who : ''}`;
+  $('rp').style.display = 'flex'; $('rpPlay').textContent = 'Play';
+  if (!url && video && mode === 'cam') $('rpTip').textContent = 'The set video is still being saved. Close and open the replay again in a moment.';
+  requestAnimationFrame(drawRp);
+}
+function seekRp(t) { RP.t = Math.max(0, Math.min(RP.dur, t)); const rv = $('rpVid'); if (RP.v && rv.readyState >= 1) { const vt = RP.p.t0 + RP.t - RP.v.t0; if (Math.abs(rv.currentTime - vt) > 0.02) rv.currentTime = Math.max(0, vt); } }
+function rpIdx(t) { const R = RP.p.rows; let lo = 0, hi = R.length - 1; while (hi - lo > 1) { const m = (lo + hi) >> 1; if (R[m][0] < t) lo = m; else hi = m; } return Math.abs(R[lo][0] - t) <= Math.abs(R[hi][0] - t) ? lo : hi; }
+function rpTick(ts) {
+  if (!RP.play || $('rp').style.display !== 'flex') return;
+  const rv = $('rpVid'), spd = +$('rpSpd').value;
+  if (RP.v && rv.readyState >= 2) { RP.t = rv.currentTime + RP.v.t0 - RP.p.t0; if (RP.t >= RP.dur || rv.ended) { rv.pause(); RP.play = false; $('rpPlay').textContent = 'Play'; } }
+  else { const dt = RP.last ? (ts - RP.last) / 1000 : 0; RP.t += dt * spd; if (RP.t >= RP.dur) { RP.t = RP.dur; RP.play = false; $('rpPlay').textContent = 'Play'; } }
+  RP.last = ts; drawRp(); requestAnimationFrame(rpTick);
+}
+$('rpPlay').onclick = () => {
+  const rv = $('rpVid');
+  if (RP.play) { RP.play = false; rv.pause(); $('rpPlay').textContent = 'Play'; return; }
+  if (RP.t >= RP.dur - 0.01) seekRp(0);
+  RP.play = true; RP.last = 0; $('rpPlay').textContent = 'Pause';
+  if (RP.v && rv.readyState >= 1) { rv.playbackRate = +$('rpSpd').value; seekRp(RP.t); rv.play().catch(() => { RP.v = null; }); }
+  requestAnimationFrame(rpTick);
+};
+$('rpSpd').onchange = () => { $('rpVid').playbackRate = +$('rpSpd').value; };
+$('rpPos').oninput = e => { if (RP.play) $('rpPlay').click(); seekRp(e.target.value / 1000 * RP.dur); drawRp(); };
+$('rpClose').onclick = () => { RP.play = false; const rv = $('rpVid'); rv.pause(); $('rp').style.display = 'none'; };
+$('rpVid').addEventListener('seeked', () => { if (!RP.play) drawRp(); });
+function rpG(e) { if (e.type === 'pointermove' && !e.buttons) return; const c = $('rpG'), r = c.getBoundingClientRect(); if (RP.play) $('rpPlay').click(); seekRp((e.clientX - r.left) / r.width * RP.dur); drawRp(); }
+$('rpG').addEventListener('pointerdown', e => { $('rpG').setPointerCapture(e.pointerId); rpG(e); }); $('rpG').addEventListener('pointermove', rpG);
+function drawRp() {
+  const p = RP.p; if (!p) return;
+  const c = $('rpC'), x = sizeCanvas(c), W = c.clientWidth, H = c.clientHeight; x.fillStyle = '#000'; x.fillRect(0, 0, W, H);
+  const s = Math.min(W / p.vw, H / p.vh), ox = (W - p.vw * s) / 2, oy = (H - p.vh * s) / 2, map = (px, py) => [ox + px * s, oy + py * s];
+  const R = p.rows, ci = rpIdx(RP.t), rv = $('rpVid'), col = COLS[(p.n - 1) % COLS.length];
+  if (RP.v && rv.readyState >= 2) x.drawImage(rv, ox, oy, p.vw * s, p.vh * s);
+  else { let bg = null; for (const o of RP.imgs) if (o.i <= ci && o.im.complete && o.im.naturalWidth) bg = o.im; if (!bg) bg = RP.imgs.find(o => o.im.complete && o.im.naturalWidth); if (bg) { x.globalAlpha = 0.9; x.drawImage(bg.im || bg, ox, oy, p.vw * s, p.vh * s); x.globalAlpha = 1; } }
+  // start line and drift bands
+  const X = map(p.x0, 0)[0], cmPx = s / p.cm;
+  x.lineWidth = 1;
+  for (const [d, cl] of [[p.green, 'rgba(60,207,122,.45)'], [p.amber, 'rgba(255,197,61,.4)']]) { x.strokeStyle = cl; x.setLineDash([2, 6]); x.beginPath(); x.moveTo(X - d * cmPx, oy); x.lineTo(X - d * cmPx, oy + p.vh * s); x.moveTo(X + d * cmPx, oy); x.lineTo(X + d * cmPx, oy + p.vh * s); x.stroke(); }
+  x.strokeStyle = 'rgba(255,255,255,.8)'; x.setLineDash([8, 6]); x.lineWidth = 1.5; x.beginPath(); x.moveTo(X, oy); x.lineTo(X, oy + p.vh * s); x.stroke(); x.setLineDash([]);
+  // path up to now
+  x.strokeStyle = col; x.lineWidth = 3; let prev = -1;
+  for (let i = p.ix.liftIdx; i <= ci; i++) { if (!R[i][3]) continue; if (prev >= 0) { const a = map(R[prev][1], R[prev][2]), b = map(R[i][1], R[i][2]); x.setLineDash(i - prev > 1 ? [6, 6] : []); x.beginPath(); x.moveTo(a[0], a[1]); x.lineTo(b[0], b[1]); x.stroke(); } prev = i; }
+  x.setLineDash([]);
+  let pi = ci; while (pi > 0 && !R[pi][3]) pi--;
+  if (R[pi][3]) { const [a, b] = map(R[pi][1], R[pi][2]); x.fillStyle = col; x.strokeStyle = '#fff'; x.lineWidth = 2; x.beginPath(); x.arc(a, b, 7, 0, 7); x.fill(); x.stroke(); }
+  // graph with cursor
+  const g = $('rpG'), y = sizeCanvas(g), gw = g.clientWidth, gh = g.clientHeight, Xg = t => t / RP.dur * gw, Yg = v => 6 + (2.5 - v) / 4.5 * (gh - 12);
+  y.fillStyle = '#1b2027'; y.fillRect(0, 0, gw, gh); y.strokeStyle = '#3a4350'; y.lineWidth = 1; y.beginPath(); y.moveTo(0, Yg(0)); y.lineTo(gw, Yg(0)); y.stroke();
+  for (const [k, cl] of [[6, '#ffc53d'], [5, '#3fb6ff']]) { y.strokeStyle = cl; y.lineWidth = 2; y.beginPath(); let pen = false; for (const r of R) { if (r[k] == null) { pen = false; continue; } const a = Xg(r[0]), b = Yg(Math.max(-2, Math.min(2.5, r[k]))); pen ? y.lineTo(a, b) : y.moveTo(a, b); pen = true; } y.stroke(); }
+  for (const sn of p.snaps) { const a = Xg(R[Math.min(R.length - 1, sn.i)][0]); y.fillStyle = '#8a95a3'; y.fillRect(a - 1, gh - 8, 2, 8); }
+  y.strokeStyle = '#ff8c00'; y.lineWidth = 2; y.beginPath(); y.moveTo(Xg(RP.t), 0); y.lineTo(Xg(RP.t), gh); y.stroke();
+  const r = R[ci], back = r[3] ? -p.m.dir * (r[1] - p.x0) * p.cm : NaN;
+  $('rpTip').innerHTML = `<b style="color:var(--acc)">${(R[ci][0] - R[p.ix.liftIdx][0]).toFixed(2)} s</b> · ${phaseOf(p, ci)}<br>Height ${r[3] ? f0(r[4]) + ' cm' : '–'} · Vertical ${f2(r[5])} m/s · Horizontal ${f2(r[6])} m/s · Start line ${back === back ? Math.abs(back).toFixed(1) + ' cm' : '–'}`;
+  $('rpPos').value = Math.round(RP.t / RP.dur * 1000);
+}
+
+// ---------- LIFTcode: share reps live with a coach's phone ----------
+// Same peer-to-peer method as WOD Code (Trystero over public Nostr relays; ?net=local tests in one browser).
+const LC_APP = 'liftgrind-liftcode-v1', LC_CH = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
+const LC_RELAYS = ['wss://relay.primal.net', 'wss://relay.nostr.net', 'wss://relay.snort.social', 'wss://nostr-pub.wellorder.net', 'wss://relay.ditto.pub', 'wss://relay.angor.io', 'wss://relay.nostrhub.fr', 'wss://nostr-01.yakihonne.com', 'wss://nostr.hifish.org', 'wss://fanfares.nostr1.com'];
+const lcNew = () => { const a = new Uint32Array(3); crypto.getRandomValues(a); return 'L' + [...a].map(x => LC_CH[x % LC_CH.length]).join(''); };
+const lcNorm = r => (r || '').toUpperCase().replace(/[^A-Z0-9]/g, '').replace(/O/g, '0').replace(/I/g, '1').slice(0, 4);
+function netJoin(code) {
+  if (new URLSearchParams(location.search).get('net') === 'local') {
+    const me = Math.random().toString(36).slice(2, 9), bc = new BroadcastChannel('lg-' + code), h = { join: [], leave: [] }, on = {}, peers = new Set(); let open = true;
+    const post = m => { if (open) try { bc.postMessage(m); } catch (e) {} };
+    bc.onmessage = ({ data: m }) => { if (m.to && m.to !== me) return;
+      if (m.k === 'hi') { if (!peers.has(m.from)) { peers.add(m.from); h.join.forEach(f => f(m.from)); post({ k: 'hi', from: me, to: m.from }); } }
+      else if (m.k === 'bye') { peers.delete(m.from); h.leave.forEach(f => f(m.from)); }
+      else if (m.k === 'a' && on[m.a]) on[m.a].forEach(f => f(m.d, m.from)); };
+    setTimeout(() => post({ k: 'hi', from: me }), 50);
+    addEventListener('pagehide', () => post({ k: 'bye', from: me }));
+    return { send: (a, d, to) => post({ k: 'a', a, from: me, to, d }), on: (a, f) => (on[a] = on[a] || []).push(f), onJoin: f => h.join.push(f), onLeave: f => h.leave.push(f), leave: () => { post({ k: 'bye', from: me }); open = false; bc.close(); } };
+  }
+  if (!window.Trystero || !window.RTCPeerConnection) throw new Error('nop2p');
+  const room = Trystero.joinRoom({ appId: LC_APP, password: 'lg-' + code, relayConfig: { urls: LC_RELAYS } }, 'lift-' + code);
+  const A = {}; for (const n of ['rep', 'hi']) A[n] = room.makeAction(n);
+  const pid = c => c && c.peerId !== undefined ? c.peerId : c;
+  return { send: (a, d, to) => { try { const r = A[a].send(d, to ? { target: to } : undefined); r && r.catch && r.catch(() => {}); } catch (e) {} },
+    on: (a, f) => A[a].onMessage((d, c) => { try { f(d, pid(c)); } catch (e) { console.warn(e); } }),
+    onJoin: f => room.onPeerJoin(c => f(pid(c))), onLeave: f => room.onPeerLeave(c => f(pid(c))), leave: () => { try { room.leave(); } catch (e) {} } };
+}
+const LC = { code: '', net: null, role: '', peers: new Set(), sent: [], got: new Map() };
+const toDataURL = b => new Promise(res => { if (!b) return res(null); const fr = new FileReader(); fr.onload = () => res(fr.result); fr.onerror = () => res(null); fr.readAsDataURL(b); });
+async function wirePack(p) { const q = Object.assign({}, p); q.snaps = []; for (const sn of p.snaps) { const u = await toDataURL(sn.blob); if (u) q.snaps.push({ lab: sn.lab, i: sn.i, url: u }); } return q; }
+function lcSendSoon(r) { if (LC.role !== 'ath') return; setTimeout(async () => { const w = await wirePack(packRep(r)); LC.sent.push(w); LC.net && LC.net.send('rep', w); }, 900); }
+function lcDialog(title, html, btns) {
+  $('lcT').textContent = title; $('lcBody').innerHTML = html; const b = $('lcBtns'); b.innerHTML = '';
+  for (const [lab, f, pri] of btns) { const e = document.createElement('button'); e.textContent = lab; if (pri) e.className = 'pri'; e.onclick = f; b.appendChild(e); }
+  $('lcDlg').style.display = 'flex';
+}
+const lcClose = () => $('lcDlg').style.display = 'none';
+function lcLink() { return location.origin + location.pathname + '?code=' + LC.code + (new URLSearchParams(location.search).get('net') === 'local' ? '&net=local' : ''); }
+function lcAthStatus() { const n = LC.peers.size; return n ? `Coach connected${n > 1 ? ' (' + n + ' phones)' : ''}. Each rep is sent when it finishes.` : 'Waiting for the coach to join…'; }
+function lcShowAth() {
+  lcDialog('LIFTcode', `<p class="note">Your coach opens LIFTGrind, taps <b>Coach: join LIFTcode</b> and types this code, or opens the link.</p><div class="codebig">${LC.code}</div><p class="note" style="word-break:break-all" id="lcLink"></p><p id="lcSt"></p>`,
+    [['Stop sharing', () => { lcStop(); lcClose(); }], ['Copy link', () => { try { navigator.clipboard.writeText(lcLink()); } catch (e) {} }], ['Done', lcClose, 1]]);
+  $('lcLink').textContent = lcLink(); $('lcSt').textContent = lcAthStatus();
+}
+function lcStop() { try { LC.net && LC.net.leave(); } catch (e) {} LC.net = null; LC.code = ''; LC.role = ''; LC.peers.clear(); $('lcBtn').textContent = 'LIFTcode'; }
+$('lcBtn').onclick = () => {
+  if (LC.role === 'ath') return lcShowAth();
+  LC.code = lcNew(); LC.role = 'ath'; LC.peers.clear();
+  try { LC.net = netJoin(LC.code); } catch (e) { lcStop(); lcDialog('LIFTcode', '<p>This browser cannot make peer-to-peer connections.</p>', [['OK', lcClose, 1]]); return; }
+  LC.net.onJoin(peer => { LC.peers.add(peer); $('lcSt') && ($('lcSt').textContent = lcAthStatus()); for (const w of LC.sent) LC.net.send('rep', w, peer); setMsg('lc', 'Coach joined your LIFTcode.', 'g'); setTimeout(() => setMsg('lc', null), 4000); });
+  LC.net.onLeave(peer => { LC.peers.delete(peer); $('lcSt') && ($('lcSt').textContent = lcAthStatus()); });
+  LC.net.on('hi', (d, peer) => { for (const w of LC.sent) LC.net.send('rep', w, peer); });
+  // reps already done in this set go too
+  (async () => { if (sess) for (const r of sess.reps) LC.sent.push(await wirePack(packRep(r))); })();
+  $('lcBtn').textContent = 'LIFTcode ' + LC.code;
+  lcShowAth();
+};
+// coach side
+function coachJoin(code) {
+  code = lcNorm(code); if (code.length !== 4) return false;
+  lcStop(); LC.code = code; LC.role = 'coach';
+  try { LC.net = netJoin(code); } catch (e) { $('cStat').textContent = 'This browser cannot make peer-to-peer connections.'; return true; }
+  LC.net.onJoin(peer => { LC.peers.add(peer); LC.net.send('hi', {}, peer); coachStat(); });
+  LC.net.onLeave(peer => { LC.peers.delete(peer); coachStat(); });
+  LC.net.on('rep', d => { if (!d || !d.rows) return; LC.got.set(d.sid + ':' + d.n, d); coachList(); });
+  $('start').classList.add('hide'); $('live').classList.add('hide'); $('coach').style.display = 'block';
+  coachStat(); coachList(); return true;
+}
+function coachStat() { $('cStat').textContent = `LIFTcode ${LC.code} · ` + (LC.peers.size ? 'athlete connected. New reps appear here when they finish.' : 'waiting for the athlete’s phone…'); }
+function coachList() {
+  const el = $('cList'), packs = [...LC.got.values()].sort((a, b) => b.at - a.at); el.innerHTML = '';
+  if (!packs.length) { el.innerHTML = '<p class="note">No reps yet.</p>'; return; }
+  for (const p of packs) {
+    const d = document.createElement('div'), m = p.m; d.className = 'rc';
+    const tm = new Date(p.at).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
+    d.innerHTML = `<h3><span class="dot" style="background:${COLS[(p.n - 1) % COLS.length]}"></span>Rep ${p.n} · ${LIFTS[p.lift] || ''}<span></span></h3>
+      <div class="mg"><div><small>Peak speed</small><b>${f2(m.peakV)}</b> m/s</div><div><small>Max height</small><b>${m.peakOut ? 'out' : f0(m.maxH)}</b> cm</div><div><small>Catch</small><b>${f0(m.catchH)}</b> cm</div><div><small>Drop</small><b>${f0(m.drop)}</b> cm</div>
+      <div><small>Max drift</small><b class="${m.maxDevCol}">${f1(m.dev)}</b> cm</div><div><small>Path</small><b><span class="dot d${typeCol(m.type)}"></span>${m.type}</b></div><div><small>DX1 / DX2</small><b>${f1(m.dx1)}/${f1(m.dx2)}</b></div><div><small>Turnover</small><b>${m.turnover == null ? '–' : Math.round(m.turnover * 1000)}</b> ms</div></div>`;
+    d.querySelector('h3 span:last-child').textContent = (p.who ? p.who + ' · ' : '') + tm;
+    const st = document.createElement('div'); st.className = 'strip';
+    p.snaps.forEach((sn, k) => { const fg = document.createElement('figure'), im = document.createElement('img'), cp = document.createElement('figcaption'), b = document.createElement('b'); im.src = sn.url; im.alt = sn.lab; b.textContent = sn.lab; cp.appendChild(b); fg.append(im, cp); fg.onclick = () => { openReplay(p, null); seekRp(p.rows[Math.min(p.rows.length - 1, sn.i)][0]); drawRp(); }; st.appendChild(fg); });
+    const rb = document.createElement('button'); rb.className = 'pri'; rb.textContent = 'Replay'; rb.onclick = () => openReplay(p, null);
+    d.append(st, rb); el.appendChild(d);
+  }
+}
+$('cLeave').onclick = () => { lcStop(); LC.got.clear(); $('coach').style.display = 'none'; $('live').classList.remove('hide'); $('start').classList.remove('hide'); history.replaceState(null, '', location.pathname); };
+$('joinBtn').onclick = () => lcDialog('Join a LIFTcode', '<p class="note">Type the 4-character code shown on the athlete’s phone.</p><input id="lcIn" autocomplete="off" autocapitalize="characters" maxlength="6" style="width:100%;font:700 28px ui-monospace,monospace;letter-spacing:6px;text-align:center;text-transform:uppercase">',
+  [['Cancel', lcClose], ['Join', () => { if (coachJoin($('lcIn').value)) lcClose(); else $('lcIn').focus(); }, 1]]);
+{ const q = new URLSearchParams(location.search).get('code'); if (q) coachJoin(q); }
+
+// ---------- install ----------
+let instEv = null;
+addEventListener('beforeinstallprompt', e => { e.preventDefault(); instEv = e; $('instBtn').classList.remove('hide'); });
+$('instBtn').onclick = async () => { if (!instEv) return; instEv.prompt(); try { await instEv.userChoice; } catch (e) {} instEv = null; $('instBtn').classList.add('hide'); };
+if (/iP(hone|ad|od)/.test(navigator.userAgent) && !navigator.standalone) $('iosHint').classList.remove('hide');
+if ('serviceWorker' in navigator && (location.protocol === 'https:' || location.hostname === 'localhost')) addEventListener('load', () => navigator.serviceWorker.register('sw.js').catch(() => {}));
 
 draw();
 }

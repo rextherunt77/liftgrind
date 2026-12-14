@@ -9,3 +9,11 @@ Live: https://rextherunt77.github.io/liftgrind/
 - `python3 build.py` writes `index.html`.
 
 Video stays on the phone. Nothing is uploaded.
+
+## More
+
+- Installable (manifest + service worker; works offline after first visit).
+- Front/back camera switch.
+- Phase pictures: frames at set-up, lift-off, end of first pull, hip contact, full extension, max height, catch and recovery are kept in memory per rep.
+- Replay: the set video (recorded in memory with MediaRecorder; a test video uses the file) with the bar path drawn as it plays.
+- LIFTcode: the athlete's phone shares each finished rep (numbers, path, phase pictures) with a coach's phone peer-to-peer, the same way as WOD Code (Trystero over public Nostr relays). Add `?net=local` to test two tabs in one browser.
