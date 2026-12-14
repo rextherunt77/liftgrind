@@ -60,8 +60,8 @@ const LG = (() => {
   // ---------- plate measurement (on tap) ----------
   // Casts rays from the tapped point, votes for a circular edge, picks the largest
   // consistent circle (the plate edge rather than the sleeve), then fits it.
-  function measurePlate(g, w, h, px, py) {
-    const N = 64, rMin = Math.max(5, Math.min(w, h) * 0.02), rMax = Math.min(w, h) * 0.45;
+  function measurePlate(g, w, h, px, py, opt) {
+    const N = 64, rMin = Math.max(5, (opt && opt.rMin) || Math.min(w, h) * 0.02), rMax = Math.min(Math.min(w, h) * 0.45, (opt && opt.rMax) || 1e9);
     let cx = px, cy = py, best = null;
     for (let iter = 0; iter < 3; iter++) {
       const rays = [];
@@ -146,6 +146,7 @@ const LG = (() => {
       if (ok) pk.push([x, y, v]);
     }
     pk.sort((a, b) => b[2] - a[2]);
+    if (opt.roi) { const q = opt.roi; for (let i = pk.length - 1; i >= 0; i--) if (pk[i][0] < q.x0 || pk[i][0] > q.x1 || pk[i][1] < q.y0 || pk[i][1] > q.y1) pk.splice(i, 1); }
     if (opt.debug) opt.debug.sm = sm, opt.debug.pk = pk;
     const out = [], NB = 48, nE = E.length / 4;
     for (const [cx, cy] of pk.slice(0, 25)) {
@@ -287,13 +288,13 @@ const LG = (() => {
     // lost for a while: re-acquire every 3rd frame with the saved good templates,
     // first near where the bar was lost, then over the whole frame
     this.lostN++;
-    if (this.lostN % 3 === 0) {
+    if (this.lostN % 4 === 0) {
       const far = this.lostN > 30;
       const x0 = far ? 0 : Math.max(0, this.lastGood[0] - 3 * R), x1 = far ? w : Math.min(w, this.lastGood[0] + 3 * R);
       const y0 = far ? 0 : Math.max(0, this.lastGood[1] - 3 * R), y1 = far ? h : Math.min(h, this.lastGood[1] + 4 * R);
       // keep the work per frame bounded on big frames (small targets such as the sleeve end)
       const tpls = far ? [t.v0, this.bank[this.bank.length - 1]] : this.bank, scs = far ? [0.9, 1, 1.15] : [0.85, 1, 1.15, 1.3];
-      const st = Math.max(2, Math.round(R / 5), Math.ceil(Math.sqrt((x1 - x0) * (y1 - y0) * tpls.length * scs.length / 15000)));
+      const st = Math.max(2, Math.round(R / 5), Math.ceil(Math.sqrt((x1 - x0) * (y1 - y0) * tpls.length * scs.length / 6000)));
       let best = { c: -2 };
       for (const tv of tpls) for (const sc of scs) for (let y = y0; y < y1; y += st) for (let x = x0; x < x1; x += st) {
         const r = nccAt(g, w, h, t, tv, x, y, sc);
