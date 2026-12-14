@@ -173,6 +173,47 @@ const LG = (() => {
     return out.filter((c, i) => !out.slice(0, i).some(o => Math.hypot(o.cx - c.cx, o.cy - c.cy) < Math.min(o.r, c.r) * 0.5 && Math.abs(o.r - c.r) < Math.max(o.r, c.r) * 0.3));
   }
 
+
+  // ---------- snap a rough ring to the plate edge ----------
+  // e = {cx, cy, rx, ry, ang}: the ring the user placed. Along rays from its centre, the strongest
+  // edge between 0.75x and 1.25x of the ring is taken; an ellipse is fitted, the worst quarter of the
+  // points dropped, and fitted again. Returns {cx, cy, a, b, ang, support} or null if it does not agree.
+  function snapEllipse(g, w, h, e) {
+    const N = 96, ca0 = Math.cos(e.ang || 0), sa0 = Math.sin(e.ang || 0);
+    let cur = { cx: e.cx, cy: e.cy, a: Math.max(e.rx, e.ry), b: Math.min(e.rx, e.ry), ang: (e.ang || 0) + (e.ry > e.rx ? Math.PI / 2 : 0) };
+    const rAt = (c, th) => { const d = th - c.ang, x = Math.cos(d) / c.a, y = Math.sin(d) / c.b; return 1 / Math.hypot(x, y); };
+    let support = 0;
+    for (let iter = 0; iter < 3; iter++) {
+      const pts = [], mags = [];
+      for (let k = 0; k < N; k++) {
+        const th = k / N * Math.PI * 2, ct = Math.cos(th), st = Math.sin(th), r0 = rAt(cur, th);
+        const lo = Math.max(2, r0 * 0.75), hi = r0 * 1.25, step = Math.max(0.5, r0 / 120);
+        let best = 0, br = -1, prev = NaN, prev2 = NaN;
+        for (let r = lo - 2 * step; r <= hi + 2 * step; r += step) {
+          let v = 0, n = 0; for (let t = -1; t <= 1; t++) { const q = bil(g, w, h, cur.cx + ct * r - st * t, cur.cy + st * r + ct * t); if (q === q) { v += q; n++; } }
+          v = n ? v / n : NaN;
+          if (r - step >= lo && r - step <= hi && v === v && prev2 === prev2) { const d = Math.abs(v - prev2); if (d > best) { best = d; br = r - step; } }
+          prev2 = prev; prev = v;
+        }
+        if (br > 0) { pts.push([cur.cx + ct * br, cur.cy + st * br]); mags.push(best); }
+      }
+      if (pts.length < 12) return null;
+      const thr = Math.max(8, median(mags.slice()) * 0.5), P = pts.filter((p, i) => mags[i] >= thr);
+      if (P.length < 12) return null;
+      let f = fitEllipse(P, cur.cx, cur.cy, cur.a); if (!f) return null;
+      // drop the worst quarter (body, bar, shadow edges) and fit again
+      const res = P.map(p => { const d = Math.atan2(p[1] - f.cy, p[0] - f.cx); return Math.abs(Math.hypot(p[0] - f.cx, p[1] - f.cy) - rAt(f, d)); });
+      const cut = res.slice().sort((a, b) => a - b)[Math.floor(res.length * 0.75)];
+      const P2 = P.filter((p, i) => res[i] <= cut); f = fitEllipse(P2, cur.cx, cur.cy, cur.a) || f;
+      support = P2.filter(p => { const d = Math.atan2(p[1] - f.cy, p[0] - f.cx); return Math.abs(Math.hypot(p[0] - f.cx, p[1] - f.cy) - rAt(f, d)) < Math.max(1.5, f.a * 0.04); }).length / N;
+      const moved = Math.hypot(f.cx - cur.cx, f.cy - cur.cy);
+      cur = f; if (moved < 0.3) break;
+    }
+    const a0 = Math.max(e.rx, e.ry);
+    if (Math.hypot(cur.cx - e.cx, cur.cy - e.cy) > a0 * 0.45 || cur.a > a0 * 1.4 || cur.a < a0 * 0.65 || cur.b / cur.a < 0.4) return null;
+    return { cx: cur.cx, cy: cur.cy, a: cur.a, b: cur.b, ang: cur.ang, support };
+  }
+
   // ---------- template tracker ----------
   function makeTemplate(g, w, h, cx, cy, R) {
     const rt = R * 1.15, off = [], wt = [];
@@ -456,6 +497,6 @@ const LG = (() => {
     }
     return 'Set-up';
   };
-  return { toGray, measurePlate, findCircles, Tracker, Session, RW, median, nccAt };
+  return { toGray, measurePlate, findCircles, snapEllipse, Tracker, Session, RW, median, nccAt };
 })();
 if (typeof module !== 'undefined') module.exports = LG;

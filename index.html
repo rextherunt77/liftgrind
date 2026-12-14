@@ -116,7 +116,7 @@ th{color:var(--mut);font-weight:600}
 </head>
 <body>
 <header>
-  <div class="logo">LIFT<b>Grind</b> <small id="ver" title="App version">v0.9.2</small></div>
+  <div class="logo">LIFT<b>Grind</b> <small id="ver" title="App version">v0.10.0</small></div>
   <select id="lift" aria-label="Lift">
     <option value="clean">Clean</option><option value="pclean">Power clean</option><option value="hclean">Hang clean</option>
     <option value="snatch">Snatch</option><option value="psnatch">Power snatch</option><option value="hsnatch">Hang snatch</option>
@@ -159,11 +159,15 @@ th{color:var(--mut);font-weight:600}
     <button id="vidBtn" class="ic" aria-label="Open a video" title="Open a video"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="5" width="13" height="14" rx="2"/><path d="M16 10l5-3v10l-5-3z"/><path d="M8 9.5v5l4-2.5z" fill="currentColor" stroke="none"/></svg></button>
     <button id="liveBtn" class="hide ic" aria-label="Back to live camera" title="Live camera"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M3 7h3l2-3h8l2 3h3v12H3z"/><circle cx="12" cy="13" r="4"/></svg></button>
     <button id="adjBtn" class="hide">Adjust</button>
+    <button id="ringBtn" class="ic" aria-label="Fit a ring to the plate" title="Fit a ring to the plate"><svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><ellipse cx="12" cy="12" rx="7" ry="9"/><circle cx="19" cy="12" r="1.8" fill="#ff8c00" stroke="#ff8c00"/><circle cx="12" cy="3" r="1.8" fill="#ff8c00" stroke="#ff8c00"/><path d="M12 10v4M10 12h4" stroke="#ff8c00"/></svg></button>
     <button id="refBtn" class="ic" aria-label="Track point" title="Track point: plate centre or sleeve end"></button>
     <span class="sp"></span>
     <button id="lcBtn" class="hide">LIFTcode</button>
     <button id="newBtn">New set</button>
     <button class="pri" id="finBtn">Finish set</button>
+  </div>
+  <div id="ringBar" class="hide" style="display:flex;gap:6px;flex-wrap:wrap;align-items:center;padding:0 10px 8px">
+    <button id="ringSnap">Snap to edge</button><span class="sp" style="flex:1"></span><button id="ringCancel">Cancel</button><button class="pri" id="ringUse">Use ring</button>
   </div>
   <div id="adj" class="hide" style="display:flex;gap:4px;flex-wrap:wrap;align-items:center;padding:0 10px 8px">
     <span class="note">Ring</span><button id="ringM" class="ic" aria-label="Smaller plate ring">−</button><button id="ringP" class="ic" aria-label="Larger plate ring">+</button>
@@ -420,6 +424,47 @@ const LG = (() => {
     // drop near-duplicates (keep the better covered)
     out.sort((a, b) => b.cov - a.cov);
     return out.filter((c, i) => !out.slice(0, i).some(o => Math.hypot(o.cx - c.cx, o.cy - c.cy) < Math.min(o.r, c.r) * 0.5 && Math.abs(o.r - c.r) < Math.max(o.r, c.r) * 0.3));
+  }
+
+
+  // ---------- snap a rough ring to the plate edge ----------
+  // e = {cx, cy, rx, ry, ang}: the ring the user placed. Along rays from its centre, the strongest
+  // edge between 0.75x and 1.25x of the ring is taken; an ellipse is fitted, the worst quarter of the
+  // points dropped, and fitted again. Returns {cx, cy, a, b, ang, support} or null if it does not agree.
+  function snapEllipse(g, w, h, e) {
+    const N = 96, ca0 = Math.cos(e.ang || 0), sa0 = Math.sin(e.ang || 0);
+    let cur = { cx: e.cx, cy: e.cy, a: Math.max(e.rx, e.ry), b: Math.min(e.rx, e.ry), ang: (e.ang || 0) + (e.ry > e.rx ? Math.PI / 2 : 0) };
+    const rAt = (c, th) => { const d = th - c.ang, x = Math.cos(d) / c.a, y = Math.sin(d) / c.b; return 1 / Math.hypot(x, y); };
+    let support = 0;
+    for (let iter = 0; iter < 3; iter++) {
+      const pts = [], mags = [];
+      for (let k = 0; k < N; k++) {
+        const th = k / N * Math.PI * 2, ct = Math.cos(th), st = Math.sin(th), r0 = rAt(cur, th);
+        const lo = Math.max(2, r0 * 0.75), hi = r0 * 1.25, step = Math.max(0.5, r0 / 120);
+        let best = 0, br = -1, prev = NaN, prev2 = NaN;
+        for (let r = lo - 2 * step; r <= hi + 2 * step; r += step) {
+          let v = 0, n = 0; for (let t = -1; t <= 1; t++) { const q = bil(g, w, h, cur.cx + ct * r - st * t, cur.cy + st * r + ct * t); if (q === q) { v += q; n++; } }
+          v = n ? v / n : NaN;
+          if (r - step >= lo && r - step <= hi && v === v && prev2 === prev2) { const d = Math.abs(v - prev2); if (d > best) { best = d; br = r - step; } }
+          prev2 = prev; prev = v;
+        }
+        if (br > 0) { pts.push([cur.cx + ct * br, cur.cy + st * br]); mags.push(best); }
+      }
+      if (pts.length < 12) return null;
+      const thr = Math.max(8, median(mags.slice()) * 0.5), P = pts.filter((p, i) => mags[i] >= thr);
+      if (P.length < 12) return null;
+      let f = fitEllipse(P, cur.cx, cur.cy, cur.a); if (!f) return null;
+      // drop the worst quarter (body, bar, shadow edges) and fit again
+      const res = P.map(p => { const d = Math.atan2(p[1] - f.cy, p[0] - f.cx); return Math.abs(Math.hypot(p[0] - f.cx, p[1] - f.cy) - rAt(f, d)); });
+      const cut = res.slice().sort((a, b) => a - b)[Math.floor(res.length * 0.75)];
+      const P2 = P.filter((p, i) => res[i] <= cut); f = fitEllipse(P2, cur.cx, cur.cy, cur.a) || f;
+      support = P2.filter(p => { const d = Math.atan2(p[1] - f.cy, p[0] - f.cx); return Math.abs(Math.hypot(p[0] - f.cx, p[1] - f.cy) - rAt(f, d)) < Math.max(1.5, f.a * 0.04); }).length / N;
+      const moved = Math.hypot(f.cx - cur.cx, f.cy - cur.cy);
+      cur = f; if (moved < 0.3) break;
+    }
+    const a0 = Math.max(e.rx, e.ry);
+    if (Math.hypot(cur.cx - e.cx, cur.cy - e.cy) > a0 * 0.45 || cur.a > a0 * 1.4 || cur.a < a0 * 0.65 || cur.b / cur.a < 0.4) return null;
+    return { cx: cur.cx, cy: cur.cy, a: cur.a, b: cur.b, ang: cur.ang, support };
   }
 
   // ---------- template tracker ----------
@@ -705,7 +750,7 @@ const LG = (() => {
     }
     return 'Set-up';
   };
-  return { toGray, measurePlate, findCircles, Tracker, Session, RW, median, nccAt };
+  return { toGray, measurePlate, findCircles, snapEllipse, Tracker, Session, RW, median, nccAt };
 })();
 if (typeof module !== 'undefined') module.exports = LG;
 
@@ -830,7 +875,7 @@ const cmPx = () => sess ? sess.cm : 0;
 // and the same plate has to be found twice in a row before it locks. A tap always overrides.
 const AUTO = { last: 0, prev: null, busy: false, hits: 0 };
 function autoTick() {
-  if (cfg.autoLock !== '1' || !mode || tracker || scaleTap || !vid.videoWidth || AUTO.busy) return;
+  if (cfg.autoLock !== '1' || RING.on || !mode || tracker || scaleTap || !vid.videoWidth || AUTO.busy) return;
   if (!PL.lm) { if (cfg.pose === 'off') setMsg('auto', null); return; }
   if ($('res').style.display === 'block' || $('tour').style.display === 'flex') return;
   const now = performance.now(); if (now - AUTO.last < 1000) return; AUTO.last = now;
@@ -886,9 +931,104 @@ async function autoFind() {
 }
 setInterval(autoTick, 250);
 
+
+// ---------- ring tool ----------
+// Place a ring over the plate rim by hand: drag to move, pinch to resize, drag the orange side dots to
+// make it oval (camera not side-on). "Snap to edge" fits it to the plate outline nearby. "Use ring"
+// takes the centre, the size (long axis = true plate size) and the camera angle (short/long) from it.
+const RING = { on: false, cx: 0, cy: 0, rx: 0, ry: 0, ang: 0, ptrs: new Map(), g: null };
+function ringOpen() {
+  if (!mode || !vid.videoWidth) return;
+  if (mode === 'file' && !vid.paused) vid.pause();
+  const vw = vid.videoWidth, vh = vid.videoHeight;
+  if (tracker && lock) { const p = ptrk && lock.off ? [ptrk.pos[0] / lock.kp, ptrk.pos[1] / lock.kp] : [tracker.pos[0] / lock.k, tracker.pos[1] / lock.k]; const R = (lock.ref === 'sleeve' ? lock.R : lock.R * lock.adj); Object.assign(RING, { cx: p[0], cy: p[1], rx: R / (lock.ell || 1), ry: R, ang: 0 }); }
+  else if (scaleTap) Object.assign(RING, { cx: scaleTap.cx, cy: scaleTap.cy, rx: scaleTap.R, ry: scaleTap.R, ang: 0 });
+  else { const r = Math.min(vw, vh) * 0.15; Object.assign(RING, { cx: vw / 2, cy: vh * 0.62, rx: r, ry: r, ang: 0 }); }
+  RING.on = true; RING.ptrs.clear(); setMsg('aim', null);
+  $('ringBar').classList.remove('hide'); $('adj').classList.add('hide');
+  setMsg('ring', 'Drag the ring onto the outer edge of the plate. Pinch to resize; drag the orange dots to make it oval. Then Snap to edge or Use ring.');
+  draw();
+}
+function ringClose() { RING.on = false; RING.ptrs.clear(); $('ringBar').classList.add('hide'); setMsg('ring', null); if (!tracker) setMsg('aim', 'Tap the centre of the bar end, or use the ring button.'); draw(); }
+const toVid = e => { const r = stage.getBoundingClientRect(), m = vrect(); return [(e.clientX - r.left - m.ox) / m.s, (e.clientY - r.top - m.oy) / m.s]; };
+function ringHandles() { const c = Math.cos(RING.ang), s = Math.sin(RING.ang); return { rx: [[RING.cx + c * RING.rx, RING.cy + s * RING.rx], [RING.cx - c * RING.rx, RING.cy - s * RING.rx]], ry: [[RING.cx - s * RING.ry, RING.cy + c * RING.ry], [RING.cx + s * RING.ry, RING.cy - c * RING.ry]] }; }
+function ringDown(e) {
+  stage.setPointerCapture(e.pointerId);
+  const p = toVid(e), m = vrect(), hit = 30 / m.s;
+  RING.ptrs.set(e.pointerId, p);
+  if (RING.ptrs.size === 1) {
+    const H = ringHandles(); let mode2 = 'move';
+    if (H.rx.some(q => Math.hypot(q[0] - p[0], q[1] - p[1]) < hit)) mode2 = 'rx';
+    else if (H.ry.some(q => Math.hypot(q[0] - p[0], q[1] - p[1]) < hit)) mode2 = 'ry';
+    RING.drag = { mode: mode2, p0: p, c0: [RING.cx, RING.cy], rx0: RING.rx, ry0: RING.ry };
+  } else if (RING.ptrs.size === 2) {
+    const [a, b] = [...RING.ptrs.values()];
+    RING.drag = { mode: 'pinch', d0: Math.hypot(a[0] - b[0], a[1] - b[1]) || 1, m0: [(a[0] + b[0]) / 2, (a[1] + b[1]) / 2], c0: [RING.cx, RING.cy], rx0: RING.rx, ry0: RING.ry };
+  }
+}
+function ringMove(e) {
+  if (!RING.ptrs.has(e.pointerId) || !RING.drag) return;
+  const p = toVid(e); RING.ptrs.set(e.pointerId, p); const d = RING.drag, minR = 6;
+  if (d.mode === 'pinch' && RING.ptrs.size >= 2) {
+    const [a, b] = [...RING.ptrs.values()], f = Math.hypot(a[0] - b[0], a[1] - b[1]) / d.d0, mm = [(a[0] + b[0]) / 2, (a[1] + b[1]) / 2];
+    RING.rx = Math.max(minR, d.rx0 * f); RING.ry = Math.max(minR, d.ry0 * f); RING.cx = d.c0[0] + mm[0] - d.m0[0]; RING.cy = d.c0[1] + mm[1] - d.m0[1];
+  } else if (d.mode === 'move') { RING.cx = d.c0[0] + p[0] - d.p0[0]; RING.cy = d.c0[1] + p[1] - d.p0[1]; }
+  else if (d.mode === 'rx' || d.mode === 'ry') {
+    const c = Math.cos(RING.ang), s = Math.sin(RING.ang), dx = p[0] - RING.cx, dy = p[1] - RING.cy;
+    if (d.mode === 'rx') RING.rx = Math.max(minR, Math.abs(dx * c + dy * s)); else RING.ry = Math.max(minR, Math.abs(-dx * s + dy * c));
+  }
+  draw();
+}
+function ringUp(e) { RING.ptrs.delete(e.pointerId); if (RING.ptrs.size === 1) { const [q] = RING.ptrs.values(); RING.drag = { mode: 'move', p0: q, c0: [RING.cx, RING.cy] }; } else if (!RING.ptrs.size) RING.drag = null; }
+stage.addEventListener('pointermove', e => { if (RING.on) ringMove(e); });
+stage.addEventListener('pointerup', e => { if (RING.on) ringUp(e); });
+stage.addEventListener('pointercancel', e => { if (RING.on) { RING.ptrs.delete(e.pointerId); if (!RING.ptrs.size) RING.drag = null; } });
+function ringGray() {
+  const vw = vid.videoWidth, vh = vid.videoHeight, ms = Math.min(1, 640 / Math.max(vw, vh));
+  meas.width = Math.round(vw * ms); meas.height = Math.round(vh * ms); mctx.drawImage(vid, 0, 0, meas.width, meas.height);
+  return { g: LG.toGray(mctx.getImageData(0, 0, meas.width, meas.height).data, meas.width, meas.height), ms };
+}
+$('ringSnap').onclick = () => {
+  const { g, ms } = ringGray();
+  const f = LG.snapEllipse(g, meas.width, meas.height, { cx: RING.cx * ms, cy: RING.cy * ms, rx: RING.rx * ms, ry: RING.ry * ms, ang: RING.ang });
+  if (!f) { setMsg('ring', 'No clear plate edge near the ring. Move it closer to the rim and try again, or use it as it is.', 'w'); return; }
+  // keep the ring axis-aligned when the fit is nearly upright or level (easier to adjust by hand)
+  let ang = f.ang % Math.PI; if (ang < 0) ang += Math.PI;
+  Object.assign(RING, { cx: f.cx / ms, cy: f.cy / ms, rx: f.a / ms, ry: f.b / ms, ang });
+  setMsg('ring', `Snapped to the plate edge (${Math.round(f.support * 100)}% of the rim found). Check it and press Use ring.`, f.support > 0.45 ? 'g' : 'w');
+  draw();
+};
+$('ringCancel').onclick = ringClose;
+$('ringUse').onclick = () => {
+  // A plate turned away from the camera gets narrower, never wider, so its height is the true size.
+  // (A ring wider than tall usually means it caught the lifter's legs or the plate's side.)
+  const c = Math.cos(RING.ang), sn = Math.sin(RING.ang);
+  const hx = Math.hypot(RING.rx * c, RING.ry * sn), vy = Math.hypot(RING.rx * sn, RING.ry * c);
+  const a = vy, b = Math.min(hx, vy), ratio = b / a;
+  const yaw = ratio > 0.97 ? 0 : Math.acos(Math.max(0.5, ratio)) * 180 / Math.PI;
+  const p = { R: a, cx: RING.cx, cy: RING.cy, yaw, ell: 1 / ratio };
+  ringClose(); AUTO.prev = null; AUTO.cand = null; setMsg('auto', null);
+  if (lock) lock.adj = 1;
+  if (cfg.ref === 'sleeve') { scaleTap = p; setMsg('aim', 'Plate measured. Now tap the very end of the bar sleeve.'); draw(); return; }
+  // template from the short axis so it stays on the plate (not the legs behind it); scale from the long axis
+  lockTrack(p.cx, p.cy, b, p.R, p.cy, p.ell, 'plate', null, p.yaw);
+};
+$('ringBtn').onclick = () => RING.on ? ringClose() : ringOpen();
+function drawRing(x, map, m) {
+  if (!RING.on) return;
+  const [cx, cy] = map(RING.cx, RING.cy);
+  x.save(); x.translate(cx, cy); x.rotate(RING.ang);
+  x.strokeStyle = 'rgba(0,0,0,.6)'; x.lineWidth = 5; x.beginPath(); x.ellipse(0, 0, RING.rx * m.s, RING.ry * m.s, 0, 0, 7); x.stroke();
+  x.strokeStyle = '#fff'; x.lineWidth = 2; x.beginPath(); x.ellipse(0, 0, RING.rx * m.s, RING.ry * m.s, 0, 0, 7); x.stroke();
+  x.beginPath(); x.moveTo(-10, 0); x.lineTo(10, 0); x.moveTo(0, -10); x.lineTo(0, 10); x.stroke();
+  x.fillStyle = '#ff8c00'; for (const [hx, hy] of [[RING.rx, 0], [-RING.rx, 0], [0, RING.ry], [0, -RING.ry]]) { x.beginPath(); x.arc(hx * m.s, hy * m.s, 8, 0, 7); x.fill(); }
+  x.restore();
+}
+
 // ---------- lock on ----------
 stage.addEventListener('pointerdown', e => {
   if (!mode || !vid.videoWidth || e.target.closest('button')) return;
+  if (RING.on) { ringDown(e); return; }
   const r = stage.getBoundingClientRect(), m = vrect();
   const x = (e.clientX - r.left - m.ox) / m.s, y = (e.clientY - r.top - m.oy) / m.s;
   if (x < 0 || y < 0 || x > m.vw || y > m.vh) return;
@@ -906,6 +1046,14 @@ function measureAt(x, y, rHint) {
   const g = LG.toGray(mctx.getImageData(0, 0, meas.width, meas.height).data, meas.width, meas.height);
   const p = LG.measurePlate(g, meas.width, meas.height, x * ms, y * ms, rHint ? { rMin: rHint * 0.8 * ms, rMax: rHint * 1.25 * ms } : null);
   if (!p) return null;
+  // edge snap: fit an oval to the plate outline around the circle found. A plate turned from the
+  // camera gets narrower, never wider, so its height is the true size and width/height gives the angle.
+  const sn = LG.snapEllipse(g, meas.width, meas.height, { cx: p.cx, cy: p.cy, rx: p.r, ry: p.r });
+  if (sn && sn.support >= 0.4) {
+    const c = Math.cos(sn.ang), si = Math.sin(sn.ang), hx = Math.hypot(sn.a * c, sn.b * si), vy = Math.hypot(sn.a * si, sn.b * c);
+    const ratio = Math.min(1, hx / vy), yaw = ratio > 0.97 ? 0 : Math.acos(Math.max(0.5, ratio)) * 180 / Math.PI;
+    return { R: vy / ms, Rt: Math.min(hx, vy) / ms, cx: sn.cx / ms, cy: sn.cy / ms, yaw, ell: 1 / ratio, snap: 1 };
+  }
   // The plate is a circle: its long axis is its true size (scale) and short/long tells how far the
   // camera is turned from side-on. Near-round fits are treated as side-on (the ratio is noisy there).
   const e = p.ell, ok = e && e.a / p.r > 0.8 && e.a / p.r < 1.25, ratio = ok ? e.b / e.a : 1;
@@ -927,7 +1075,7 @@ function doLock(x, y, rHint) {
   }
   const p = measureAt(x, y, rHint);
   if (!p) { setMsg('aim', 'Could not find the plate edge there. Tap the centre of the bar end again, or move closer.', 'b'); return; }
-  lockTrack(p.cx, p.cy, p.R, p.R, p.cy, p.ell, 'plate', null, p.yaw);
+  lockTrack(p.cx, p.cy, p.Rt || p.R, p.R, p.cy, p.ell, 'plate', null, p.yaw);
 }
 function lockTrack(cx, cy, Rt, R, floorFromY, ell, ref, plate, yaw) {
   const vw = vid.videoWidth, vh = vid.videoHeight, k = Math.min(1, LG.RW / Rt);
@@ -1427,7 +1575,7 @@ function draw() {
     x.beginPath(); x.arc(cx, cy, 3, 0, 7); x.fillStyle = '#fff'; x.fill();
     if (AUTO.cand) { const [px, py] = map(AUTO.cand.x, AUTO.cand.y); x.strokeStyle = '#ffc53d'; x.lineWidth = 2; x.setLineDash([4, 4]); x.beginPath(); x.arc(px, py, AUTO.cand.r * m.s, 0, 7); x.stroke(); x.setLineDash([]); }
     if (scaleTap) { const [px, py] = map(scaleTap.cx, scaleTap.cy); x.strokeStyle = '#3fb6ff'; x.lineWidth = 2; x.setLineDash([6, 4]); x.beginPath(); x.arc(px, py, scaleTap.R * m.s, 0, 7); x.stroke(); x.setLineDash([]); }
-    hud(); drawGraph(); return;
+    drawRing(x, map, m); hud(); drawGraph(); return;
   }
   const S = sess.S, cm = sess.cmX;
   // start line + drift bands
@@ -1460,7 +1608,7 @@ function draw() {
   }
   { const lp = [...S].reverse().find(s => s.P); if (lp && S.length - S.indexOf(lp) < 6) drawSkel(x, lp.P, map, 1, lp.V);
   }
-  hud(); drawGraph();
+  drawRing(x, map, m); hud(); drawGraph();
 }
 function hud() {
   if (!sess || !tracker) { $('hReps').textContent = '0'; return; }
@@ -1853,7 +2001,7 @@ if ('serviceWorker' in navigator && (location.protocol === 'https:' || location.
 // ---------- new version notice ----------
 // Checks version.json (never cached) on start, when the app comes back to the screen, and every 10 min.
 // A newer number shows a bar with Reload: it updates the offline copy and reloads once.
-const APP_VERSION = '0.9.2';
+const APP_VERSION = '0.10.0';
 const newer = (a, b) => { const x = a.split('.').map(Number), y = b.split('.').map(Number); for (let i = 0; i < 3; i++) if ((x[i] || 0) !== (y[i] || 0)) return (x[i] || 0) > (y[i] || 0); return false; };
 let verSeen = '';
 async function checkVersion() {
@@ -1889,7 +2037,7 @@ draw();
       pic: sv(`<path d="M100 115 C 92 90, 110 60, 104 35 C 100 22, 96 22, 98 30" stroke="${O}" stroke-width="4"/><path d="M100 118V12" stroke="${M}" stroke-dasharray="5 6" stroke-width="2"/>${plate(100, 115, 12)}`) },
     { t: 'Set up the phone', p: 'Put the phone on a tripod <b>side-on</b> to the bar, with the lens at <b>hip height</b> and level. Step back <b>3–4 m</b> so the bar stays in the picture overhead. Use the camera button to switch between the front and back camera.',
       pic: sv(`<rect x="22" y="38" width="26" height="44" rx="5" stroke="${B}"/><path d="M35 82v30M35 96l-12 18M35 96l12 18" stroke="${M}"/><path d="M52 60h52" stroke="${B}" stroke-dasharray="5 6" stroke-width="2"/>${plate(140, 92, 22)}<path d="M120 92h44" stroke="${M}"/><text x="70" y="52" fill="${M}" stroke="none" font-size="13" font-family="system-ui">3–4 m</text>`) },
-    { t: 'Lock on to the bar end', p: 'With the bar on the floor, <b>tap the centre of the end cap</b>. (Auto lock can be switched on in Settings; it is still being tested.) The crosshair and rings follow it. Green rings mean good tracking, amber means unsure, grey means lost. Tap again any time to re-lock.',
+    { t: 'Lock on to the bar end', p: 'With the bar on the floor, <b>tap the centre of the end cap</b>. (Auto lock can be switched on in Settings; it is still being tested.) The crosshair and rings follow it. Green rings mean good tracking, amber means unsure, grey means lost. Tap again any time to re-lock. Hard to hit? Press the <b>ring button</b>: drag the ring onto the plate edge, pinch to resize, press <b>Snap to edge</b>, then <b>Use ring</b>.',
       pic: sv(`${plate(100, 65, 48)}${cross(100, 65, 20, G)}<path d="M150 110l-14-14" stroke="${O}"/><circle cx="133" cy="93" r="4" fill="${O}" stroke="none"/>`) },
     { t: 'Plate centre or sleeve end', p: 'Filming at an angle? Use the <b>track point</b> button to switch to the <b>sleeve end</b>. Tap the plate centre first (for scale), then the very tip of the sleeve.',
       pic: sv(`<ellipse cx="80" cy="65" rx="22" ry="48" stroke="${M}"/><path d="M80 65h70" stroke="${M}" stroke-width="8"/>${cross(156, 65, 12, O)}`) },
