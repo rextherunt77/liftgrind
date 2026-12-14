@@ -24,7 +24,7 @@ button.pri{background:var(--acc);border-color:var(--acc);color:#14171c}
 button:focus-visible,select:focus-visible,input:focus-visible{outline:2px solid var(--acc2);outline-offset:2px}
 button:disabled{opacity:.4}
 header{display:flex;align-items:center;gap:8px;padding:8px 10px}
-.logo{font-weight:800;font-size:20px;letter-spacing:.5px;margin-right:auto}.logo b{color:var(--acc)}
+.logo{font-weight:800;font-size:20px;letter-spacing:.5px;margin-right:auto}.logo b{color:var(--acc)}#ver{font-size:12px;font-weight:600;color:var(--mut);letter-spacing:0;margin-left:2px}
 header select{max-width:46vw}
 .ic{width:44px;padding:0;display:grid;place-items:center}
 #stage{position:relative;height:min(60vh,62svh);min-height:300px;background:#000;overflow:hidden;touch-action:none;user-select:none;-webkit-user-select:none}
@@ -99,12 +99,19 @@ th{color:var(--mut);font-weight:600}
 .codebig{font:800 44px/1 ui-monospace,Menlo,monospace;letter-spacing:6px;color:var(--acc);text-align:center;margin:8px 0}
 .pdl{display:grid;grid-template-columns:auto auto auto auto;gap:1px 10px;margin:0 0 6px;font-size:14px}.pdl dt{color:var(--mut)}.pdl dd{margin:0;text-align:right;font-weight:700}
 .hide{display:none!important}
+#tour{position:fixed;inset:0;z-index:20;background:rgba(0,0,0,.72);display:none;align-items:center;justify-content:center;padding:16px}
+#tour>div{background:var(--card);border:1px solid var(--line);border-radius:18px;padding:18px;width:min(420px,100%);max-height:100%;overflow:auto;display:flex;flex-direction:column;gap:10px}
+#tourPic{display:grid;place-items:center;background:var(--bg);border-radius:14px;height:150px}
+#tourPic svg{max-height:130px;width:auto}
+#tour h2{margin:0;font-size:21px}#tour p{margin:0;color:var(--mut);line-height:1.45}#tour p b{color:var(--txt)}
+#tourDots{display:flex;gap:6px;justify-content:center}#tourDots i{width:7px;height:7px;border-radius:50%;background:var(--line)}#tourDots i.on{background:var(--acc)}
+#tour .row{display:flex;gap:8px}#tour .row .sp{flex:1}
 @media (prefers-reduced-motion:reduce){*{transition:none!important;animation:none!important}}
 </style>
 </head>
 <body>
 <header>
-  <div class="logo">LIFT<b>Grind</b></div>
+  <div class="logo">LIFT<b>Grind</b> <small id="ver" title="App version">v__VERSION__</small></div>
   <select id="lift" aria-label="Lift">
     <option value="clean">Clean</option><option value="pclean">Power clean</option><option value="hclean">Hang clean</option>
     <option value="snatch">Snatch</option><option value="psnatch">Power snatch</option><option value="hsnatch">Hang snatch</option>
@@ -134,7 +141,7 @@ th{color:var(--mut);font-weight:600}
         <li>Step back 3–4 m so the bar stays in frame overhead.</li>
         <li>With the bar on the floor, tap the centre of the near end cap. Filming at an angle? Switch the track point to the sleeve end.</li>
       </ul>
-      <p class="note">Video stays on this phone. Nothing is uploaded.</p>
+      <p class="note">Video stays on this phone. Nothing is uploaded. <button id="tourOpen" style="min-height:32px;padding:0 10px;margin-left:4px">Take the tour</button></p>
       <div class="row"><button id="instBtn" class="hide">Install app</button><p class="note hide" id="iosHint">To install: Share, then Add to Home Screen.</p></div>
     </div>
   </div>
@@ -213,7 +220,16 @@ th{color:var(--mut);font-weight:600}
   <label>Camera<select id="sCam"><option value="environment">Back</option><option value="user">Front</option></select></label>
   <label>Test video speed<select id="sRate"><option value="1">Normal</option><option value="0.5">Half</option><option value="0.25">Quarter</option><option value="0.125">Eighth</option></select></label>
   <label>Show earlier reps<select id="sOld"><option value="1">Faded</option><option value="0">Hidden</option></select></label>
+  <button id="sTour" type="button">Show intro tour</button>
   <div class="row"><button id="sCancel">Cancel</button><button class="pri" id="sSave">Save</button></div>
+</div></div>
+
+<div id="tour" role="dialog" aria-modal="true" aria-labelledby="tourT"><div>
+  <div id="tourPic" aria-hidden="true"></div>
+  <h2 id="tourT"></h2>
+  <p id="tourP"></p>
+  <div id="tourDots"></div>
+  <div class="row"><button id="tourSkip">Skip</button><span class="sp"></span><button id="tourBack">Back</button><button class="pri" id="tourNext">Next</button></div>
 </div></div>
 
 <input type="file" id="file" accept="video/*" class="hide">
@@ -1153,6 +1169,56 @@ if (/iP(hone|ad|od)/.test(navigator.userAgent) && !navigator.standalone) $('iosH
 if ('serviceWorker' in navigator && (location.protocol === 'https:' || location.hostname === 'localhost')) addEventListener('load', () => navigator.serviceWorker.register('sw.js').catch(() => {}));
 
 draw();
+
+// ---------- intro tour ----------
+// First run: short walkthrough of the main controls. Skippable; re-open from Settings or the start screen.
+{
+  const O = '#ff8c00', B = '#3fb6ff', G = '#3ccf7a', A = '#ffc53d', M = '#8a95a3';
+  const sv = b => `<svg viewBox="0 0 200 130" width="200" height="130" fill="none" stroke-width="3" stroke-linecap="round" stroke-linejoin="round">${b}</svg>`;
+  const plate = (x, y, r) => `<circle cx="${x}" cy="${y}" r="${r}" stroke="${M}"/><circle cx="${x}" cy="${y}" r="${r * 0.28}" stroke="${M}"/>`;
+  const cross = (x, y, r, c) => `<circle cx="${x}" cy="${y}" r="${r}" stroke="${c}"/><circle cx="${x}" cy="${y}" r="${r * 0.35}" stroke="${c}"/><path d="M${x} ${y - r - 8}v12M${x} ${y + r - 4}v12M${x - r - 8} ${y}h12M${x + r - 4} ${y}h12" stroke="${c}"/>`;
+  const STEPS = [
+    { t: 'Welcome to LIFTGrind', p: 'LIFTGrind follows the end of the barbell while you lift. It draws the <b>bar path</b> and shows <b>speed, height, drift and reps</b>. It can also track your body to time the <b>elbow turnover</b>.',
+      pic: sv(`<path d="M100 115 C 92 90, 110 60, 104 35 C 100 22, 96 22, 98 30" stroke="${O}" stroke-width="4"/><path d="M100 118V12" stroke="${M}" stroke-dasharray="5 6" stroke-width="2"/>${plate(100, 115, 12)}`) },
+    { t: 'Set up the phone', p: 'Put the phone on a tripod <b>side-on</b> to the bar, with the lens at <b>hip height</b> and level. Step back <b>3–4 m</b> so the bar stays in the picture overhead. Use the camera button to switch between the front and back camera.',
+      pic: sv(`<rect x="22" y="38" width="26" height="44" rx="5" stroke="${B}"/><path d="M35 82v30M35 96l-12 18M35 96l12 18" stroke="${M}"/><path d="M52 60h52" stroke="${B}" stroke-dasharray="5 6" stroke-width="2"/>${plate(140, 92, 22)}<path d="M120 92h44" stroke="${M}"/><text x="70" y="52" fill="${M}" stroke="none" font-size="13" font-family="system-ui">3–4 m</text>`) },
+    { t: 'Tap the bar end to lock on', p: 'With the bar on the floor, <b>tap the centre of the end cap</b>. The crosshair and rings lock on and follow it. Green rings mean good tracking, amber means unsure, grey means lost. Tap again any time to re-lock.',
+      pic: sv(`${plate(100, 65, 48)}${cross(100, 65, 20, G)}<path d="M150 110l-14-14" stroke="${O}"/><circle cx="133" cy="93" r="4" fill="${O}" stroke="none"/>`) },
+    { t: 'Plate centre or sleeve end', p: 'Filming at an angle? Use the <b>track point</b> button to switch to the <b>sleeve end</b>. Tap the plate centre first (for scale), then the very tip of the sleeve.',
+      pic: sv(`<ellipse cx="80" cy="65" rx="22" ry="48" stroke="${M}"/><path d="M80 65h70" stroke="${M}" stroke-width="8"/>${cross(156, 65, 12, O)}`) },
+    { t: 'Fine-tune with Adjust', p: 'Press <b>Adjust</b> to nudge the crosshair up, down, left or right in small steps, and to make the ring smaller or bigger. The <b>Angle</b> tile shows how far the camera is off side-on. Horizontal numbers are corrected for it.',
+      pic: sv(`${cross(100, 65, 20, G)}<path d="M100 18l-8 9h16zM100 112l-8-9h16zM52 65l9-8v16zM148 65l-9-8v16z" fill="${O}" stroke="none"/>`) },
+    { t: 'Lift', p: 'Just lift. Reps are counted when the bar leaves the floor and comes back to rest. The <b>Drift</b> tile shows how far the bar moved from its start line: <b style="color:#3ccf7a">green</b> up to 5 cm, <b style="color:#ffc53d">amber</b> up to 10 cm, <b style="color:#ff5a5a">red</b> beyond. If you lift with Body tracking on, a skeleton is drawn on you.',
+      pic: sv(`<rect x="14" y="20" width="40" height="34" rx="8" stroke="${M}" stroke-width="2"/><rect x="60" y="20" width="40" height="34" rx="8" stroke="${M}" stroke-width="2"/><rect x="106" y="20" width="40" height="34" rx="8" stroke="${G}" stroke-width="2"/><rect x="152" y="20" width="40" height="34" rx="8" stroke="${A}" stroke-width="2"/><path d="M100 120 C 94 100, 108 85, 102 68" stroke="${O}" stroke-width="4"/>`) },
+    { t: 'Finish set and read the results', p: 'Press <b>Finish set</b>. Drag the <b>orange cursor</b> along the graph to read height, speed and drift at any moment. Each rep keeps <b>phase pictures</b> (start, pull, hip contact, extension, catch) in memory.',
+      pic: sv(`<path d="M10 90 C 40 88, 60 40, 90 30 S 140 80, 190 85" stroke="${B}"/><path d="M10 70 C 50 72, 80 66, 120 74 S 170 70, 190 70" stroke="${A}" stroke-width="2"/><path d="M110 12v108" stroke="${O}" stroke-width="2"/><circle cx="110" cy="12" r="5" fill="${O}" stroke="none"/>`) },
+    { t: 'Replay, slow and frame by frame', p: 'Press <b>Replay</b> on a rep to watch it with the bar path drawn on. Choose <b>1× to ⅛×</b> speed, or step one <b>frame</b> at a time. With a test video you can also step frames before you press Play.',
+      pic: sv(`<rect x="30" y="18" width="140" height="80" rx="10" stroke="${M}" stroke-width="2"/><path d="M92 42v32l26-16z" fill="${O}" stroke="none"/><path d="M40 114h44M116 114h44" stroke="${M}" stroke-width="2"/><path d="M48 108l-8 6 8 6M152 108l8 6-8 6" stroke="${O}"/>`) },
+    { t: 'LIFTcode for your coach', p: 'Press <b>LIFTcode</b> to get a short code. Your coach opens LIFTGrind, taps <b>Coach: join LIFTcode</b> and types it. Every finished rep is sent straight to the coach\'s phone, with its numbers, path and pictures. The video stays on your phone.',
+      pic: sv(`<rect x="22" y="22" width="50" height="86" rx="9" stroke="${M}" stroke-width="2"/><rect x="128" y="22" width="50" height="86" rx="9" stroke="${M}" stroke-width="2"/><path d="M80 65h40M110 56l10 9-10 9" stroke="${O}"/><text x="30" y="72" fill="${O}" stroke="none" font-size="16" font-weight="700" font-family="system-ui">L7K</text>`) },
+    { t: 'Ready', p: 'Press <b>Start camera</b> to begin, or <b>Test with a video</b> to try it on a clip you already have. You can open this tour again from Settings.',
+      pic: sv(`${cross(100, 65, 26, O)}`) }
+  ];
+  let k = 0;
+  const show = () => {
+    const st = STEPS[k];
+    $('tourPic').innerHTML = st.pic; $('tourT').textContent = st.t; $('tourP').innerHTML = st.p;
+    $('tourDots').innerHTML = STEPS.map((_, i) => `<i class="${i === k ? 'on' : ''}"></i>`).join('');
+    $('tourBack').style.visibility = k ? 'visible' : 'hidden';
+    $('tourNext').textContent = k === STEPS.length - 1 ? 'Done' : 'Next';
+    $('tourSkip').style.visibility = k === STEPS.length - 1 ? 'hidden' : 'visible';
+  };
+  const close = () => { $('tour').style.display = 'none'; try { localStorage.setItem('liftgrind.tour', '1'); } catch (e) {} };
+  const open = () => { k = 0; show(); $('tour').style.display = 'flex'; $('tourNext').focus(); };
+  $('tourNext').onclick = () => { if (k < STEPS.length - 1) { k++; show(); } else close(); };
+  $('tourBack').onclick = () => { if (k) { k--; show(); } };
+  $('tourSkip').onclick = close;
+  $('tour').addEventListener('keydown', e => { if (e.key === 'Escape') close(); e.stopPropagation(); });
+  $('tourOpen').onclick = open;
+  $('sTour').onclick = () => { $('dlg').style.display = 'none'; open(); };
+  let seen = null; try { seen = localStorage.getItem('liftgrind.tour'); } catch (e) {}
+  if (!seen && !new URLSearchParams(location.search).get('code')) open();
+}
 }
 </script>
 </body>

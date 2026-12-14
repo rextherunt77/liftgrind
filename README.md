@@ -24,3 +24,5 @@ Video stays on the phone. Nothing is uploaded.
   - Snatch: time to lockout, press-out check.
   - All lifts: catch position (squat/power from hip vs knee height), depth, torso angle.
 - Speed and frame stepping: test video has ◀| |▶ frame buttons and a speed button (1×, ½×, ¼×, ⅛×); stepping back only shows the picture, frames are analysed once in order. Replay has the same speeds plus Frame buttons and a frame counter (coach replay too). Arrow keys step on a computer.
+- Intro tour on first start (10 short steps, Skip/Back/Next); open it again from Settings or the start screen.
+- Version number next to the title (from the cache name in sw.js; bump it on each release).
