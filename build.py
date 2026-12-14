@@ -5,3 +5,4 @@ ver = re.search(r"liftgrind-([\d.]+)'", open('sw.js', encoding='utf8').read()).g
 s = open('src/app.html', encoding='utf8').read()
 s = s.replace('/*CORE*/', open('src/core.js', encoding='utf8').read()).replace('__VERSION__', ver)
 open('index.html', 'w', encoding='utf8').write(s)
+open('version.json', 'w', encoding='utf8').write('{"version": "%s"}\n' % ver)
