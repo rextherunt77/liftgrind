@@ -36,3 +36,4 @@ Video stays on the phone. Nothing is uploaded.
 - Analyse (videos): visits every frame in order (seek, wait for the frame, track, body model awaited), progress bar, then results; chime, vibration and a system notification if the app is in the background.
 - Tracker allows for dropped frames (prediction, search and jump scale with the time since the last frame).
 - Layout: number tiles above the video, tips below it (tap a tip to hide it). ⏮ goes back to the start (test video and replay). LIFTcode is in Settings.
+- Bar centre mode (track point button / Settings): near plate + far plate (auto-suggested: circle search on the hands' side, checked against a standard bar 1310 mm between collars, ~1380 mm plate centre to centre, and a plausible phone lens), both tracked; the tracked point is the midpoint, scale from the harmonic mean of the plate sizes, camera angle from the plates' sideways gap vs bar length; Bar tilt tile. Bar setting: 20 kg / 15 kg.
