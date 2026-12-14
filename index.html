@@ -115,7 +115,7 @@ th{color:var(--mut);font-weight:600}
 </head>
 <body>
 <header>
-  <div class="logo">LIFT<b>Grind</b> <small id="ver" title="App version">v0.8.0</small></div>
+  <div class="logo">LIFT<b>Grind</b> <small id="ver" title="App version">v0.8.1</small></div>
   <select id="lift" aria-label="Lift">
     <option value="clean">Clean</option><option value="pclean">Power clean</option><option value="hclean">Hang clean</option>
     <option value="snatch">Snatch</option><option value="psnatch">Power snatch</option><option value="hsnatch">Hang snatch</option>
@@ -1072,7 +1072,7 @@ function addSnap(r, lab, i, f) {
   x.strokeStyle = col; x.lineWidth = 2.5; x.beginPath(); let pen = false;
   for (let k = r.liftIdx; k <= Math.min(f.i, S.length - 1); k++) { const s = S[k]; if (!s.q) { pen = false; continue; } const [a, b] = map(s.x, s.y); pen ? x.lineTo(a, b) : x.moveTo(a, b); pen = true; }
   x.stroke();
-  if (S[f.i] && S[f.i].P) drawSkel(x, S[f.i].P, map, 0.7);
+  if (S[f.i] && S[f.i].P) drawSkel(x, S[f.i].P, map, 0.7, S[f.i].V);
   const s = S[f.i]; if (s && s.q) { const [a, b] = map(s.x, s.y); x.fillStyle = col; x.strokeStyle = '#fff'; x.lineWidth = 2; x.beginPath(); x.arc(a, b, 6, 0, 7); x.fill(); x.stroke(); }
   x.fillStyle = 'rgba(17,20,24,.8)'; x.fillRect(0, 0, c.width, 26); x.fillStyle = '#fff'; x.font = 'bold 15px system-ui'; x.fillText(`Rep ${r.n} · ${lab}`, 8, 18);
   const snap = { lab, i: f.i, url: null }; (r.snaps = r.snaps || []).push(snap);
@@ -1140,12 +1140,32 @@ function poseFrame(t, s) {
   const vis = k => SIDE[k].slice(0, 5).reduce((a, i) => a + (L[i].visibility || 0), 0);
   const v0 = vis(0), v1 = vis(1);
   if (Math.abs(v0 - v1) > 0.4) PL.side = v0 > v1 ? 0 : 1; // switch side only on a clear difference
-  const ids = SIDE[PL.side], vw = vid.videoWidth, vh = vid.videoHeight;
-  if (Math.min(...ids.slice(0, 5).map(i => L[i].visibility || 0)) < 0.3) return;
-  s.P = ids.flatMap(i => [L[i].x * vw, L[i].y * vh]);
+  const ids = SIDE[PL.side], vw = vid.videoWidth, vh = vid.videoHeight, Wl = res.worldLandmarks && res.worldLandmarks[0];
+  // Plates and bar often hide the arm or the hip. Each joint keeps its confidence (V); angles only use
+  // joints the model is sure of. The torso uses whichever shoulders and hips are clearly seen, either side.
+  const V = ids.map(i => +(L[i].visibility || 0).toFixed(2));
+  const mid = (a, b) => { const va = L[a].visibility || 0, vb = L[b].visibility || 0, A = [], B = [];
+    if (va >= CONF) A.push(a); if (vb >= CONF) A.push(b); if (!A.length) return null;
+    const avg = (src, f) => A.reduce((t, i) => t + f(src[i]), 0) / A.length;
+    return { p: [avg(L, q => q.x * vw), avg(L, q => q.y * vh)], w: Wl ? [avg(Wl, q => q.x), avg(Wl, q => q.y), avg(Wl, q => q.z)] : null }; };
+  const sh = mid(11, 12), hp = mid(23, 24), armOk = V[0] >= CONF && V[1] >= CONF && V[2] >= CONF;
+  if (!armOk && !(sh && hp)) return;
+  s.P = ids.flatMap(i => [L[i].x * vw, L[i].y * vh]); s.V = V;
+  if (sh && hp) { s.T = [...sh.p, ...hp.p]; if (sh.w) s.Tw = [...sh.w, ...hp.w]; }
   // 3D (metres, hip-centred) for angles: the camera angle does not foreshorten them
-  const Wl = res.worldLandmarks && res.worldLandmarks[0];
   if (Wl) s.W = ids.flatMap(i => [Wl[i].x, Wl[i].y, Wl[i].z]);
+}
+const CONF = 0.5; // joint confidence needed to use it
+// angles of one sample; a value is null when its joints were not clearly seen
+function angS(s, dir) {
+  if (!s || !s.P) return null;
+  const V = s.V || [1, 1, 1, 1, 1, 1], ok = (...j) => j.every(i => V[i] >= CONF);
+  const a = poseAngles(s.P, dir, s.W);
+  const out = { arm: ok(0, 1, 2) ? a.arm : null, elb: ok(0, 1, 2) ? a.elb : null, torso: null, legs: ok(3, 4) };
+  if (s.Tw) { const dx = s.Tw[0] - s.Tw[3], dy = s.Tw[1] - s.Tw[4], dz = s.Tw[2] - s.Tw[5]; out.torso = Math.acos(Math.max(-1, Math.min(1, -dy / (Math.hypot(dx, dy, dz) || 1e-9)))) * 180 / Math.PI; }
+  else if (s.T) out.torso = Math.abs(Math.atan2(s.T[0] - s.T[2], s.T[3] - s.T[1]) * 180 / Math.PI);
+  else if (!s.V) out.torso = a.torso; // older packs without confidences
+  return out;
 }
 // P = [sx,sy, ex,ey, wx,wy, hx,hy, kx,ky, ax,ay]; dir = lifter's forward along image x (+1/-1)
 function poseAngles(P, dir, W) {
@@ -1163,30 +1183,32 @@ function poseAngles(P, dir, W) {
   const torso = Math.abs(Math.atan2(sx - hx, hy - sy) * 180 / Math.PI);         // 0 = upright
   return { arm, elb, torso };
 }
-function drawSkel(x, P, map, a) {
-  const pt = i => map(P[2 * i], P[2 * i + 1]);
-  x.globalAlpha = a; x.lineCap = 'round';
-  x.strokeStyle = 'rgba(63,182,255,.9)'; x.lineWidth = 3; x.beginPath();
-  [[0, 3], [3, 4], [4, 5]].forEach(([i, j]) => { const p = pt(i), q = pt(j); x.moveTo(p[0], p[1]); x.lineTo(q[0], q[1]); }); x.stroke();
-  x.strokeStyle = '#ff8c00'; x.lineWidth = 4; x.beginPath(); { const p = pt(0), q = pt(1), w = pt(2); x.moveTo(p[0], p[1]); x.lineTo(q[0], q[1]); x.lineTo(w[0], w[1]); } x.stroke();
-  x.fillStyle = '#fff'; for (let i = 0; i < 6; i++) { const p = pt(i); x.beginPath(); x.arc(p[0], p[1], 3.5, 0, 7); x.fill(); }
+// joints the model is unsure of (hidden behind the plate) are drawn dashed and faint, and not used
+function drawSkel(x, P, map, a, V) {
+  const pt = i => map(P[2 * i], P[2 * i + 1]), ok = i => !V || V[i] >= CONF;
+  x.lineCap = 'round';
+  const seg = (i, j, col, lw) => { const good = ok(i) && ok(j), p = pt(i), q = pt(j); x.globalAlpha = a * (good ? 1 : 0.35); x.setLineDash(good ? [] : [4, 5]); x.strokeStyle = col; x.lineWidth = lw; x.beginPath(); x.moveTo(p[0], p[1]); x.lineTo(q[0], q[1]); x.stroke(); };
+  [[0, 3], [3, 4], [4, 5]].forEach(([i, j]) => seg(i, j, 'rgba(63,182,255,.9)', 3));
+  seg(0, 1, '#ff8c00', 4); seg(1, 2, '#ff8c00', 4); x.setLineDash([]);
+  for (let i = 0; i < 6; i++) { const p = pt(i); x.globalAlpha = a * (ok(i) ? 1 : 0.35); x.fillStyle = '#fff'; x.beginPath(); x.arc(p[0], p[1], 3.5, 0, 7); x.fill(); }
   x.globalAlpha = 1;
 }
 const depthTxt = d => d == null || d !== d ? '–' : d <= 0 ? `${f0(-d)} cm below parallel` : `${f0(d)} cm above parallel`;
 function poseMetrics(r) {
   const S = sess.S, dir = r.dir || 1, out = {}, isClean = /clean/.test(cfg.lift);
-  const tAt = i => S[i].t, ang = i => S[i].P ? poseAngles(S[i].P, dir, S[i].W) : null;
+  const tAt = i => S[i].t, ang = i => angS(S[i], dir);
   const end = (i0, sec) => { let i = i0; while (i < S.length - 1 && S[i + 1].t - S[i0].t <= sec) i++; return i; };
   if (r.peakVIdx == null) return {};
   // catch may be missing (bar left the frame): assume it about 0.5 s after peak speed
   const cI = r.catchIdx != null ? r.catchIdx : end(r.peakVIdx, 0.5);
   const w0 = r.peakVIdx, w1 = end(cI, 1.0);
-  let n = 0; for (let i = w0; i <= w1; i++) if (S[i].P) n++;
-  if (n < 3 || n < (w1 - w0 + 1) * 0.2) return {};
-  // upper-arm angle and its speed (deg/s) from neighbouring frames
-  const A = []; for (let i = w0; i <= w1; i++) { const a = ang(i); A.push(a ? { i, t: tAt(i), arm: a.arm, elb: a.elb } : null); }
+  out.hidden = [];
+  // upper-arm angle and its speed (deg/s) from neighbouring frames; only clearly seen arms
+  const A = []; for (let i = w0; i <= w1; i++) { const a = ang(i); A.push(a && a.arm != null ? { i, t: tAt(i), arm: a.arm, elb: a.elb } : null); }
+  const nArm = A.filter(Boolean).length, armSeen = nArm >= 3 && nArm >= (w1 - w0 + 1) * 0.2;
+  if (!armSeen) { out.hidden.push('arms'); A.length = 0; }
   const V = A.filter(Boolean), spd = []; for (let k = 1; k < V.length - 1; k++) spd.push({ i: V[k].i, v: (V[k + 1].arm - V[k - 1].arm) / (V[k + 1].t - V[k - 1].t) });
-  if (isClean) {
+  if (!armSeen) {} else if (isClean) {
     // rack = upper arm at least 70 deg forward-up from hanging, for 2 frames in a row
     let rack = null; for (let k = 1; k < V.length; k++) if (V[k].arm >= 70 && V[k - 1].arm >= 70) { rack = V[k - 1]; break; }
     if (rack) out.elbTurn = (rack.t - tAt(w0)) * 1000;
@@ -1200,22 +1222,23 @@ function poseMetrics(r) {
     if (ac) { const later = A.filter(a => a && a.i > ac.i).map(a => a.elb); out.pressOut = ac.elb < 160 && later.length && Math.max(...later) - ac.elb > 10; }
   }
   // catch position and depth: hip vs knee height (cm), lowest point around the catch
-  let depth = Infinity; for (let i = r.maxIdx != null ? r.maxIdx : w0; i <= w1; i++) if (S[i].W) depth = Math.min(depth, (S[i].W[13] - S[i].W[10]) * 100); else if (S[i].P) depth = Math.min(depth, (S[i].P[9] - S[i].P[7]) * sess.cm);
-  if (depth < Infinity) { out.depth = depth; out.catchPos = depth <= 0 ? 'Squat' : 'Power'; }
-  const pc = S[cI].P ? poseAngles(S[cI].P, dir, S[cI].W) : null; if (pc) out.torso = pc.torso;
+  let depth = Infinity; for (let i = r.maxIdx != null ? r.maxIdx : w0; i <= w1; i++) { const a = ang(i); if (!a || !a.legs) continue; if (S[i].W) depth = Math.min(depth, (S[i].W[13] - S[i].W[10]) * 100); else depth = Math.min(depth, (S[i].P[9] - S[i].P[7]) * sess.cm); }
+  if (depth < Infinity) { out.depth = depth; out.catchPos = depth <= 0 ? 'Squat' : 'Power'; } else out.hidden.push('legs');
+  const nearT = (i0, i1, f) => { let b = null; for (let i = Math.max(0, i0); i <= Math.min(S.length - 1, i1); i++) { const a = ang(i); if (a && a[f] != null && (!b || Math.abs(i - (i0 + i1) / 2) < Math.abs(b.i - (i0 + i1) / 2))) b = { ...a, i }; } return b; };
+  const pc = nearT(cI - 2, cI + 2, 'torso'); if (pc) out.torso = pc.torso; else out.hidden.push('torso');
   // first pull: hips shooting up = torso tips over between lift-off and the end of the first pull
-  const near = (i0, i1) => { let b = null; for (let i = Math.max(0, i0); i <= Math.min(S.length - 1, i1); i++) if (S[i].P) { const a = ang(i); if (a && (!b || Math.abs(i - (i0 + i1) / 2) < Math.abs(b.i - (i0 + i1) / 2))) b = { ...a, i }; } return b; };
-  const aL = near(r.liftIdx - 3, r.liftIdx + 3), aM = near(r.mbIdx - 3, r.mbIdx + 3);
+  const aL = nearT(r.liftIdx - 3, r.liftIdx + 3, 'torso'), aM = nearT(r.mbIdx - 3, r.mbIdx + 3, 'torso');
   if (aL) out.torso0 = aL.torso;
   if (aL && aM) out.hipsUp = aM.torso - aL.torso; // + = chest went down / hips came up faster
   // early arm bend: elbows bent before hip contact
-  const aH = near(r.hipIdx - 4, r.hipIdx - 1); if (aH) out.elbHip = aH.elb;
+  const aH = nearT(r.hipIdx - 4, r.hipIdx - 1, 'elb'); if (aH) out.elbHip = aH.elb;
   if (out.catchPos === 'Squat' && /^p/.test(cfg.lift)) out.liftWarn = 'Power lift caught in a full squat';
   if (out.catchPos === 'Power' && /^(clean|snatch)$/.test(cfg.lift)) out.liftWarn = 'Caught high (power position)';
   return out;
 }
 function poseCard(r) {
   let h = '';
+  if (r.hidden && r.hidden.length) h += `<dt>Not seen clearly</dt><dd class="a">${r.hidden.join(', ')}</dd>`;
   if (r.elbTurn != null || r.elbSpd != null) h += `<dt>Elbow turnover</dt><dd>${r.elbTurn != null ? f0(r.elbTurn) + ' ms' : '–'}</dd><dt>Elbow speed</dt><dd>${f0(r.elbSpd)} °/s</dd>`;
   if (r.elbHigh != null) h += `<dt>Rack elbows</dt><dd class="${r.elbHigh ? 'g' : 'r'}">${r.elbHigh ? 'high' : 'low'} (${f0(90 - r.rackAng)}° below)</dd>`;
   if (r.lockMs != null) h += `<dt>Lockout</dt><dd>${f0(r.lockMs)} ms</dd>`;
@@ -1269,11 +1292,11 @@ function feedback(m, lift, best, green, amber) {
   C.sort((a, b) => b.w - a.w);
   const nr = C.filter(c => c.c === 'r').length, na = C.filter(c => c.c === 'a').length;
   const verdict = nr ? ['r', 'Needs work'] : na > 1 ? ['a', 'Mostly good'] : na ? ['a', 'Good, one thing to fix'] : ['g', 'Good lift'];
-  return { verdict, cues: C };
+  return { verdict, cues: C, hidden: m.hidden || [] };
 }
 function fbHtml(f, n) {
   const list = f.cues.slice(0, n || 4);
-  return `<div class="fb"><b class="${f.verdict[0]}">${f.verdict[1]}</b><ul>${list.map(c => `<li class="fb${c.c}">${c.t}</li>`).join('')}</ul></div>`;
+  return `<div class="fb"><b class="${f.verdict[0]}">${f.verdict[1]}</b><ul>${list.map(c => `<li class="fb${c.c}">${c.t}</li>`).join('')}</ul>${f.hidden.length ? `<p class="note" style="margin:3px 0 0">Not judged, not seen clearly: ${f.hidden.join(', ')}.</p>` : ''}</div>`;
 }
 const repFb = r => feedback(r, cfg.lift, sess && sess.reps.length ? Math.max(...sess.reps.map(q => q.peakV || 0)) : 0, +cfg.green, +cfg.amber);
 function showCard(r) {
@@ -1359,7 +1382,7 @@ function draw() {
     x.stroke(); x.setLineDash([]);
     x.beginPath(); x.arc(cx, cy, 2.5, 0, 7); x.fillStyle = col; x.fill();
   }
-  { const lp = [...S].reverse().find(s => s.P); if (lp && S.length - S.indexOf(lp) < 6) drawSkel(x, lp.P, map, 1);
+  { const lp = [...S].reverse().find(s => s.P); if (lp && S.length - S.indexOf(lp) < 6) drawSkel(x, lp.P, map, 1, lp.V);
   }
   hud(); drawGraph();
 }
@@ -1502,8 +1525,8 @@ function tip() {
   const r = repAt(cur), t = s.t - S[0].t;
   let side = '–';
   if (s.q && r) { const b = -r.dir * (s.x - r.x0) * sess.cmX; side = `${Math.abs(b).toFixed(1)} cm ${Math.abs(b) < 0.05 ? '' : b > 0 ? 'toward lifter' : 'away from lifter'}`; }
-  const pa = s.P ? poseAngles(s.P, r ? r.dir : 1, s.W) : null;
-  $('tip').innerHTML = `<b>${t.toFixed(2)} s</b> · ${sess.phaseAt(cur)}${r ? ' (rep ' + r.n + ')' : ''}<br>Height ${s.q ? f0(s.h) + ' cm' : 'not tracked'} · Vertical ${f2(s.cvy)} m/s · Horizontal ${f2(s.cvx)} m/s · From start line ${side}` + (pa ? `<br>Upper arm ${f0(pa.arm)}° from hanging · Elbow ${f0(pa.elb)}° · Torso ${f0(pa.torso)}° from upright` : '');
+  const pa = angS(s, r ? r.dir : 1);
+  $('tip').innerHTML = `<b>${t.toFixed(2)} s</b> · ${sess.phaseAt(cur)}${r ? ' (rep ' + r.n + ')' : ''}<br>Height ${s.q ? f0(s.h) + ' cm' : 'not tracked'} · Vertical ${f2(s.cvy)} m/s · Horizontal ${f2(s.cvx)} m/s · From start line ${side}` + (pa ? `<br>Upper arm ${pa.arm == null ? 'hidden' : f0(pa.arm) + '° from hanging'} · Elbow ${pa.elb == null ? 'hidden' : f0(pa.elb) + '°'} · Torso ${pa.torso == null ? 'hidden' : f0(pa.torso) + '° from upright'}` : '');
 }
 function curMove(e) {
   if (e.type === 'pointermove' && e.pointerType !== 'mouse' && !e.buttons) return;
@@ -1571,8 +1594,8 @@ const r2 = v => v === v && v != null ? Math.round(v * 100) / 100 : null;
 function packRep(r) {
   const S = sess.S, a = Math.max(0, r.restIdx - 5), b = Math.min(S.length - 1, r.catchIdx + 50), t0 = S[a].t;
   sess.smooth(a, b);
-  const rows = []; for (let i = a; i <= b; i++) { const s = S[i]; rows.push([r2(s.t - t0), r2(s.x), r2(s.y), s.q, r2(s.h), r2(s.cvy), r2(s.cvx), s.P ? s.P.map(Math.round) : 0]); }
-  const m = {}; for (const k of ['peakV', 'maxH', 'catchH', 'drop', 'dev', 'maxDevCol', 'type', 'dx1', 'dx2', 'dx3', 'turnover', 'peakOut', 'dir', 'elbTurn', 'elbSpd', 'rackAng', 'elbHigh', 'lockMs', 'pressOut', 'catchPos', 'depth', 'torso', 'liftWarn', 'torso0', 'hipsUp', 'elbHip']) m[k] = typeof r[k] === 'number' ? r2(r[k]) : r[k];
+  const rows = []; for (let i = a; i <= b; i++) { const s = S[i]; rows.push([r2(s.t - t0), r2(s.x), r2(s.y), s.q, r2(s.h), r2(s.cvy), r2(s.cvx), s.P ? s.P.map(Math.round) : 0, s.V || 0]); }
+  const m = {}; for (const k of ['peakV', 'maxH', 'catchH', 'drop', 'dev', 'maxDevCol', 'type', 'dx1', 'dx2', 'dx3', 'turnover', 'peakOut', 'dir', 'elbTurn', 'elbSpd', 'rackAng', 'elbHigh', 'lockMs', 'pressOut', 'catchPos', 'depth', 'torso', 'liftWarn', 'torso0', 'hipsUp', 'elbHip', 'hidden']) m[k] = typeof r[k] === 'number' ? r2(r[k]) : r[k];
   const ix = {}; for (const k of ['restIdx', 'liftIdx', 'mbIdx', 'hipIdx', 'peakVIdx', 'maxIdx', 'catchIdx']) ix[k] = r[k] - a;
   return { v: 1, sid: sess.sid, n: r.n, lift: cfg.lift, who: cfg.name || '', at: Date.now(), t0, x0: r2(r.x0), cm: sess.cm, cmX: sess.cmX, yaw: lock ? Math.round(lock.yaw) : 0, vw: vid.videoWidth, vh: vid.videoHeight, green: +cfg.green, amber: +cfg.amber, plate: +cfg.plate, rows, m, ix,
     snaps: (r.snaps || []).map(sn => ({ lab: sn.lab, i: sn.i - a, url: sn.url, blob: sn.blob })) };
@@ -1635,7 +1658,7 @@ function drawRp() {
   x.strokeStyle = col; x.lineWidth = 3; let prev = -1;
   for (let i = p.ix.liftIdx; i <= ci; i++) { if (!R[i][3]) continue; if (prev >= 0) { const a = map(R[prev][1], R[prev][2]), b = map(R[i][1], R[i][2]); x.setLineDash(i - prev > 1 ? [6, 6] : []); x.beginPath(); x.moveTo(a[0], a[1]); x.lineTo(b[0], b[1]); x.stroke(); } prev = i; }
   x.setLineDash([]);
-  if (R[ci][7]) drawSkel(x, R[ci][7], map, 1);
+  if (R[ci][7]) drawSkel(x, R[ci][7], map, 1, R[ci][8] || null);
   let pi = ci; while (pi > 0 && !R[pi][3]) pi--;
   if (R[pi][3]) { const [a, b] = map(R[pi][1], R[pi][2]); x.fillStyle = col; x.strokeStyle = '#fff'; x.lineWidth = 2; x.beginPath(); x.arc(a, b, 7, 0, 7); x.fill(); x.stroke(); }
   // graph with cursor
