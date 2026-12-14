@@ -96,6 +96,7 @@ th{color:var(--mut);font-weight:600}
 .rc h3{margin:0 0 6px;font-size:17px;display:flex;gap:8px;align-items:center}.rc h3 span{margin-left:auto;font-size:13px;color:var(--mut);font-weight:400}
 .mg{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:6px;margin-bottom:6px}.mg div{background:var(--bg);border-radius:10px;padding:4px 8px}.mg small{display:block;color:var(--mut);font-size:12px}.mg b{font-size:17px;font-variant-numeric:tabular-nums}
 .codebig{font:800 44px/1 ui-monospace,Menlo,monospace;letter-spacing:6px;color:var(--acc);text-align:center;margin:8px 0}
+.pdl{display:grid;grid-template-columns:auto auto auto auto;gap:1px 10px;margin:0 0 6px;font-size:14px}.pdl dt{color:var(--mut)}.pdl dd{margin:0;text-align:right;font-weight:700}
 .hide{display:none!important}
 @media (prefers-reduced-motion:reduce){*{transition:none!important;animation:none!important}}
 </style>
@@ -203,6 +204,7 @@ th{color:var(--mut);font-weight:600}
   <label>Drift amber up to (cm)<input id="sAmber" type="number" inputmode="decimal" step="0.5"></label>
   <label>Lifter stands<select id="sFace"><option value="auto">Auto</option><option value="left">Left of bar</option><option value="right">Right of bar</option></select></label>
   <label>Track point<select id="sRef"><option value="plate">Plate centre</option><option value="sleeve">Sleeve end</option></select></label>
+  <label>Body tracking<select id="sPose"><option value="lite">On (lite, fast)</option><option value="full">On (full, more exact)</option><option value="off">Off</option></select></label>
   <label>Camera<select id="sCam"><option value="environment">Back</option><option value="user">Front</option></select></label>
   <label>Test video speed<select id="sRate"><option value="1">Normal</option><option value="0.5">Half</option><option value="0.25">Quarter</option></select></label>
   <label>Show earlier reps<select id="sOld"><option value="1">Faded</option><option value="0">Hidden</option></select></label>
@@ -222,7 +224,7 @@ const $ = id => document.getElementById(id);
 const vid = $('vid'), ov = $('ov'), stage = $('stage');
 const COLS = ['#ff8c00', '#3fb6ff', '#3ccf7a', '#ffc53d', '#ff6b9a', '#b388ff'];
 const LIFTS = { clean: 'Clean', pclean: 'Power clean', hclean: 'Hang clean', snatch: 'Snatch', psnatch: 'Power snatch', hsnatch: 'Hang snatch' };
-const DEF = { plate: 450, height: '', green: 5, amber: 10, face: 'auto', rate: 0.5, old: 1, lift: 'clean', cam: 'environment', name: '', ref: 'plate' };
+const DEF = { plate: 450, height: '', green: 5, amber: 10, face: 'auto', rate: 0.5, old: 1, lift: 'clean', cam: 'environment', name: '', ref: 'plate', pose: 'lite' };
 let cfg = Object.assign({}, DEF);
 try { Object.assign(cfg, JSON.parse(localStorage.getItem('liftgrind.v1') || '{}')); } catch (e) {}
 const save = () => { try { localStorage.setItem('liftgrind.v1', JSON.stringify(cfg)); } catch (e) {} };
@@ -284,7 +286,7 @@ function ready() {
   $('start').classList.add('hide'); $('hud').classList.remove('hide'); $('controls').classList.remove('hide'); $('gwrap').classList.remove('hide');
   setMsg('cam', null);
   setMsg('aim', (cfg.ref === 'sleeve' ? 'Tap the plate centre (for scale), then the very end of the bar sleeve.' : 'Tap the centre of the bar end on the plate to lock on.') + (mode === 'file' ? ' Then press Play.' : ''));
-  resetSet(); if (!looping) { looping = true; loop(); }
+  resetSet(); loadPose(); if (!looping) { looping = true; loop(); }
 }
 $('playBtn').onclick = () => {
   if (vid.paused) { if (vid.ended) { vid.currentTime = 0; resetSet(true); } vid.playbackRate = +cfg.rate; vid.play(); } else vid.pause();
@@ -429,7 +431,13 @@ function loop() {
   else requestAnimationFrame(() => { const t = mediaT(); if (t !== lastT) onFrame(t); loop(); });
 }
 function onFrame(t) {
-  if (t === lastT) return; lastT = t;
+  if (t === lastT) return;
+  // test video: if this phone can't keep up, play slower so no frames are skipped
+  if (mode === 'file' && !vid.paused && tracker && lastT > 0 && t - lastT > 0.06 && t > lastT) {
+    onFrame.miss = (onFrame.miss || 0) + 1;
+    if (onFrame.miss > 4 && vid.playbackRate > 0.126) { vid.playbackRate /= 2; onFrame.miss = 0; setMsg('slow', `Playing at ${vid.playbackRate}× so every frame is analysed.`); setTimeout(() => setMsg('slow', null), 4000); }
+  }
+  lastT = t;
   if (tracker && sess && !$('res').style.display.includes('block') && !(mode === 'file' && vid.paused)) {
     wctx.drawImage(vid, 0, 0, work.width, work.height);
     gray = LG.toGray(wctx.getImageData(0, 0, work.width, work.height).data, work.width, work.height, gray);
@@ -449,7 +457,7 @@ function onFrame(t) {
       } else r = tracker.step(gray, work.width, work.height);
     } else r = tracker.step(gray, work.width, work.height);
     const last = sess.S[sess.S.length - 1];
-    if (!last || t > last.t) { sess.add(t, r.x / k + lock.nud[0], r.y / k + lock.nud[1], r.q, vid.videoHeight); events(); grab(sess.S.length - 1); }
+    if (!last || t > last.t) { sess.add(t, r.x / k + lock.nud[0], r.y / k + lock.nud[1], r.q, vid.videoHeight); poseFrame(t, sess.S[sess.S.length - 1]); events(); grab(sess.S.length - 1); }
     else events();
     lostMsg(r);
   }
@@ -464,7 +472,7 @@ function lostMsg(r) {
 function events() {
   while (sess.events.length) {
     const ev = sess.events.shift();
-    if (ev.type === 'rep') { showCard(ev.rep); makeSnaps(ev.rep); lcSendSoon(ev.rep); }
+    if (ev.type === 'rep') { Object.assign(ev.rep, poseMetrics(ev.rep)); showCard(ev.rep); makeSnaps(ev.rep); lcSendSoon(ev.rep); }
   }
 }
 
@@ -504,6 +512,7 @@ function addSnap(r, lab, i, f) {
   x.strokeStyle = col; x.lineWidth = 2.5; x.beginPath(); let pen = false;
   for (let k = r.liftIdx; k <= Math.min(f.i, S.length - 1); k++) { const s = S[k]; if (!s.q) { pen = false; continue; } const [a, b] = map(s.x, s.y); pen ? x.lineTo(a, b) : x.moveTo(a, b); pen = true; }
   x.stroke();
+  if (S[f.i] && S[f.i].P) drawSkel(x, S[f.i].P, map, 0.7);
   const s = S[f.i]; if (s && s.q) { const [a, b] = map(s.x, s.y); x.fillStyle = col; x.strokeStyle = '#fff'; x.lineWidth = 2; x.beginPath(); x.arc(a, b, 6, 0, 7); x.fill(); x.stroke(); }
   x.fillStyle = 'rgba(17,20,24,.8)'; x.fillRect(0, 0, c.width, 26); x.fillStyle = '#fff'; x.font = 'bold 15px system-ui'; x.fillText(`Rep ${r.n} · ${lab}`, 8, 18);
   const snap = { lab, i: f.i, url: null }; (r.snaps = r.snaps || []).push(snap);
@@ -539,6 +548,116 @@ $('lbClose').onclick = () => { $('lb').style.display = 'none'; snapStrip(); };
 $('lbPrev').onclick = () => { lbK = (lbK - 1 + lbList.length) % lbList.length; showLb(); };
 $('lbNext').onclick = () => { lbK = (lbK + 1) % lbList.length; showLb(); };
 
+// ---------- body tracking (MediaPipe Pose Landmarker, as in METGrind) ----------
+// Only the side nearer the camera is kept: shoulder, elbow, wrist, hip, knee, ankle (video px).
+const MP_V = '0.10.14', MP_CDN = 'https://cdn.jsdelivr.net/npm/@mediapipe/tasks-vision@' + MP_V;
+const MP_MODEL = k => 'https://storage.googleapis.com/mediapipe-models/pose_landmarker/pose_landmarker_' + k + '/float16/1/pose_landmarker_' + k + '.task';
+const PL = { lm: null, key: '', loading: false, ts: 0, side: 0, ms: 0, n: 0, every: 1 };
+async function loadPose() {
+  if (cfg.pose === 'off' || PL.lm || PL.loading) return;
+  PL.loading = true; setMsg('pose', 'Loading the body model (a few MB, first time only)…');
+  try {
+    const mod = await import(MP_CDN + '/vision_bundle.mjs');
+    const fs = await mod.FilesetResolver.forVisionTasks(MP_CDN + '/wasm');
+    const opts = d => ({ baseOptions: { modelAssetPath: MP_MODEL(cfg.pose), delegate: d }, runningMode: 'VIDEO', numPoses: 1 });
+    try { PL.lm = await mod.PoseLandmarker.createFromOptions(fs, opts('GPU')); } catch (e) { PL.lm = await mod.PoseLandmarker.createFromOptions(fs, opts('CPU')); }
+    // first run is slow (model warm-up): do it now, not in the middle of a lift
+    try { const c = document.createElement('canvas'); c.width = c.height = 256; c.getContext('2d').fillRect(0, 0, 256, 256); PL.ts += 1; PL.lm.detectForVideo(c, PL.ts); } catch (e) {}
+    PL.key = cfg.pose; setMsg('pose', null);
+  } catch (e) { setMsg('pose', 'Body model could not load (' + (e.message || e) + '). Bar tracking still works.', 'w'); setTimeout(() => setMsg('pose', null), 6000); }
+  PL.loading = false;
+}
+const SIDE = [[11, 13, 15, 23, 25, 27], [12, 14, 16, 24, 26, 28]];
+function poseFrame(t, s) {
+  if (!PL.lm || cfg.pose === 'off') return;
+  // bar tracking comes first: on a slow phone the body model runs only every 2nd-4th frame
+  if (++PL.n % PL.every) return;
+  PL.ts = Math.max(PL.ts + 1, Math.round(t * 1000));
+  const t0 = performance.now();
+  let res; try { res = PL.lm.detectForVideo(vid, PL.ts); } catch (e) { return; }
+  PL.ms = PL.ms * 0.8 + (performance.now() - t0) * 0.2; PL.every = Math.max(1, Math.min(4, Math.round(PL.ms / 20)));
+  const L = res && res.landmarks && res.landmarks[0]; if (!L) return;
+  const vis = k => SIDE[k].slice(0, 5).reduce((a, i) => a + (L[i].visibility || 0), 0);
+  const v0 = vis(0), v1 = vis(1);
+  if (Math.abs(v0 - v1) > 0.4) PL.side = v0 > v1 ? 0 : 1; // switch side only on a clear difference
+  const ids = SIDE[PL.side], vw = vid.videoWidth, vh = vid.videoHeight;
+  if (Math.min(...ids.slice(0, 5).map(i => L[i].visibility || 0)) < 0.3) return;
+  s.P = ids.flatMap(i => [L[i].x * vw, L[i].y * vh]);
+  // 3D (metres, hip-centred) for angles: the camera angle does not foreshorten them
+  const Wl = res.worldLandmarks && res.worldLandmarks[0];
+  if (Wl) s.W = ids.flatMap(i => [Wl[i].x, Wl[i].y, Wl[i].z]);
+}
+// P = [sx,sy, ex,ey, wx,wy, hx,hy, kx,ky, ax,ay]; dir = lifter's forward along image x (+1/-1)
+function poseAngles(P, dir, W) {
+  if (W) { // 3D: shoulder 0, elbow 1, wrist 2, hip 3, knee 4 (y points down)
+    const v = (a, b) => [W[3 * b] - W[3 * a], W[3 * b + 1] - W[3 * a + 1], W[3 * b + 2] - W[3 * a + 2]];
+    const len = u => Math.hypot(u[0], u[1], u[2]) || 1e-9, dot = (u, w) => u[0] * w[0] + u[1] * w[1] + u[2] * w[2];
+    const deg = x => Math.acos(Math.max(-1, Math.min(1, x))) * 180 / Math.PI;
+    const ua = v(0, 1), fa = v(1, 2), tr = v(3, 0);
+    return { arm: deg(ua[1] / len(ua)), elb: 180 - deg(dot(ua, fa) / len(ua) / len(fa)), torso: deg(-tr[1] / len(tr)), d3: 1 };
+  }
+  const [sx, sy, ex, ey, wx, wy, hx, hy] = P;
+  const arm = Math.atan2(Math.abs(ex - sx), ey - sy) * 180 / Math.PI;          // 0 hanging, 90 horizontal, 180 straight up
+  const a1 = Math.atan2(sy - ey, sx - ex), a2 = Math.atan2(wy - ey, wx - ex);
+  let elb = Math.abs(a1 - a2) * 180 / Math.PI; if (elb > 180) elb = 360 - elb;  // 180 = straight arm
+  const torso = Math.abs(Math.atan2(sx - hx, hy - sy) * 180 / Math.PI);         // 0 = upright
+  return { arm, elb, torso };
+}
+function drawSkel(x, P, map, a) {
+  const pt = i => map(P[2 * i], P[2 * i + 1]);
+  x.globalAlpha = a; x.lineCap = 'round';
+  x.strokeStyle = 'rgba(63,182,255,.9)'; x.lineWidth = 3; x.beginPath();
+  [[0, 3], [3, 4], [4, 5]].forEach(([i, j]) => { const p = pt(i), q = pt(j); x.moveTo(p[0], p[1]); x.lineTo(q[0], q[1]); }); x.stroke();
+  x.strokeStyle = '#ff8c00'; x.lineWidth = 4; x.beginPath(); { const p = pt(0), q = pt(1), w = pt(2); x.moveTo(p[0], p[1]); x.lineTo(q[0], q[1]); x.lineTo(w[0], w[1]); } x.stroke();
+  x.fillStyle = '#fff'; for (let i = 0; i < 6; i++) { const p = pt(i); x.beginPath(); x.arc(p[0], p[1], 3.5, 0, 7); x.fill(); }
+  x.globalAlpha = 1;
+}
+const depthTxt = d => d == null || d !== d ? '–' : d <= 0 ? `${f0(-d)} cm below parallel` : `${f0(d)} cm above parallel`;
+function poseMetrics(r) {
+  const S = sess.S, dir = r.dir || 1, out = {}, isClean = /clean/.test(cfg.lift);
+  const tAt = i => S[i].t, ang = i => S[i].P ? poseAngles(S[i].P, dir, S[i].W) : null;
+  const end = (i0, sec) => { let i = i0; while (i < S.length - 1 && S[i + 1].t - S[i0].t <= sec) i++; return i; };
+  if (r.peakVIdx == null) return {};
+  // catch may be missing (bar left the frame): assume it about 0.5 s after peak speed
+  const cI = r.catchIdx != null ? r.catchIdx : end(r.peakVIdx, 0.5);
+  const w0 = r.peakVIdx, w1 = end(cI, 1.0);
+  let n = 0; for (let i = w0; i <= w1; i++) if (S[i].P) n++;
+  if (n < 3 || n < (w1 - w0 + 1) * 0.2) return {};
+  // upper-arm angle and its speed (deg/s) from neighbouring frames
+  const A = []; for (let i = w0; i <= w1; i++) { const a = ang(i); A.push(a ? { i, t: tAt(i), arm: a.arm, elb: a.elb } : null); }
+  const V = A.filter(Boolean), spd = []; for (let k = 1; k < V.length - 1; k++) spd.push({ i: V[k].i, v: (V[k + 1].arm - V[k - 1].arm) / (V[k + 1].t - V[k - 1].t) });
+  if (isClean) {
+    // rack = upper arm at least 70 deg forward-up from hanging, for 2 frames in a row
+    let rack = null; for (let k = 1; k < V.length; k++) if (V[k].arm >= 70 && V[k - 1].arm >= 70) { rack = V[k - 1]; break; }
+    if (rack) out.elbTurn = (rack.t - tAt(w0)) * 1000;
+    const until = rack ? rack.i : w1; let mx = 0; for (const p of spd) if (p.i <= until && p.v > mx) mx = p.v; out.elbSpd = mx || null;
+    const rk = A.filter(a => a && a.i >= (rack ? rack.i : cI) && a.t - tAt(rack ? rack.i : cI) <= 0.6).map(a => a.arm);
+    if (rk.length) { out.rackAng = LG.median(rk); out.elbHigh = out.rackAng >= 75; }
+  } else {
+    let lock = A.find(a => a && a.elb >= 165 && S[a.i].P[5] < S[a.i].P[1]);
+    if (lock) out.lockMs = (lock.t - tAt(w0)) * 1000;
+    const ac = A.find(a => a && a.i >= cI);
+    if (ac) { const later = A.filter(a => a && a.i > ac.i).map(a => a.elb); out.pressOut = ac.elb < 160 && later.length && Math.max(...later) - ac.elb > 10; }
+  }
+  // catch position and depth: hip vs knee height (cm), lowest point around the catch
+  let depth = Infinity; for (let i = r.maxIdx != null ? r.maxIdx : w0; i <= w1; i++) if (S[i].W) depth = Math.min(depth, (S[i].W[13] - S[i].W[10]) * 100); else if (S[i].P) depth = Math.min(depth, (S[i].P[9] - S[i].P[7]) * sess.cm);
+  if (depth < Infinity) { out.depth = depth; out.catchPos = depth <= 0 ? 'Squat' : 'Power'; }
+  const pc = S[cI].P ? poseAngles(S[cI].P, dir, S[cI].W) : null; if (pc) out.torso = pc.torso;
+  if (out.catchPos === 'Squat' && /^p/.test(cfg.lift)) out.liftWarn = 'Power lift caught in a full squat';
+  if (out.catchPos === 'Power' && /^(clean|snatch)$/.test(cfg.lift)) out.liftWarn = 'Caught high (power position)';
+  return out;
+}
+function poseCard(r) {
+  let h = '';
+  if (r.elbTurn != null || r.elbSpd != null) h += `<dt>Elbow turnover</dt><dd>${r.elbTurn != null ? f0(r.elbTurn) + ' ms' : '–'}</dd><dt>Elbow speed</dt><dd>${f0(r.elbSpd)} °/s</dd>`;
+  if (r.elbHigh != null) h += `<dt>Rack elbows</dt><dd class="${r.elbHigh ? 'g' : 'r'}">${r.elbHigh ? 'high' : 'low'} (${f0(90 - r.rackAng)}° below)</dd>`;
+  if (r.lockMs != null) h += `<dt>Lockout</dt><dd>${f0(r.lockMs)} ms</dd>`;
+  if (r.pressOut) h += `<dt>Press-out</dt><dd class="r">yes</dd>`;
+  if (r.catchPos) h += `<dt>Catch</dt><dd>${r.catchPos}</dd><dt>Depth</dt><dd>${depthTxt(r.depth)}</dd>`;
+  if (r.liftWarn) h += `<dt>Check</dt><dd class="a">${r.liftWarn}</dd>`;
+  return h;
+}
+
 // ---------- formatting ----------
 const f1 = v => v === v && v != null ? v.toFixed(1) : '–';
 const f2 = v => v === v && v != null ? v.toFixed(2) : '–';
@@ -554,7 +673,7 @@ function showCard(r) {
     <dt>Drop under</dt><dd>${f0(r.drop)} cm</dd>
     <dt>Max drift</dt><dd class="${r.maxDevCol}">${f1(r.dev)} cm</dd>
     <dt>Bar path</dt><dd><span class="dot d${typeCol(r.type)}"></span>Type ${r.type}</dd>
-    <dt>Turnover (bar)</dt><dd>${r.turnover === r.turnover ? Math.round(r.turnover * 1000) + ' ms' : '–'}</dd></dl>`;
+    <dt>Turnover (bar)</dt><dd>${r.turnover === r.turnover ? Math.round(r.turnover * 1000) + ' ms' : '–'}</dd>${poseCard(r)}</dl>`;
   c.style.display = 'block'; clearTimeout(cardTimer); cardTimer = setTimeout(() => c.style.display = 'none', 4000);
 }
 
@@ -626,6 +745,8 @@ function draw() {
     x.stroke(); x.setLineDash([]);
     x.beginPath(); x.arc(cx, cy, 2.5, 0, 7); x.fillStyle = col; x.fill();
   }
+  { const lp = [...S].reverse().find(s => s.P); if (lp && S.length - S.indexOf(lp) < 6) drawSkel(x, lp.P, map, 1);
+  }
   hud(); drawGraph();
 }
 function hud() {
@@ -693,11 +814,13 @@ function showResults() {
 }
 function repTable() {
   const R = sess.reps;
-  const rows = [['Rep', 'Peak m/s', 'Max cm', 'Catch cm', 'Drop cm', 'Drift cm', 'Path', 'DX1', 'DX2', 'DX3', 'Turnover']];
+  const rows = [['Rep', 'Peak m/s', 'Max cm', 'Catch cm', 'Drop cm', 'Drift cm', 'Path', 'DX1', 'DX2', 'DX3', 'Turnover', 'Elbows ms', 'Elbow °/s', 'Rack', 'Lockout', 'Catch', 'Depth']];
   const td = R.map(r => [
     `<span class="dot" style="background:${COLS[(r.n - 1) % COLS.length]}"></span>${r.n}`, f2(r.peakV), r.peakOut ? 'out' : f0(r.maxH), f0(r.catchH), f0(r.drop),
     `<span class="${r.maxDevCol}">${f1(r.dev)}</span>`, `<span class="dot d${typeCol(r.type)}"></span>${r.type}`, f1(r.dx1), f1(r.dx2), f1(r.dx3),
-    r.turnover === r.turnover ? Math.round(r.turnover * 1000) + ' ms' : '–']);
+    r.turnover === r.turnover ? Math.round(r.turnover * 1000) + ' ms' : '–',
+    f0(r.elbTurn), f0(r.elbSpd), r.elbHigh == null ? '–' : `<span class="${r.elbHigh ? 'g' : 'r'}">${r.elbHigh ? 'high' : 'low'}</span>`,
+    r.lockMs == null ? '–' : f0(r.lockMs) + ' ms' + (r.pressOut ? ' <span class="r">press-out</span>' : ''), r.catchPos || '–', depthTxt(r.depth)]);
   $('repTable').innerHTML = '<tr>' + rows[0].map(h => `<th>${h}</th>`).join('') + '</tr>' + td.map(r => '<tr>' + r.map(c => `<td>${c}</td>`).join('') + '</tr>').join('');
   $('resNote').textContent = R.length ? `${R.length} rep${R.length > 1 ? 's' : ''} · ${LIFTS[cfg.lift]} · scale 1 px = ${(sess.cm * 10).toFixed(1)} mm. Path type 1 = bar loops forward past the start line, 2 = comes back to it, 3 = stays behind it.` : 'No full reps detected. The graph still shows everything tracked.';
 }
@@ -763,7 +886,8 @@ function tip() {
   const r = repAt(cur), t = s.t - S[0].t;
   let side = '–';
   if (s.q && r) { const b = -r.dir * (s.x - r.x0) * sess.cmX; side = `${Math.abs(b).toFixed(1)} cm ${Math.abs(b) < 0.05 ? '' : b > 0 ? 'toward lifter' : 'away from lifter'}`; }
-  $('tip').innerHTML = `<b>${t.toFixed(2)} s</b> · ${sess.phaseAt(cur)}${r ? ' (rep ' + r.n + ')' : ''}<br>Height ${s.q ? f0(s.h) + ' cm' : 'not tracked'} · Vertical ${f2(s.cvy)} m/s · Horizontal ${f2(s.cvx)} m/s · From start line ${side}`;
+  const pa = s.P ? poseAngles(s.P, r ? r.dir : 1, s.W) : null;
+  $('tip').innerHTML = `<b>${t.toFixed(2)} s</b> · ${sess.phaseAt(cur)}${r ? ' (rep ' + r.n + ')' : ''}<br>Height ${s.q ? f0(s.h) + ' cm' : 'not tracked'} · Vertical ${f2(s.cvy)} m/s · Horizontal ${f2(s.cvx)} m/s · From start line ${side}` + (pa ? `<br>Upper arm ${f0(pa.arm)}° from hanging · Elbow ${f0(pa.elb)}° · Torso ${f0(pa.torso)}° from upright` : '');
 }
 function curMove(e) {
   if (e.type === 'pointermove' && e.pointerType !== 'mouse' && !e.buttons) return;
@@ -779,14 +903,15 @@ addEventListener('keydown', e => { if ($('res').style.display !== 'block') retur
 addEventListener('resize', () => { if ($('res').style.display === 'block') drawRes(); else draw(); });
 
 // ---------- settings ----------
-const F = { sPlate: 'plate', sHeight: 'height', sGreen: 'green', sAmber: 'amber', sFace: 'face', sRate: 'rate', sOld: 'old', sCam: 'cam', sName: 'name', sRef: 'ref' };
+const F = { sPlate: 'plate', sHeight: 'height', sGreen: 'green', sAmber: 'amber', sFace: 'face', sRate: 'rate', sOld: 'old', sCam: 'cam', sName: 'name', sRef: 'ref', sPose: 'pose' };
 $('setBtn').onclick = () => { for (const id in F) $(id).value = cfg[F[id]]; $('dlg').style.display = 'flex'; };
 $('sCancel').onclick = () => $('dlg').style.display = 'none';
 $('sSave').onclick = () => {
-  for (const id in F) { const v = $(id).value; cfg[F[id]] = ['face', 'cam', 'name', 'ref'].includes(F[id]) ? v : v === '' ? '' : +v; }
+  for (const id in F) { const v = $(id).value; cfg[F[id]] = ['face', 'cam', 'name', 'ref', 'pose'].includes(F[id]) ? v : v === '' ? '' : +v; }
   if (!(cfg.plate > 100)) cfg.plate = 450; save(); $('dlg').style.display = 'none';
   if (sess) { sess.cfg = sessCfg(); if (lock) ringAdj(1); }
   if (mode === 'file' && !vid.paused) vid.playbackRate = +cfg.rate;
+  if (PL.key && PL.key !== cfg.pose) { PL.lm = null; PL.key = ''; } loadPose();
   if (mode === 'cam' && stream && stream.cam !== cfg.cam) startCam();
   if (lock && lock.ref !== cfg.ref) { cfg.ref = lock.ref; $('refBtn').click(); } else refIcon();
 };
@@ -825,8 +950,8 @@ const r2 = v => v === v && v != null ? Math.round(v * 100) / 100 : null;
 function packRep(r) {
   const S = sess.S, a = Math.max(0, r.restIdx - 5), b = Math.min(S.length - 1, r.catchIdx + 50), t0 = S[a].t;
   sess.smooth(a, b);
-  const rows = []; for (let i = a; i <= b; i++) { const s = S[i]; rows.push([r2(s.t - t0), r2(s.x), r2(s.y), s.q, r2(s.h), r2(s.cvy), r2(s.cvx)]); }
-  const m = {}; for (const k of ['peakV', 'maxH', 'catchH', 'drop', 'dev', 'maxDevCol', 'type', 'dx1', 'dx2', 'dx3', 'turnover', 'peakOut', 'dir']) m[k] = typeof r[k] === 'number' ? r2(r[k]) : r[k];
+  const rows = []; for (let i = a; i <= b; i++) { const s = S[i]; rows.push([r2(s.t - t0), r2(s.x), r2(s.y), s.q, r2(s.h), r2(s.cvy), r2(s.cvx), s.P ? s.P.map(Math.round) : 0]); }
+  const m = {}; for (const k of ['peakV', 'maxH', 'catchH', 'drop', 'dev', 'maxDevCol', 'type', 'dx1', 'dx2', 'dx3', 'turnover', 'peakOut', 'dir', 'elbTurn', 'elbSpd', 'rackAng', 'elbHigh', 'lockMs', 'pressOut', 'catchPos', 'depth', 'torso', 'liftWarn']) m[k] = typeof r[k] === 'number' ? r2(r[k]) : r[k];
   const ix = {}; for (const k of ['restIdx', 'liftIdx', 'mbIdx', 'hipIdx', 'peakVIdx', 'maxIdx', 'catchIdx']) ix[k] = r[k] - a;
   return { v: 1, sid: sess.sid, n: r.n, lift: cfg.lift, who: cfg.name || '', at: Date.now(), t0, x0: r2(r.x0), cm: sess.cm, cmX: sess.cmX, yaw: lock ? Math.round(lock.yaw) : 0, vw: vid.videoWidth, vh: vid.videoHeight, green: +cfg.green, amber: +cfg.amber, plate: +cfg.plate, rows, m, ix,
     snaps: (r.snaps || []).map(sn => ({ lab: sn.lab, i: sn.i - a, url: sn.url, blob: sn.blob })) };
@@ -887,6 +1012,7 @@ function drawRp() {
   x.strokeStyle = col; x.lineWidth = 3; let prev = -1;
   for (let i = p.ix.liftIdx; i <= ci; i++) { if (!R[i][3]) continue; if (prev >= 0) { const a = map(R[prev][1], R[prev][2]), b = map(R[i][1], R[i][2]); x.setLineDash(i - prev > 1 ? [6, 6] : []); x.beginPath(); x.moveTo(a[0], a[1]); x.lineTo(b[0], b[1]); x.stroke(); } prev = i; }
   x.setLineDash([]);
+  if (R[ci][7]) drawSkel(x, R[ci][7], map, 1);
   let pi = ci; while (pi > 0 && !R[pi][3]) pi--;
   if (R[pi][3]) { const [a, b] = map(R[pi][1], R[pi][2]); x.fillStyle = col; x.strokeStyle = '#fff'; x.lineWidth = 2; x.beginPath(); x.arc(a, b, 7, 0, 7); x.fill(); x.stroke(); }
   // graph with cursor
@@ -978,6 +1104,7 @@ function coachList() {
       <div class="mg"><div><small>Peak speed</small><b>${f2(m.peakV)}</b> m/s</div><div><small>Max height</small><b>${m.peakOut ? 'out' : f0(m.maxH)}</b> cm</div><div><small>Catch</small><b>${f0(m.catchH)}</b> cm</div><div><small>Drop</small><b>${f0(m.drop)}</b> cm</div>
       <div><small>Max drift</small><b class="${m.maxDevCol}">${f1(m.dev)}</b> cm</div><div><small>Path</small><b><span class="dot d${typeCol(m.type)}"></span>${m.type}</b></div><div><small>DX1 / DX2</small><b>${f1(m.dx1)}/${f1(m.dx2)}</b></div><div><small>Turnover</small><b>${m.turnover == null ? '–' : Math.round(m.turnover * 1000)}</b> ms</div></div>`;
     d.querySelector('h3 span:last-child').textContent = (p.who ? p.who + ' · ' : '') + tm;
+    const pc = poseCard(m); if (pc) { const dl = document.createElement('dl'); dl.className = 'pdl'; dl.innerHTML = pc; d.appendChild(dl); }
     const st = document.createElement('div'); st.className = 'strip';
     p.snaps.forEach((sn, k) => { const fg = document.createElement('figure'), im = document.createElement('img'), cp = document.createElement('figcaption'), b = document.createElement('b'); im.src = sn.url; im.alt = sn.lab; b.textContent = sn.lab; cp.appendChild(b); fg.append(im, cp); fg.onclick = () => { openReplay(p, null); seekRp(p.rows[Math.min(p.rows.length - 1, sn.i)][0]); drawRp(); }; st.appendChild(fg); });
     const rb = document.createElement('button'); rb.className = 'pri'; rb.textContent = 'Replay'; rb.onclick = () => openReplay(p, null);
