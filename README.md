@@ -27,3 +27,4 @@ Video stays on the phone. Nothing is uploaded.
 - Intro tour on first start (10 short steps, Skip/Back/Next); open it again from Settings or the start screen.
 - Version number next to the title (from the cache name in sw.js; bump it on each release).
 - Auto lock (Settings, on by default): the body model shows where the hands and feet are and how long the legs are; circle candidates near the hands are measured like a tap and the plate must be found twice in a row before it locks. A tap always overrides.
+- Automatic feedback per rep (rep card, results, coach view): verdict plus cues from drift, path type, DX1/DX2/DX3, speed vs best rep, hips rising first (torso angle change lift-off → end of first pull), early arm bend before hip contact, elbow turnover and rack height (clean), lockout and press-out (snatch), catch torso and depth.
