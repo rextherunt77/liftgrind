@@ -27,16 +27,16 @@ header{display:flex;align-items:center;gap:8px;padding:8px 10px}
 .logo{font-weight:800;font-size:20px;letter-spacing:.5px;margin-right:auto}.logo b{color:var(--acc)}#ver{font-size:12px;font-weight:600;color:var(--mut);letter-spacing:0;margin-left:2px}
 header select{max-width:46vw}
 .ic{width:44px;padding:0;display:grid;place-items:center}
-#stage{position:relative;height:min(60vh,62svh);min-height:300px;background:#000;overflow:hidden;touch-action:none;user-select:none;-webkit-user-select:none}
+#stage{position:relative;height:min(56vh,58svh);min-height:300px;background:#000;overflow:hidden;touch-action:none;user-select:none;-webkit-user-select:none}
 #stage video{position:absolute;inset:0;width:100%;height:100%;object-fit:contain}
 #ov{position:absolute;inset:0;width:100%;height:100%}
-#hud{position:absolute;left:8px;top:8px;display:flex;gap:6px;flex-wrap:wrap;pointer-events:none;max-width:calc(100% - 16px)}
-.tile{background:rgba(17,20,24,.78);border-radius:12px;padding:4px 10px;min-width:64px}
-.tile small{display:block;color:var(--mut);font-size:12px}
-.tile span{font-size:24px;font-weight:800;font-variant-numeric:tabular-nums;line-height:1.1}
+#hud{display:flex;gap:5px;padding:4px 8px;overflow-x:auto;scrollbar-width:none}#hud::-webkit-scrollbar{display:none}
+.tile{background:var(--card);border-radius:10px;padding:2px 8px;min-width:58px;flex:none}
+.tile small{display:block;color:var(--mut);font-size:11px}
+.tile span{font-size:19px;font-weight:800;font-variant-numeric:tabular-nums;line-height:1.1}
 .tile span i{font-style:normal;font-size:13px;font-weight:600;color:var(--mut);margin-left:2px}
-#banner{position:absolute;left:8px;right:8px;top:70px;pointer-events:none;display:flex;flex-direction:column;gap:6px;align-items:flex-start}
-.msg{background:rgba(17,20,24,.85);border-left:4px solid var(--acc2);border-radius:10px;padding:6px 10px;font-size:14px}
+#banner{display:flex;flex-direction:column;gap:4px;padding:4px 8px 0}#banner:empty{display:none}
+.msg{background:var(--card);border-left:4px solid var(--acc2);border-radius:10px;padding:5px 30px 5px 10px;font-size:13px;position:relative;cursor:pointer}.msg::after{content:'×';position:absolute;right:9px;top:3px;color:var(--mut);font-size:16px}
 .msg.w{border-color:var(--warn)}.msg.b{border-color:var(--bad)}.msg.g{border-color:var(--ok)}
 #card{position:absolute;left:8px;right:8px;bottom:8px;background:rgba(17,20,24,.9);border:1px solid var(--line);border-radius:14px;padding:8px 10px;display:none;pointer-events:none}
 #card h3{margin:0 0 4px;font-size:16px}
@@ -103,6 +103,8 @@ th{color:var(--mut);font-weight:600}
 .codebig{font:800 44px/1 ui-monospace,Menlo,monospace;letter-spacing:6px;color:var(--acc);text-align:center;margin:8px 0}
 .pdl{display:grid;grid-template-columns:auto auto auto auto;gap:1px 10px;margin:0 0 6px;font-size:14px}.pdl dt{color:var(--mut)}.pdl dd{margin:0;text-align:right;font-weight:700}
 .hide{display:none!important}
+#ana{position:fixed;left:8px;right:8px;bottom:calc(12px + env(safe-area-inset-bottom));z-index:24;display:flex;gap:10px;align-items:center;background:var(--card);border:1px solid var(--acc2);border-radius:14px;padding:10px 12px;box-shadow:0 6px 24px rgba(0,0,0,.5)}#ana>div{flex:1}#ana small{color:var(--mut)}
+#anaBar{height:8px;background:var(--line);border-radius:4px;margin:6px 0 4px;overflow:hidden}#anaBar i{display:block;height:100%;width:0;background:var(--acc2);transition:width .2s}#ana.hide{display:none!important}
 #upd{position:fixed;left:8px;right:8px;top:calc(8px + env(safe-area-inset-top));z-index:25;display:flex;gap:8px;align-items:center;background:var(--card);border:1px solid var(--acc);border-radius:14px;padding:8px 10px;box-shadow:0 6px 24px rgba(0,0,0,.5)}#upd span{flex:1}#upd.hide{display:none!important}
 #tour{position:fixed;inset:0;z-index:20;background:rgba(0,0,0,.72);display:none;align-items:center;justify-content:center;padding:16px}
 #tour>div{background:var(--card);border:1px solid var(--line);border-radius:18px;padding:18px;width:min(420px,100%);max-height:100%;overflow:auto;display:flex;flex-direction:column;gap:10px}
@@ -116,7 +118,7 @@ th{color:var(--mut);font-weight:600}
 </head>
 <body>
 <header>
-  <div class="logo">LIFT<b>Grind</b> <small id="ver" title="App version">v0.10.0</small></div>
+  <div class="logo">LIFT<b>Grind</b> <small id="ver" title="App version">v0.11.0</small></div>
   <select id="lift" aria-label="Lift">
     <option value="clean">Clean</option><option value="pclean">Power clean</option><option value="hclean">Hang clean</option>
     <option value="snatch">Snatch</option><option value="psnatch">Power snatch</option><option value="hsnatch">Hang snatch</option>
@@ -151,7 +153,9 @@ th{color:var(--mut);font-weight:600}
     </div>
   </div>
   <div id="controls" class="hide">
+    <button id="fStart" class="hide ic" aria-label="Back to the start of the video" title="Back to the start">&#9198;</button>
     <button id="fBack" class="hide ic" aria-label="Previous frame" title="Previous frame">&#9664;&#8201;|</button>
+    <button id="anaBtn" class="hide pri" title="Analyse every frame of the video, then show the results">Analyse</button>
     <button id="playBtn" class="hide">Play</button>
     <button id="fFwd" class="hide ic" aria-label="Next frame" title="Next frame">|&#8201;&#9654;</button>
     <button id="spdBtn" class="hide" aria-label="Video speed" title="Video speed">1×</button>
@@ -207,7 +211,7 @@ th{color:var(--mut);font-weight:600}
   <canvas id="rpC"></canvas>
   <canvas id="rpG"></canvas>
   <div id="rpTip"></div>
-  <div id="rpBar"><button id="rpPlay" class="pri" style="min-width:76px">Play</button><input id="rpPos" type="range" min="0" max="1000" value="0" aria-label="Replay position"><select id="rpSpd" aria-label="Replay speed"><option value="1">1×</option><option value="0.5">½×</option><option value="0.25" selected>¼×</option><option value="0.125">⅛×</option></select></div>
+  <div id="rpBar"><button id="rpStart" class="ic" aria-label="Back to the start">&#9198;</button><button id="rpPlay" class="pri" style="min-width:76px">Play</button><input id="rpPos" type="range" min="0" max="1000" value="0" aria-label="Replay position"><select id="rpSpd" aria-label="Replay speed"><option value="1">1×</option><option value="0.5">½×</option><option value="0.25" selected>¼×</option><option value="0.125">⅛×</option></select></div>
   <div id="rpStep"><button id="rpPrev" aria-label="Previous frame">&#9664;&#8201;| Frame</button><span id="rpFr"></span><button id="rpNext" aria-label="Next frame">Frame |&#8201;&#9654;</button></div>
   <video id="rpVid" playsinline muted class="hide"></video>
 </div>
@@ -232,10 +236,12 @@ th{color:var(--mut);font-weight:600}
   <label>Camera<select id="sCam"><option value="environment">Back</option><option value="user">Front</option></select></label>
   <label>Test video speed<select id="sRate"><option value="1">Normal</option><option value="0.5">Half</option><option value="0.25">Quarter</option><option value="0.125">Eighth</option></select></label>
   <label>Show earlier reps<select id="sOld"><option value="1">Faded</option><option value="0">Hidden</option></select></label>
+  <button id="sLc" type="button">LIFTcode: share reps with a coach</button>
   <button id="sTour" type="button">Show intro tour</button>
   <div class="row"><button id="sCancel">Cancel</button><button class="pri" id="sSave">Save</button></div>
 </div></div>
 
+<div id="ana" class="hide" role="status"><div><b id="anaT">Analysing…</b><div id="anaBar"><i></i></div><small id="anaS"></small></div><button id="anaStop">Cancel</button></div>
 <div id="upd" class="hide" role="status"><span>New version <b id="updV"></b> is ready.</span><button id="updLater">Later</button><button class="pri" id="updGo">Reload</button></div>
 
 <div id="tour" role="dialog" aria-modal="true" aria-labelledby="tourT"><div>
@@ -541,13 +547,15 @@ const LG = (() => {
     return true;
   };
   // returns {x,y,q,c}; q: 2 locked, 1 guessing (blur), 0 lost
-  Tracker.prototype.step = function (g, w, h) {
+  // fk = time since the last frame in "normal frames" (2 = one frame was skipped): the prediction,
+  // search area and allowed jump grow with it, so a phone that drops frames during a fast pull keeps the bar.
+  Tracker.prototype.step = function (g, w, h, fk) {
     const t = this.t; if (!t) return null;
-    const R = t.R;
+    const R = t.R; fk = Math.max(1, Math.min(4, fk || 1));
     if (this.lostN < 6) {
-      const sp = Math.hypot(this.vel[0], this.vel[1]), sc = this.sc;
-      const px = this.pos[0] + this.vel[0], py = this.pos[1] + this.vel[1];
-      const S = Math.min(Math.round(R * 1.5), Math.round(R * 0.45 + sp * 0.3 + 2 + this.lostN * R * 0.25));
+      const sp = Math.hypot(this.vel[0], this.vel[1]) * fk, sc = this.sc;
+      const px = this.pos[0] + this.vel[0] * fk, py = this.pos[1] + this.vel[1] * fk;
+      const S = Math.min(Math.round(R * (1.5 + 0.5 * (fk - 1))), Math.round(R * 0.45 + sp * 0.3 + 2 + this.lostN * R * 0.25));
       const run = (tv) => {
         let b = refine(g, w, h, t, tv, search(g, w, h, t, tv, px, py, S, S > 6 ? 2 : 1, sc));
         // plate size changes with distance/angle: try slightly smaller and larger
@@ -559,10 +567,12 @@ const LG = (() => {
       // a far jump from the prediction needs a clearly good match
       const jump = Math.hypot(b.x - px, b.y - py) / (R * sc);
       // the bar cannot move more than ~0.4 plate radii per frame beyond the prediction
-      if ((jump > 0.6 + this.lostN * 0.2) || (this.lostN > 0 && b.c < 0.7)) b.c = Math.min(b.c, 0.3);
+      const jLim = 0.6 + this.lostN * 0.2 + 0.3 * (fk - 1) + 0.15 * Math.min(1, sp / R);
+      if ((jump > jLim) || (this.lostN > 0 && b.c < 0.7)) b.c = Math.min(b.c, 0.3);
+      // fast bar = motion blur: accept a weaker match as a guess
       const okC = b.c >= 0.5, guessC = b.c >= 0.32;
       if (okC || guessC) {
-        const nv = [b.x - this.pos[0], b.y - this.pos[1]];
+        const nv = [(b.x - this.pos[0]) / fk, (b.y - this.pos[1]) / fk];
         if (this.lostN > 0) { this.vel = [nv[0] / (this.lostN + 1), nv[1] / (this.lostN + 1)]; }
         else this.vel = [this.vel[0] * 0.3 + nv[0] * 0.7, this.vel[1] * 0.3 + nv[1] * 0.7];
         this.pos = [b.x, b.y]; this.lastGood = this.pos; this.lostN = 0; this.q = okC && b.frac > 0.8 ? 2 : 1; this.c = b.c; this.sc = this.sc * 0.5 + b.sc * 0.5;
@@ -575,8 +585,8 @@ const LG = (() => {
       }
       this.lostN++; this.q = 0; this.c = b.c;
       // keep coasting the prediction a few frames (gravity pulls it down)
-      this.pos = [this.pos[0] + this.vel[0], this.pos[1] + this.vel[1]];
-      this.vel = [this.vel[0] * 0.9, this.vel[1] * 0.9 + 0.08 * R];
+      this.pos = [this.pos[0] + this.vel[0] * fk, this.pos[1] + this.vel[1] * fk];
+      this.vel = [this.vel[0] * 0.9, this.vel[1] * 0.9 + 0.08 * R * fk];
       return { x: NaN, y: NaN, q: 0, c: b.c, px: this.pos[0], py: this.pos[1] };
     }
     // lost for a while: re-acquire every 3rd frame with the saved good templates,
@@ -779,9 +789,15 @@ const sessCfg = () => ({ face: cfg.face, green: +cfg.green, amber: +cfg.amber })
 
 // ---------- messages ----------
 function setMsg(key, text, cls) { if (text) msgs[key] = { text, cls }; else delete msgs[key]; renderMsgs(); }
+const dismissed = {};
 function renderMsgs() {
   const b = $('banner'); b.textContent = '';
-  for (const k in msgs) { const d = document.createElement('div'); d.className = 'msg ' + (msgs[k].cls || ''); d.textContent = msgs[k].text; b.appendChild(d); }
+  for (const k in msgs) {
+    if (dismissed[k] === msgs[k].text) continue;
+    const d = document.createElement('div'); d.className = 'msg ' + (msgs[k].cls || ''); d.textContent = msgs[k].text;
+    d.title = 'Tap to hide'; d.onclick = () => { dismissed[k] = msgs[k] && msgs[k].text; renderMsgs(); };
+    b.appendChild(d);
+  }
 }
 
 // ---------- sources ----------
@@ -802,7 +818,7 @@ async function startCam() {
     setMsg('cam', 'Camera not available here (' + (e.name || 'blocked') + '). Open LIFTGrind from its own web page, or test with a video.', 'b');
     return false;
   }
-  if (mode === 'file') { vid.pause(); if (vid.src && vid.src.startsWith('blob:')) URL.revokeObjectURL(vid.src); vid.removeAttribute('src'); ['playBtn', 'fBack', 'fFwd', 'spdBtn', 'liveBtn'].forEach(id => $(id).classList.add('hide')); tracker = null; lock = null; }
+  if (mode === 'file') { vid.pause(); if (vid.src && vid.src.startsWith('blob:')) URL.revokeObjectURL(vid.src); vid.removeAttribute('src'); ['anaBtn', 'fStart', 'playBtn', 'fBack', 'fFwd', 'spdBtn', 'liveBtn'].forEach(id => $(id).classList.add('hide')); tracker = null; lock = null; }
   mode = 'cam'; vid.srcObject = stream; vid.play();
   // the view changed: drop the lock and start a fresh set
   if (tracker) { tracker = null; lock = null; $('adjBtn').classList.add('hide'); $('adj').classList.add('hide'); resetSet(); setMsg('aim', 'Camera switched. Tap the centre of the bar end to lock on.'); }
@@ -822,14 +838,13 @@ $('file').onchange = e => {
   mode = 'file'; vid.srcObject = null; $('flipBtn').classList.add('hide'); vid.src = URL.createObjectURL(f); vid.loop = false;
   vid.onloadeddata = () => { vid.pause(); vid.currentTime = 0.001; };
   ready();
-  ['playBtn', 'fBack', 'fFwd', 'spdBtn'].forEach(id => $(id).classList.remove('hide')); spdTxt();
+  ['anaBtn', 'fStart', 'playBtn', 'fBack', 'fFwd', 'spdBtn'].forEach(id => $(id).classList.remove('hide')); spdTxt();
 };
 let looping = false;
 function ready() {
-  $('lcBtn').classList.remove('hide');
   $('start').classList.add('hide'); $('hud').classList.remove('hide'); $('controls').classList.remove('hide'); $('gwrap').classList.remove('hide');
   setMsg('cam', null);
-  setMsg('aim', (cfg.ref === 'sleeve' ? 'Tap the plate centre (for scale), then the very end of the bar sleeve.' : 'Tap the centre of the bar end on the plate to lock on.') + (mode === 'file' ? ' Then press Play.' : ''));
+  setMsg('aim', (cfg.ref === 'sleeve' ? 'Tap the plate centre (for scale), then the very end of the bar sleeve.' : 'Tap the centre of the bar end on the plate to lock on.') + (mode === 'file' ? ' Then press Analyse (every frame, most accurate) or Play.' : ''));
   resetSet(); loadPose(); if (!looping) { looping = true; loop(); }
 }
 // test video: speed and frame stepping. Frames are analysed once, in order; stepping back only shows the picture.
@@ -843,6 +858,7 @@ function stepFrame(d) {
   if (d > 0) stepNext = true;
   vid.currentTime = Math.max(0, Math.min(vid.duration || 0, vid.currentTime + d * FSTEP));
 }
+$('fStart').onclick = () => { if (ANA.on) return; vid.pause(); vid.currentTime = 0.001; resetSet(true); anaT = -1; lastT = -1; setMsg('lost', null); draw(); };
 $('fBack').onclick = () => stepFrame(-1); $('fFwd').onclick = () => stepFrame(1);
 $('playBtn').onclick = () => {
   if (vid.paused) { if (vid.ended) { vid.currentTime = 0; resetSet(true); anaT = -1; } vid.playbackRate = +cfg.rate; vid.play(); } else vid.pause();
@@ -857,6 +873,7 @@ function onMotion(e) {
   const roll = Math.atan2(g.x, g.y) * 180 / Math.PI, dev = Math.abs(((roll % 90) + 135) % 90 - 45);
   const pitch = Math.atan2(g.z, Math.hypot(g.x, g.y)) * 180 / Math.PI;
   tilt = { dev, pitch };
+  if (mode !== 'cam') { setMsg('tilt', null); return; }
   setMsg('tilt', dev > 3 ? `Phone is tilted ${dev.toFixed(0)}° sideways. Level it.` : Math.abs(pitch) > 6 ? `Lens is tilted ${Math.abs(pitch).toFixed(0)}° ${pitch > 0 ? 'up' : 'down'}. Point it straight at the bar.` : null, 'w');
 }
 
@@ -927,7 +944,7 @@ async function autoFind() {
   if (AUTO.hits < 3) { setMsg('auto', 'Bar end found, checking…'); return; }
   AUTO.prev = null; AUTO.hits = 0; AUTO.cand = null; setMsg('auto', null);
   doLock(best.x, best.y, best.r);
-  if (tracker) setMsg('aim', 'Locked on automatically. Tap the bar end if the crosshair is not on it.' + (mode === 'file' ? ' Then press Play.' : ''));
+  if (tracker) setMsg('aim', 'Locked on automatically. Tap the bar end if the crosshair is not on it.' + (mode === 'file' ? ' Then press Analyse (every frame, most accurate) or Play.' : ''));
 }
 setInterval(autoTick, 250);
 
@@ -1154,7 +1171,9 @@ function loop() {
   if (hasRVFC) vid.requestVideoFrameCallback((now, meta) => { onFrame(mode === 'file' ? meta.mediaTime : now / 1000); loop(); });
   else requestAnimationFrame(() => { const t = mediaT(); if (t !== lastT) onFrame(t); loop(); });
 }
-function onFrame(t) {
+const FR = { dt: 0 }; // typical time between frames (s)
+function onFrame(t, force) {
+  if (ANA.on && !force) return; // whole-video analysis drives the frames itself
   if (t === lastT) return;
   // test video: if this phone can't keep up, play slower so no frames are skipped
   if (mode === 'file' && !vid.paused && tracker && lastT > 0 && t - lastT > 0.06 && t > lastT) {
@@ -1162,29 +1181,33 @@ function onFrame(t) {
     if (onFrame.miss > 4 && vid.playbackRate > 0.126) { vid.playbackRate /= 2; onFrame.miss = 0; setMsg('slow', `Playing at ${vid.playbackRate}× so every frame is analysed.`); setTimeout(() => setMsg('slow', null), 4000); }
   }
   lastT = t;
-  const fileOk = mode !== 'file' || ((!vid.paused || stepNext) && t > anaT + 0.001);
+  const fileOk = force || mode !== 'file' || ((!vid.paused || stepNext) && t > anaT + 0.001);
   stepNext = false;
   if (tracker && sess && !$('res').style.display.includes('block') && fileOk) {
     if (mode === 'file') anaT = t;
+    // frames since the last tracked one (in typical frame times): >1 when frames were dropped
+    const lt = sess.S.length ? sess.S[sess.S.length - 1].t : null, dtt = lt != null ? t - lt : 0;
+    if (dtt > 0 && dtt < 0.5) FR.dt = FR.dt ? Math.min(FR.dt * 1.02, Math.max(FR.dt * 0.98, Math.min(FR.dt, dtt) * 0.1 + FR.dt * 0.9)) : dtt;
+    const fk = dtt > 0 && FR.dt ? dtt / FR.dt : 1;
     wctx.drawImage(vid, 0, 0, work.width, work.height);
     gray = LG.toGray(wctx.getImageData(0, 0, work.width, work.height).data, work.width, work.height, gray);
     const k = lock.k; let r;
     if (ptrk && lock.off) {
       wpctx.drawImage(vid, 0, 0, workP.width, workP.height);
       grayP = LG.toGray(wpctx.getImageData(0, 0, workP.width, workP.height).data, workP.width, workP.height, grayP);
-      const rp = ptrk.step(grayP, workP.width, workP.height);
+      const rp = ptrk.step(grayP, workP.width, workP.height, fk);
       if (rp.q) {
         const px = rp.x / lock.kp + lock.off[0], py = rp.y / lock.kp + lock.off[1];
         tracker.pos = [px * k, py * k]; tracker.vel = [0, 0]; tracker.lostN = 0;
-        const rt = tracker.step(gray, work.width, work.height);
+        const rt = tracker.step(gray, work.width, work.height, fk);
         if (rt.q && rt.c >= 0.5 && Math.hypot(rt.x / k - px, rt.y / k - py) < lock.Rt * 0.8) {
           r = rt; const ox = rt.x / k - rp.x / lock.kp, oy = rt.y / k - rp.y / lock.kp;
           lock.off = [lock.off[0] * 0.8 + ox * 0.2, lock.off[1] * 0.8 + oy * 0.2];
         } else { r = { x: px * k, y: py * k, q: 1, c: rt.c }; tracker.pos = [px * k, py * k]; }
-      } else r = tracker.step(gray, work.width, work.height);
-    } else r = tracker.step(gray, work.width, work.height);
+      } else r = tracker.step(gray, work.width, work.height, fk);
+    } else r = tracker.step(gray, work.width, work.height, fk);
     const last = sess.S[sess.S.length - 1];
-    if (!last || t > last.t) { sess.add(t, r.x / k + lock.nud[0], r.y / k + lock.nud[1], r.q, vid.videoHeight); poseFrame(t, sess.S[sess.S.length - 1]); events(); grab(sess.S.length - 1); }
+    if (!last || t > last.t) { sess.add(t, r.x / k + lock.nud[0], r.y / k + lock.nud[1], r.q, vid.videoHeight); if (!ANA.on) poseFrame(t, sess.S[sess.S.length - 1]); events(); grab(sess.S.length - 1); }
     else events();
     lostMsg(r);
   }
@@ -1349,6 +1372,8 @@ function poseFrame(t, s) {
   if (!PL.lm || cfg.pose === 'off' || PL.busy) return;
   // main-thread fallback: at most ~8 per second so the bar tracker keeps every frame
   const now = performance.now(); if (PL.lm.kind === 'main' && now - PL.last < Math.max(120, PL.ms * 4)) return;
+  // leave CPU for the bar tracker: at most ~12 body frames a second, none while the bar is lost
+  if (now - PL.last < 80 || (tracker && tracker.lostN > 0)) return;
   PL.busy = true; PL.last = now; PL.ts = Math.max(PL.ts + 1, Math.round(t * 1000));
   PL.lm.detect(PL.ts).then(d => { PL.busy = false; PL.ms = PL.ms * 0.8 + (d.ms || 0) * 0.2; applyPose(s, d.L, d.W); }, () => { PL.busy = false; });
 }
@@ -1424,7 +1449,10 @@ function poseMetrics(r) {
   const A = []; for (let i = w0; i <= w1; i++) { const a = ang(i); A.push(a && a.arm != null ? { i, t: tAt(i), arm: a.arm, elb: a.elb } : null); }
   const nArm = A.filter(Boolean).length, armSeen = nArm >= 3 && nArm >= (w1 - w0 + 1) * 0.2;
   if (!armSeen) { out.hidden.push('arms'); A.length = 0; }
-  const V = A.filter(Boolean), spd = []; for (let k = 1; k < V.length - 1; k++) spd.push({ i: V[k].i, v: (V[k + 1].arm - V[k - 1].arm) / (V[k + 1].t - V[k - 1].t) });
+  const V = A.filter(Boolean), spd = [];
+  // body points jitter frame to frame: median of 3, then speed over at least ~0.1 s
+  const am = V.map((v, k) => LG.median([V[Math.max(0, k - 1)].arm, v.arm, V[Math.min(V.length - 1, k + 1)].arm]));
+  for (let k = 0; k < V.length; k++) { let j = k + 1; while (j < V.length && V[j].t - V[k].t < 0.1) j++; if (j < V.length) spd.push({ i: V[k].i, v: (am[j] - am[k]) / (V[j].t - V[k].t) }); }
   if (!armSeen) {} else if (isClean) {
     // rack = upper arm at least 70 deg forward-up from hanging, for 2 frames in a row
     let rack = null; for (let k = 1; k < V.length; k++) if (V[k].arm >= 70 && V[k - 1].arm >= 70) { rack = V[k - 1]; break; }
@@ -1657,7 +1685,7 @@ function resetSet(keepLock) {
 }
 $('newBtn').onclick = () => { if (mode === 'file') { vid.pause(); vid.currentTime = 0.001; resetSet(); setMsg('aim', 'Tap the centre of the bar end on the first frame, then press Play.'); } else resetSet(true); };
 $('finBtn').onclick = () => { if (mode === 'file') vid.pause(); if (sess && sess.S.length) showResults(); else setMsg('aim', 'No set yet. Lock on to the bar end and lift first.', 'w'); };
-$('backBtn').onclick = () => { $('res').style.display = 'none'; $('lcBtn').classList.toggle('hide', mode !== 'cam' && mode !== 'file'); $('live').classList.remove('hide'); resetSet(true); draw(); };
+$('backBtn').onclick = () => { $('res').style.display = 'none'; $('live').classList.remove('hide'); resetSet(true); draw(); };
 
 // ---------- results ----------
 let snap = null, cur = 0, X0 = 0, X1 = 1, rgMap = null;
@@ -1861,6 +1889,7 @@ $('rpPlay').onclick = () => {
 $('rpSpd').onchange = () => { $('rpVid').playbackRate = +$('rpSpd').value; };
 $('rpPos').oninput = e => { if (RP.play) $('rpPlay').click(); seekRp(e.target.value / 1000 * RP.dur); drawRp(); };
 function rpStepBy(d) { if (RP.play) $('rpPlay').click(); const R = RP.p.rows, i = Math.max(0, Math.min(R.length - 1, rpIdx(RP.t) + d)); seekRp(R[i][0]); drawRp(); }
+$('rpStart').onclick = () => { if (RP.play) $('rpPlay').click(); seekRp(0); drawRp(); };
 $('rpPrev').onclick = () => rpStepBy(-1); $('rpNext').onclick = () => rpStepBy(1);
 $('rpClose').onclick = () => { RP.play = false; const rv = $('rpVid'); rv.pause(); $('rp').style.display = 'none'; };
 $('rpVid').addEventListener('seeked', () => { if (!RP.play) drawRp(); });
@@ -1940,7 +1969,8 @@ function lcShowAth() {
     [['Stop sharing', () => { lcStop(); lcClose(); }], ['Copy link', () => { try { navigator.clipboard.writeText(lcLink()); } catch (e) {} }], ['Done', lcClose, 1]]);
   $('lcLink').textContent = lcLink(); $('lcSt').textContent = lcAthStatus();
 }
-function lcStop() { try { LC.net && LC.net.leave(); } catch (e) {} LC.net = null; LC.code = ''; LC.role = ''; LC.peers.clear(); $('lcBtn').textContent = 'LIFTcode'; }
+function lcStop() { try { LC.net && LC.net.leave(); } catch (e) {} LC.net = null; LC.code = ''; LC.role = ''; LC.peers.clear(); $('lcBtn').textContent = 'LIFTcode'; $('lcBtn').classList.add('hide'); }
+$('sLc').onclick = () => { $('dlg').style.display = 'none'; if (!mode) { setMsg('cam', 'Start the camera or open a video first, then share with LIFTcode from Settings.', 'w'); return; } $('lcBtn').onclick(); };
 $('lcBtn').onclick = () => {
   if (LC.role === 'ath') return lcShowAth();
   LC.code = lcNew(); LC.role = 'ath'; LC.peers.clear();
@@ -1950,7 +1980,7 @@ $('lcBtn').onclick = () => {
   LC.net.on('hi', (d, peer) => { for (const w of LC.sent) LC.net.send('rep', w, peer); });
   // reps already done in this set go too
   (async () => { if (sess) for (const r of sess.reps) LC.sent.push(await wirePack(packRep(r))); })();
-  $('lcBtn').textContent = 'LIFTcode ' + LC.code;
+  $('lcBtn').textContent = 'LIFTcode ' + LC.code; $('lcBtn').classList.remove('hide'); // shown only while sharing
   lcShowAth();
 };
 // coach side
@@ -1998,10 +2028,75 @@ $('instBtn').onclick = async () => { if (!instEv) return; instEv.prompt(); try {
 if (/iP(hone|ad|od)/.test(navigator.userAgent) && !navigator.standalone) $('iosHint').classList.remove('hide');
 if ('serviceWorker' in navigator && (location.protocol === 'https:' || location.hostname === 'localhost')) addEventListener('load', () => navigator.serviceWorker.register('sw.js').catch(() => {}));
 
+// ---------- analyse a whole video, frame by frame ----------
+// Accuracy over speed: every frame is visited in order (seek, wait for that frame, track it, run the
+// body model on it and wait for the answer), so nothing is skipped however slow the phone is.
+// A notice (sound, vibration and, when the app is in the background, a system notification) says when it is done.
+const ANA = { on: false, stop: false };
+function seekFrame(t) {
+  return new Promise(res => {
+    let done = false; const fin = mt => { if (!done) { done = true; res(mt); } };
+    if (hasRVFC) vid.requestVideoFrameCallback((now, meta) => fin(meta.mediaTime));
+    vid.addEventListener('seeked', () => setTimeout(() => fin(vid.currentTime), hasRVFC ? 250 : 30), { once: true });
+    vid.currentTime = t;
+  });
+}
+async function analyseAll() {
+  if (mode !== 'file' || !vid.duration || ANA.on) return;
+  if (!tracker) { setMsg('aim', 'Lock on first: tap the bar end (or use the ring) on the first frame, then press Analyse.', 'b'); return; }
+  try { if (window.Notification && Notification.permission === 'default') Notification.requestPermission(); } catch (e) {}
+  vid.pause(); ANA.on = true; ANA.stop = false; setMsg('aim', null);
+  $('ana').classList.remove('hide'); $('anaBtn').disabled = true; $('playBtn').disabled = true;
+  const t0 = performance.now(), dur = vid.duration, step = 1 / 60;
+  let t = vid.currentTime, last = sess.S.length ? sess.S[sess.S.length - 1].t : -1, n = 0;
+  while (!ANA.stop && t < dur - 0.001) {
+    t = Math.min(dur, t + step);
+    let mt; try { mt = await seekFrame(t); } catch (e) { break; }
+    if (mt <= last + 0.001) continue; // same picture as before (30 fps video stepped at 60)
+    last = mt; n++;
+    try { onFrame(mt, true); } catch (e) { console.warn('analyse frame', e); }
+    // body model on this very frame, waited for
+    const s = sess && sess.S[sess.S.length - 1];
+    if (PL.lm && cfg.pose !== 'off' && s && s.t === mt) {
+      PL.busy = true; PL.ts = Math.max(PL.ts + 1, Math.round(mt * 1000));
+      try { const d = await PL.lm.detect(PL.ts); applyPose(s, d.L, d.W); } catch (e) {}
+      PL.busy = false;
+    }
+    const f = t / dur, el = (performance.now() - t0) / 1000;
+    $('anaBar').firstChild.style.width = (f * 100).toFixed(1) + '%';
+    $('anaT').textContent = `Analysing… ${Math.round(f * 100)}%`;
+    $('anaS').textContent = `${n} frames · ${sess ? sess.reps.length : 0} reps so far` + (f > 0.05 ? ` · about ${Math.max(1, Math.round(el / f - el))} s left` : '');
+  }
+  ANA.on = false; $('anaBtn').disabled = false; $('playBtn').disabled = false;
+  if (ANA.stop) { $('ana').classList.add('hide'); return; }
+  $('anaT').textContent = 'Analysis done'; $('anaBar').firstChild.style.width = '100%';
+  const nr = sess ? sess.reps.length : 0;
+  $('anaS').textContent = nr ? `${nr} rep${nr > 1 ? 's' : ''} found. Opening the results.` : 'No full reps found. Check the lock and try again.';
+  anaNotify(nr);
+  setTimeout(() => { $('ana').classList.add('hide'); if (nr) showResults(); }, 1800);
+}
+function anaNotify(nr) {
+  const txt = nr ? `${nr} rep${nr > 1 ? 's' : ''} analysed. Tap to see the results.` : 'No full reps found in the video.';
+  try { navigator.vibrate && navigator.vibrate([120, 80, 120]); } catch (e) {}
+  try { // short two-tone chime
+    const ac = new (window.AudioContext || window.webkitAudioContext)(), o = ac.createOscillator(), g = ac.createGain();
+    o.connect(g); g.connect(ac.destination); g.gain.value = 0.08; o.frequency.value = 660; o.start();
+    o.frequency.setValueAtTime(880, ac.currentTime + 0.15); g.gain.setValueAtTime(0, ac.currentTime + 0.32); o.stop(ac.currentTime + 0.35);
+  } catch (e) {}
+  try {
+    if (document.hidden && window.Notification && Notification.permission === 'granted') {
+      const opt = { body: txt, icon: 'icons/icon-192.png', tag: 'liftgrind-analysis' };
+      (navigator.serviceWorker ? navigator.serviceWorker.getRegistration() : Promise.resolve(null)).then(r => r ? r.showNotification('LIFTGrind', opt) : new Notification('LIFTGrind', opt)).catch(() => {});
+    }
+  } catch (e) {}
+}
+$('anaBtn').onclick = analyseAll;
+$('anaStop').onclick = () => { ANA.stop = true; };
+
 // ---------- new version notice ----------
 // Checks version.json (never cached) on start, when the app comes back to the screen, and every 10 min.
 // A newer number shows a bar with Reload: it updates the offline copy and reloads once.
-const APP_VERSION = '0.10.0';
+const APP_VERSION = '0.11.0';
 const newer = (a, b) => { const x = a.split('.').map(Number), y = b.split('.').map(Number); for (let i = 0; i < 3; i++) if ((x[i] || 0) !== (y[i] || 0)) return (x[i] || 0) > (y[i] || 0); return false; };
 let verSeen = '';
 async function checkVersion() {
@@ -2023,6 +2118,8 @@ addEventListener('load', () => setTimeout(checkVersion, 1500));
 document.addEventListener('visibilitychange', () => { if (!document.hidden) checkVersion(); });
 setInterval(checkVersion, 10 * 60 * 1000);
 
+// numbers above the picture and tips below it, so nothing covers the plate
+stage.parentNode.insertBefore($('hud'), stage); stage.after($('banner'));
 draw();
 
 // ---------- intro tour ----------

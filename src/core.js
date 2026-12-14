@@ -288,13 +288,15 @@ const LG = (() => {
     return true;
   };
   // returns {x,y,q,c}; q: 2 locked, 1 guessing (blur), 0 lost
-  Tracker.prototype.step = function (g, w, h) {
+  // fk = time since the last frame in "normal frames" (2 = one frame was skipped): the prediction,
+  // search area and allowed jump grow with it, so a phone that drops frames during a fast pull keeps the bar.
+  Tracker.prototype.step = function (g, w, h, fk) {
     const t = this.t; if (!t) return null;
-    const R = t.R;
+    const R = t.R; fk = Math.max(1, Math.min(4, fk || 1));
     if (this.lostN < 6) {
-      const sp = Math.hypot(this.vel[0], this.vel[1]), sc = this.sc;
-      const px = this.pos[0] + this.vel[0], py = this.pos[1] + this.vel[1];
-      const S = Math.min(Math.round(R * 1.5), Math.round(R * 0.45 + sp * 0.3 + 2 + this.lostN * R * 0.25));
+      const sp = Math.hypot(this.vel[0], this.vel[1]) * fk, sc = this.sc;
+      const px = this.pos[0] + this.vel[0] * fk, py = this.pos[1] + this.vel[1] * fk;
+      const S = Math.min(Math.round(R * (1.5 + 0.5 * (fk - 1))), Math.round(R * 0.45 + sp * 0.3 + 2 + this.lostN * R * 0.25));
       const run = (tv) => {
         let b = refine(g, w, h, t, tv, search(g, w, h, t, tv, px, py, S, S > 6 ? 2 : 1, sc));
         // plate size changes with distance/angle: try slightly smaller and larger
@@ -306,10 +308,12 @@ const LG = (() => {
       // a far jump from the prediction needs a clearly good match
       const jump = Math.hypot(b.x - px, b.y - py) / (R * sc);
       // the bar cannot move more than ~0.4 plate radii per frame beyond the prediction
-      if ((jump > 0.6 + this.lostN * 0.2) || (this.lostN > 0 && b.c < 0.7)) b.c = Math.min(b.c, 0.3);
+      const jLim = 0.6 + this.lostN * 0.2 + 0.3 * (fk - 1) + 0.15 * Math.min(1, sp / R);
+      if ((jump > jLim) || (this.lostN > 0 && b.c < 0.7)) b.c = Math.min(b.c, 0.3);
+      // fast bar = motion blur: accept a weaker match as a guess
       const okC = b.c >= 0.5, guessC = b.c >= 0.32;
       if (okC || guessC) {
-        const nv = [b.x - this.pos[0], b.y - this.pos[1]];
+        const nv = [(b.x - this.pos[0]) / fk, (b.y - this.pos[1]) / fk];
         if (this.lostN > 0) { this.vel = [nv[0] / (this.lostN + 1), nv[1] / (this.lostN + 1)]; }
         else this.vel = [this.vel[0] * 0.3 + nv[0] * 0.7, this.vel[1] * 0.3 + nv[1] * 0.7];
         this.pos = [b.x, b.y]; this.lastGood = this.pos; this.lostN = 0; this.q = okC && b.frac > 0.8 ? 2 : 1; this.c = b.c; this.sc = this.sc * 0.5 + b.sc * 0.5;
@@ -322,8 +326,8 @@ const LG = (() => {
       }
       this.lostN++; this.q = 0; this.c = b.c;
       // keep coasting the prediction a few frames (gravity pulls it down)
-      this.pos = [this.pos[0] + this.vel[0], this.pos[1] + this.vel[1]];
-      this.vel = [this.vel[0] * 0.9, this.vel[1] * 0.9 + 0.08 * R];
+      this.pos = [this.pos[0] + this.vel[0] * fk, this.pos[1] + this.vel[1] * fk];
+      this.vel = [this.vel[0] * 0.9, this.vel[1] * 0.9 + 0.08 * R * fk];
       return { x: NaN, y: NaN, q: 0, c: b.c, px: this.pos[0], py: this.pos[1] };
     }
     // lost for a while: re-acquire every 3rd frame with the saved good templates,
