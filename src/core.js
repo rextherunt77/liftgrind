@@ -202,11 +202,14 @@ const LG = (() => {
     // first near where the bar was lost, then over the whole frame
     this.lostN++;
     if (this.lostN % 3 === 0) {
-      const far = this.lostN > 30, st = Math.max(2, Math.round(R / 5));
+      const far = this.lostN > 30;
       const x0 = far ? 0 : Math.max(0, this.lastGood[0] - 3 * R), x1 = far ? w : Math.min(w, this.lastGood[0] + 3 * R);
       const y0 = far ? 0 : Math.max(0, this.lastGood[1] - 3 * R), y1 = far ? h : Math.min(h, this.lastGood[1] + 4 * R);
+      // keep the work per frame bounded on big frames (small targets such as the sleeve end)
+      const tpls = far ? [t.v0, this.bank[this.bank.length - 1]] : this.bank, scs = far ? [0.9, 1, 1.15] : [0.85, 1, 1.15, 1.3];
+      const st = Math.max(2, Math.round(R / 5), Math.ceil(Math.sqrt((x1 - x0) * (y1 - y0) * tpls.length * scs.length / 15000)));
       let best = { c: -2 };
-      for (const tv of this.bank) for (const sc of [0.85, 1, 1.15, 1.3]) for (let y = y0; y < y1; y += st) for (let x = x0; x < x1; x += st) {
+      for (const tv of tpls) for (const sc of scs) for (let y = y0; y < y1; y += st) for (let x = x0; x < x1; x += st) {
         const r = nccAt(g, w, h, t, tv, x, y, sc);
         if (r.c > best.c) best = { c: r.c, x, y, frac: r.frac, sc, tv };
       }

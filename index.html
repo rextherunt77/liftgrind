@@ -128,7 +128,7 @@ th{color:var(--mut);font-weight:600}
       <ul>
         <li>Phone on a tripod, side-on, lens at hip height and level.</li>
         <li>Step back 3–4 m so the bar stays in frame overhead.</li>
-        <li>With the bar on the floor, tap the centre of the near end cap.</li>
+        <li>With the bar on the floor, tap the centre of the near end cap. Filming at an angle? Switch the track point to the sleeve end.</li>
       </ul>
       <p class="note">Video stays on this phone. Nothing is uploaded.</p>
       <div class="row"><button id="instBtn" class="hide">Install app</button><p class="note hide" id="iosHint">To install: Share, then Add to Home Screen.</p></div>
@@ -139,6 +139,7 @@ th{color:var(--mut);font-weight:600}
     <button id="flipBtn" class="hide ic" aria-label="Switch front or back camera" title="Switch camera"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M3 7h3l2-3h8l2 3h3v12H3z"/><path d="M9 13a3 3 0 0 0 5.2 2M15 13a3 3 0 0 0-5.2-2"/><path d="M14 15.5l.3-1.5 1.4.5M10 10.5l-.3 1.5-1.4-.5"/></svg></button>
     <span id="ringL" class="hide note" style="align-self:center">Ring</span><button id="ringM" class="hide ic" aria-label="Smaller plate ring">−</button>
     <button id="ringP" class="hide ic" aria-label="Larger plate ring">+</button>
+    <button id="refBtn" class="ic" aria-label="Track point" title="Track point: plate centre or sleeve end"></button>
     <span class="sp"></span>
     <button id="lcBtn" class="hide">LIFTcode</button>
     <button id="newBtn">New set</button>
@@ -194,6 +195,7 @@ th{color:var(--mut);font-weight:600}
   <label>Drift green up to (cm)<input id="sGreen" type="number" inputmode="decimal" step="0.5"></label>
   <label>Drift amber up to (cm)<input id="sAmber" type="number" inputmode="decimal" step="0.5"></label>
   <label>Lifter stands<select id="sFace"><option value="auto">Auto</option><option value="left">Left of bar</option><option value="right">Right of bar</option></select></label>
+  <label>Track point<select id="sRef"><option value="plate">Plate centre</option><option value="sleeve">Sleeve end</option></select></label>
   <label>Camera<select id="sCam"><option value="environment">Back</option><option value="user">Front</option></select></label>
   <label>Test video speed<select id="sRate"><option value="1">Normal</option><option value="0.5">Half</option><option value="0.25">Quarter</option></select></label>
   <label>Show earlier reps<select id="sOld"><option value="1">Faded</option><option value="0">Hidden</option></select></label>
@@ -409,11 +411,14 @@ const LG = (() => {
     // first near where the bar was lost, then over the whole frame
     this.lostN++;
     if (this.lostN % 3 === 0) {
-      const far = this.lostN > 30, st = Math.max(2, Math.round(R / 5));
+      const far = this.lostN > 30;
       const x0 = far ? 0 : Math.max(0, this.lastGood[0] - 3 * R), x1 = far ? w : Math.min(w, this.lastGood[0] + 3 * R);
       const y0 = far ? 0 : Math.max(0, this.lastGood[1] - 3 * R), y1 = far ? h : Math.min(h, this.lastGood[1] + 4 * R);
+      // keep the work per frame bounded on big frames (small targets such as the sleeve end)
+      const tpls = far ? [t.v0, this.bank[this.bank.length - 1]] : this.bank, scs = far ? [0.9, 1, 1.15] : [0.85, 1, 1.15, 1.3];
+      const st = Math.max(2, Math.round(R / 5), Math.ceil(Math.sqrt((x1 - x0) * (y1 - y0) * tpls.length * scs.length / 15000)));
       let best = { c: -2 };
-      for (const tv of this.bank) for (const sc of [0.85, 1, 1.15, 1.3]) for (let y = y0; y < y1; y += st) for (let x = x0; x < x1; x += st) {
+      for (const tv of tpls) for (const sc of scs) for (let y = y0; y < y1; y += st) for (let x = x0; x < x1; x += st) {
         const r = nccAt(g, w, h, t, tv, x, y, sc);
         if (r.c > best.c) best = { c: r.c, x, y, frac: r.frac, sc, tv };
       }
@@ -581,7 +586,7 @@ const $ = id => document.getElementById(id);
 const vid = $('vid'), ov = $('ov'), stage = $('stage');
 const COLS = ['#ff8c00', '#3fb6ff', '#3ccf7a', '#ffc53d', '#ff6b9a', '#b388ff'];
 const LIFTS = { clean: 'Clean', pclean: 'Power clean', hclean: 'Hang clean', snatch: 'Snatch', psnatch: 'Power snatch', hsnatch: 'Hang snatch' };
-const DEF = { plate: 450, height: '', green: 5, amber: 10, face: 'auto', rate: 0.5, old: 1, lift: 'clean', cam: 'environment', name: '' };
+const DEF = { plate: 450, height: '', green: 5, amber: 10, face: 'auto', rate: 0.5, old: 1, lift: 'clean', cam: 'environment', name: '', ref: 'plate' };
 let cfg = Object.assign({}, DEF);
 try { Object.assign(cfg, JSON.parse(localStorage.getItem('liftgrind.v1') || '{}')); } catch (e) {}
 const save = () => { try { localStorage.setItem('liftgrind.v1', JSON.stringify(cfg)); } catch (e) {} };
@@ -592,6 +597,7 @@ $('lift').onchange = e => { cfg.lift = e.target.value; save(); };
 let mode = null;            // 'cam' | 'file'
 let stream = null, tracker = null, sess = null, lock = null; // lock: {R, k, ww, wh, adj}
 let work = document.createElement('canvas'), wctx = work.getContext('2d', { willReadFrequently: true });
+let workP = document.createElement('canvas'), wpctx = workP.getContext('2d', { willReadFrequently: true }), grayP = null, ptrk = null;
 let meas = document.createElement('canvas'), mctx = meas.getContext('2d', { willReadFrequently: true });
 let gray = null, lastT = -1, cardTimer = 0, tilt = null, msgs = {};
 const sessCfg = () => ({ face: cfg.face, green: +cfg.green, amber: +cfg.amber });
@@ -641,7 +647,7 @@ function ready() {
   $('lcBtn').classList.remove('hide');
   $('start').classList.add('hide'); $('hud').classList.remove('hide'); $('controls').classList.remove('hide'); $('gwrap').classList.remove('hide');
   setMsg('cam', null);
-  setMsg('aim', mode === 'file' ? 'Tap the centre of the bar end on the first frame, then press Play.' : 'Aim at the plate, then tap the centre of the bar end to lock on.');
+  setMsg('aim', (cfg.ref === 'sleeve' ? 'Tap the plate centre (for scale), then the very end of the bar sleeve.' : 'Tap the centre of the bar end on the plate to lock on.') + (mode === 'file' ? ' Then press Play.' : ''));
   resetSet(); if (!looping) { looping = true; loop(); }
 }
 $('playBtn').onclick = () => {
@@ -675,33 +681,80 @@ stage.addEventListener('pointerdown', e => {
   if (x < 0 || y < 0 || x > m.vw || y > m.vh) return;
   doLock(x, y);
 });
-function doLock(x, y) {
+// Track point: 'plate' = centre of the plate/end cap (one tap: scale and tracking from the plate).
+// 'sleeve' = tip of the bar sleeve sticking out past the plate: tap the plate once for scale,
+// then tap the sleeve tip, which is what gets tracked. Later taps only move the tip lock.
+let scaleTap = null;
+function measureAt(x, y) {
   const vw = vid.videoWidth, vh = vid.videoHeight, ms = Math.min(1, 640 / Math.max(vw, vh));
   meas.width = Math.round(vw * ms); meas.height = Math.round(vh * ms);
   mctx.drawImage(vid, 0, 0, meas.width, meas.height);
   const g = LG.toGray(mctx.getImageData(0, 0, meas.width, meas.height).data, meas.width, meas.height);
   const p = LG.measurePlate(g, meas.width, meas.height, x * ms, y * ms);
+  return p && { R: p.r / ms, cx: p.cx / ms, cy: p.cy / ms, ell: p.rx && p.ry ? Math.max(p.rx, p.ry) / Math.min(p.rx, p.ry) : 1 };
+}
+function doLock(x, y) {
+  if (cfg.ref === 'sleeve') {
+    const sc = lock && lock.ref === 'sleeve' ? { R: lock.R, cy: null, ell: lock.ell, keep: true } : scaleTap;
+    if (!sc) {
+      const p = measureAt(x, y);
+      if (!p) { setMsg('aim', 'Could not find the plate edge. Tap the centre of the plate (for scale).', 'b'); return; }
+      scaleTap = p; setMsg('aim', 'Plate measured. Now tap the very end of the bar sleeve.'); draw(); return;
+    }
+    scaleTap = null;
+    // template about 6 cm across around the tip: sleeve end (50 mm) plus a little background
+    lockTrack(x, y, sc.R * 0.24, sc.R, sc.cy == null ? null : y, sc.ell, 'sleeve', sc.keep ? null : sc);
+    return;
+  }
+  const p = measureAt(x, y);
   if (!p) { setMsg('aim', 'Could not find the plate edge there. Tap the centre of the bar end again, or move closer.', 'b'); return; }
-  const R = p.r / ms, cx = p.cx / ms, cy = p.cy / ms;
-  const k = Math.min(1, LG.RW / R);
+  lockTrack(p.cx, p.cy, p.R, p.R, p.cy, p.ell, 'plate');
+}
+function lockTrack(cx, cy, Rt, R, floorFromY, ell, ref, plate) {
+  const vw = vid.videoWidth, vh = vid.videoHeight, k = Math.min(1, LG.RW / Rt);
   work.width = Math.max(8, Math.round(vw * k)); work.height = Math.max(8, Math.round(vh * k));
   wctx.drawImage(vid, 0, 0, work.width, work.height);
   gray = LG.toGray(wctx.getImageData(0, 0, work.width, work.height).data, work.width, work.height, gray);
   tracker = new LG.Tracker();
-  if (!tracker.lock(gray, work.width, work.height, cx * k, cy * k, R * k)) { setMsg('aim', 'The plate is too close to the edge of the frame. Move the phone so the whole plate shows.', 'b'); tracker = null; return; }
-  lock = { R, k, adj: 1, ell: p.rx && p.ry ? Math.max(p.rx, p.ry) / Math.min(p.rx, p.ry) : 1 };
+  if (!tracker.lock(gray, work.width, work.height, cx * k, cy * k, Rt * k)) { setMsg('aim', 'Too close to the edge of the frame. Move the phone so the bar end is well inside the picture.', 'b'); tracker = null; return; }
+  const adj = lock && lock.ref === ref ? lock.adj : 1, old = lock;
+  lock = { R, Rt, k, adj, ell, ref };
+  // sleeve end: the plate is tracked too (big and robust); the tip is searched next to it
+  if (ref !== 'sleeve') ptrk = null;
+  else if (plate) {
+    const kp = Math.min(1, LG.RW / R); workP.width = Math.max(8, Math.round(vw * kp)); workP.height = Math.max(8, Math.round(vh * kp));
+    wpctx.drawImage(vid, 0, 0, workP.width, workP.height); grayP = LG.toGray(wpctx.getImageData(0, 0, workP.width, workP.height).data, workP.width, workP.height, grayP);
+    ptrk = new LG.Tracker(); if (!ptrk.lock(grayP, workP.width, workP.height, plate.cx * kp, plate.cy * kp, R * kp)) ptrk = null;
+    lock.kp = kp; lock.off = ptrk ? [cx - plate.cx, cy - plate.cy] : null;
+  } else if (ptrk && old) { lock.kp = old.kp; lock.off = [cx - ptrk.pos[0] / old.kp, cy - ptrk.pos[1] / old.kp]; }
   if (!sess || !sess.S.length) { sess = new LG.Session(sessCfg()); sess.sid = Date.now().toString(36); }
   if (!rec.on) recStart();
-  sess.setScale(R, +cfg.plate, cy);
+  // the bar axis (plate centre or sleeve tip) sits one plate radius above the floor at rest
+  sess.setScale(R * adj, +cfg.plate, floorFromY == null ? cy : floorFromY);
   sess.add(mediaT(), cx, cy, 2, vh);
   setupCheck();
   ['ringL', 'ringM', 'ringP'].forEach(id => $(id).classList.remove('hide'));
   draw();
 }
+function refIcon() {
+  const sl = cfg.ref === 'sleeve';
+  // plate centre: crosshair on the middle of a plate; sleeve end: crosshair on the tip of the bar past the plate
+  $('refBtn').innerHTML = sl
+    ? '<svg width="26" height="26" viewBox="0 0 26 26" fill="none" stroke="currentColor" stroke-width="2"><ellipse cx="9" cy="13" rx="4" ry="8"/><path d="M9 13h11"/><circle cx="20" cy="13" r="2.6" stroke="#ff8c00"/><path d="M20 6v4M20 16v4M24.5 13h-2" stroke="#ff8c00"/></svg>'
+    : '<svg width="26" height="26" viewBox="0 0 26 26" fill="none" stroke="currentColor" stroke-width="2"><circle cx="13" cy="13" r="9"/><circle cx="13" cy="13" r="2.6" stroke="#ff8c00"/><path d="M13 2v6M13 18v6M2 13h6M18 13h6" stroke="#ff8c00"/></svg>';
+  $('refBtn').setAttribute('aria-label', sl ? 'Track point: sleeve end. Tap for plate centre.' : 'Track point: plate centre. Tap for sleeve end.');
+}
+$('refBtn').onclick = () => {
+  cfg.ref = cfg.ref === 'sleeve' ? 'plate' : 'sleeve'; save(); refIcon(); scaleTap = null;
+  if (tracker) { tracker = null; lock = null; ['ringL', 'ringM', 'ringP'].forEach(id => $(id).classList.add('hide')); resetSet(true); }
+  setMsg('aim', cfg.ref === 'sleeve' ? 'Sleeve end: tap the centre of the plate once (for scale), then the very end of the bar.' : 'Plate centre: tap the centre of the bar end on the plate.');
+  draw();
+};
+refIcon();
 function setupCheck() {
   const mm = (cmPx() * 10).toFixed(1);
-  setMsg('aim', lock.R < 20 ? 'Plate is very small. Move the phone closer.' : `Plate found. 1 px = ${mm} mm. Floor set. ${mode === 'file' ? 'Press Play.' : 'Lift when ready.'}`, lock.R < 20 ? 'w' : 'g');
-  setMsg('ell', lock.ell > 1.1 ? 'Plate looks oval: the phone is not side-on. Turn the phone to face the plate.' : null, 'w');
+  setMsg('aim', lock.R < 20 ? 'Plate is very small. Move the phone closer.' : `${lock.ref === 'sleeve' ? 'Sleeve end locked.' : 'Plate found.'} 1 px = ${mm} mm. Floor set. ${mode === 'file' ? 'Press Play.' : 'Lift when ready.'}`, lock.R < 20 ? 'w' : 'g');
+  setMsg('ell', lock.ref !== 'sleeve' && lock.ell > 1.1 ? 'Plate looks oval: the phone is not side-on. Turn the phone to face the plate.' : null, 'w');
   clearTimeout(setupCheck.t); setupCheck.t = setTimeout(() => setMsg('aim', null), 6000);
 }
 function ringAdj(f) {
@@ -724,7 +777,21 @@ function onFrame(t) {
   if (tracker && sess && !$('res').style.display.includes('block') && !(mode === 'file' && vid.paused)) {
     wctx.drawImage(vid, 0, 0, work.width, work.height);
     gray = LG.toGray(wctx.getImageData(0, 0, work.width, work.height).data, work.width, work.height, gray);
-    const r = tracker.step(gray, work.width, work.height), k = lock.k;
+    const k = lock.k; let r;
+    if (ptrk && lock.off) {
+      wpctx.drawImage(vid, 0, 0, workP.width, workP.height);
+      grayP = LG.toGray(wpctx.getImageData(0, 0, workP.width, workP.height).data, workP.width, workP.height, grayP);
+      const rp = ptrk.step(grayP, workP.width, workP.height);
+      if (rp.q) {
+        const px = rp.x / lock.kp + lock.off[0], py = rp.y / lock.kp + lock.off[1];
+        tracker.pos = [px * k, py * k]; tracker.vel = [0, 0]; tracker.lostN = 0;
+        const rt = tracker.step(gray, work.width, work.height);
+        if (rt.q && rt.c >= 0.5 && Math.hypot(rt.x / k - px, rt.y / k - py) < lock.Rt * 0.8) {
+          r = rt; const ox = rt.x / k - rp.x / lock.kp, oy = rt.y / k - rp.y / lock.kp;
+          lock.off = [lock.off[0] * 0.8 + ox * 0.2, lock.off[1] * 0.8 + oy * 0.2];
+        } else { r = { x: px * k, y: py * k, q: 1, c: rt.c }; tracker.pos = [px * k, py * k]; }
+      } else r = tracker.step(gray, work.width, work.height);
+    } else r = tracker.step(gray, work.width, work.height);
     const last = sess.S[sess.S.length - 1];
     if (!last || t > last.t) { sess.add(t, r.x / k, r.y / k, r.q, vid.videoHeight); events(); grab(sess.S.length - 1); }
     else events();
@@ -871,6 +938,7 @@ function draw() {
     x.beginPath(); x.arc(cx, cy, r, 0, 7); x.moveTo(cx - r * 1.5, cy); x.lineTo(cx - r * 0.3, cy); x.moveTo(cx + r * 0.3, cy); x.lineTo(cx + r * 1.5, cy);
     x.moveTo(cx, cy - r * 1.5); x.lineTo(cx, cy - r * 0.3); x.moveTo(cx, cy + r * 0.3); x.lineTo(cx, cy + r * 1.5); x.stroke();
     x.beginPath(); x.arc(cx, cy, 3, 0, 7); x.fillStyle = '#fff'; x.fill();
+    if (scaleTap) { const [px, py] = map(scaleTap.cx, scaleTap.cy); x.strokeStyle = '#3fb6ff'; x.lineWidth = 2; x.setLineDash([6, 4]); x.beginPath(); x.arc(px, py, scaleTap.R * m.s, 0, 7); x.stroke(); x.setLineDash([]); }
     hud(); drawGraph(); return;
   }
   const S = sess.S, cm = sess.cm;
@@ -892,7 +960,7 @@ function draw() {
   const last = S[S.length - 1], lg = last && last.q ? last : [...S].reverse().find(s => s.q);
   if (lg) {
     const q = last.q, col = q === 2 ? '#3ccf7a' : q === 1 ? '#ffc53d' : '#8a95a3';
-    const [cx, cy] = map(lg.x, lg.y), Rp = lock.R * lock.adj * (tracker.sc || 1) * m.s, rc = Math.max(5, Rp * 50 / +cfg.plate);
+    const [cx, cy] = map(lg.x, lg.y), sl = lock.ref === 'sleeve', Rp = (sl ? lock.Rt * 1.15 : lock.R * lock.adj) * (tracker.sc || 1) * m.s, rc = Math.max(5, lock.R * lock.adj * (tracker.sc || 1) * m.s * 50 / +cfg.plate);
     x.strokeStyle = col; x.lineWidth = 2; x.setLineDash(q ? [] : [5, 5]);
     x.beginPath(); x.arc(cx, cy, Rp, 0, 7); x.stroke();
     x.beginPath(); x.arc(cx, cy, rc, 0, 7); x.stroke();
@@ -1055,15 +1123,16 @@ addEventListener('keydown', e => { if ($('res').style.display !== 'block') retur
 addEventListener('resize', () => { if ($('res').style.display === 'block') drawRes(); else draw(); });
 
 // ---------- settings ----------
-const F = { sPlate: 'plate', sHeight: 'height', sGreen: 'green', sAmber: 'amber', sFace: 'face', sRate: 'rate', sOld: 'old', sCam: 'cam', sName: 'name' };
+const F = { sPlate: 'plate', sHeight: 'height', sGreen: 'green', sAmber: 'amber', sFace: 'face', sRate: 'rate', sOld: 'old', sCam: 'cam', sName: 'name', sRef: 'ref' };
 $('setBtn').onclick = () => { for (const id in F) $(id).value = cfg[F[id]]; $('dlg').style.display = 'flex'; };
 $('sCancel').onclick = () => $('dlg').style.display = 'none';
 $('sSave').onclick = () => {
-  for (const id in F) { const v = $(id).value; cfg[F[id]] = ['face', 'cam', 'name'].includes(F[id]) ? v : v === '' ? '' : +v; }
+  for (const id in F) { const v = $(id).value; cfg[F[id]] = ['face', 'cam', 'name', 'ref'].includes(F[id]) ? v : v === '' ? '' : +v; }
   if (!(cfg.plate > 100)) cfg.plate = 450; save(); $('dlg').style.display = 'none';
   if (sess) { sess.cfg = sessCfg(); if (lock) ringAdj(1); }
   if (mode === 'file' && !vid.paused) vid.playbackRate = +cfg.rate;
   if (mode === 'cam' && stream && stream.cam !== cfg.cam) startCam();
+  if (lock && lock.ref !== cfg.ref) { cfg.ref = lock.ref; $('refBtn').click(); } else refIcon();
 };
 
 // ---------- set video for replay (kept in memory only) ----------

@@ -14,6 +14,7 @@ Video stays on the phone. Nothing is uploaded.
 
 - Installable (manifest + service worker; works offline after first visit).
 - Front/back camera switch.
+- Track point: plate centre, or the sleeve end (tap the plate once for scale, then the sleeve tip; the plate is tracked alongside and the tip is searched next to it).
 - Phase pictures: frames at set-up, lift-off, end of first pull, hip contact, full extension, max height, catch and recovery are kept in memory per rep.
 - Replay: the set video (recorded in memory with MediaRecorder; a test video uses the file) with the bar path drawn as it plays.
 - LIFTcode: the athlete's phone shares each finished rep (numbers, path, phase pictures) with a coach's phone peer-to-peer, the same way as WOD Code (Trystero over public Nostr relays). Add `?net=local` to test two tabs in one browser.
