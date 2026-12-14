@@ -111,7 +111,7 @@ th{color:var(--mut);font-weight:600}
 </head>
 <body>
 <header>
-  <div class="logo">LIFT<b>Grind</b> <small id="ver" title="App version">v0.6.0</small></div>
+  <div class="logo">LIFT<b>Grind</b> <small id="ver" title="App version">v0.7.0</small></div>
   <select id="lift" aria-label="Lift">
     <option value="clean">Clean</option><option value="pclean">Power clean</option><option value="hclean">Hang clean</option>
     <option value="snatch">Snatch</option><option value="psnatch">Power snatch</option><option value="hsnatch">Hang snatch</option>
@@ -216,6 +216,7 @@ th{color:var(--mut);font-weight:600}
   <label>Drift amber up to (cm)<input id="sAmber" type="number" inputmode="decimal" step="0.5"></label>
   <label>Lifter stands<select id="sFace"><option value="auto">Auto</option><option value="left">Left of bar</option><option value="right">Right of bar</option></select></label>
   <label>Track point<select id="sRef"><option value="plate">Plate centre</option><option value="sleeve">Sleeve end</option></select></label>
+  <label>Auto lock on the bar end<select id="sAuto"><option value="1">On</option><option value="0">Off (tap to lock)</option></select></label>
   <label>Body tracking<select id="sPose"><option value="lite">On (lite, fast)</option><option value="full">On (full, more exact)</option><option value="off">Off</option></select></label>
   <label>Camera<select id="sCam"><option value="environment">Back</option><option value="user">Front</option></select></label>
   <label>Test video speed<select id="sRate"><option value="1">Normal</option><option value="0.5">Half</option><option value="0.25">Quarter</option><option value="0.125">Eighth</option></select></label>
@@ -348,6 +349,67 @@ const LG = (() => {
       cx = fit.cx; cy = fit.cy;
     }
     return best;
+  }
+
+
+  // ---------- auto find: gradient circle Hough ----------
+  // Each strong edge votes for centres along its gradient line (both ways), for radii rMin..rMax.
+  // Peaks are checked for how much of the circle's rim has edges pointing at the centre.
+  function findCircles(g, w, h, opt) {
+    opt = opt || {};
+    const rMin = opt.rMin || Math.min(w, h) * 0.05, rMax = opt.rMax || Math.min(w, h) * 0.35;
+    const gx = new Float32Array(w * h), gy = new Float32Array(w * h), mag = new Float32Array(w * h);
+    let mmax = 0;
+    for (let y = 1; y < h - 1; y++) for (let x = 1; x < w - 1; x++) {
+      const i = y * w + x;
+      const a = g[i - w - 1], b = g[i - w], c = g[i - w + 1], d = g[i - 1], f = g[i + 1], k = g[i + w - 1], l = g[i + w], m = g[i + w + 1];
+      const X = (c + 2 * f + m) - (a + 2 * d + k), Y = (k + 2 * l + m) - (a + 2 * b + c);
+      gx[i] = X; gy[i] = Y; const v = Math.hypot(X, Y); mag[i] = v; if (v > mmax) mmax = v;
+    }
+    const th = Math.max(40, mmax * 0.15), acc = new Float32Array(w * h), E = [];
+    for (let y = 2; y < h - 2; y++) for (let x = 2; x < w - 2; x++) {
+      const i = y * w + x, v = mag[i]; if (v < th) continue;
+      const ux = gx[i] / v, uy = gy[i] / v; E.push(x, y, ux, uy);
+      for (const sg of [-1, 1]) for (let r = rMin; r <= rMax; r += 1) {
+        const cx = Math.round(x + sg * ux * r), cy = Math.round(y + sg * uy * r);
+        if (cx < 0 || cy < 0 || cx >= w || cy >= h) break;
+        acc[cy * w + cx] += 1 / r; // normalise: big circles have more edge pixels
+      }
+    }
+    // smooth 3x3 and take local maxima
+    const sm = new Float32Array(w * h);
+    for (let y = 1; y < h - 1; y++) for (let x = 1; x < w - 1; x++) { let t = 0; for (let dy = -1; dy <= 1; dy++) for (let dx = -1; dx <= 1; dx++) t += acc[(y + dy) * w + x + dx]; sm[y * w + x] = t; }
+    const pk = [];
+    for (let y = 2; y < h - 2; y++) for (let x = 2; x < w - 2; x++) {
+      const v = sm[y * w + x]; if (v <= 0) continue; let ok = true;
+      for (let dy = -2; dy <= 2 && ok; dy++) for (let dx = -2; dx <= 2; dx++) if ((dx || dy) && sm[(y + dy) * w + x + dx] > v) { ok = false; break; }
+      if (ok) pk.push([x, y, v]);
+    }
+    pk.sort((a, b) => b[2] - a[2]);
+    if (opt.debug) opt.debug.sm = sm, opt.debug.pk = pk;
+    const out = [], NB = 48, nE = E.length / 4;
+    for (const [cx, cy] of pk.slice(0, 25)) {
+      // radius histogram from edges whose gradient points along the radius
+      const hist = new Float32Array(Math.ceil(rMax) + 2);
+      for (let j = 0; j < nE; j++) {
+        const dx = E[4 * j] - cx, dy = E[4 * j + 1] - cy, d = Math.hypot(dx, dy); if (d < rMin || d > rMax) continue;
+        if (Math.abs((dx * E[4 * j + 2] + dy * E[4 * j + 3]) / d) > 0.9) hist[Math.round(d)] += 1 / d;
+      }
+      let br = 0, bv = 0; for (let r = Math.ceil(rMin); r < hist.length - 1; r++) { const v = hist[r - 1] + hist[r] + hist[r + 1]; if (v > bv) { bv = v; br = r; } }
+      if (!br) continue;
+      // rim coverage: share of angle bins with a matching edge
+      const bins = new Uint8Array(NB), tol = Math.max(1.5, br * 0.06);
+      for (let j = 0; j < nE; j++) {
+        const dx = E[4 * j] - cx, dy = E[4 * j + 1] - cy, d = Math.hypot(dx, dy);
+        if (Math.abs(d - br) > tol || Math.abs((dx * E[4 * j + 2] + dy * E[4 * j + 3]) / d) < 0.85) continue;
+        bins[Math.floor((Math.atan2(dy, dx) + Math.PI) / (2 * Math.PI) * NB) % NB] = 1;
+      }
+      let cov = 0; for (const b of bins) cov += b;
+      out.push({ cx, cy, r: br, cov: cov / NB });
+    }
+    // drop near-duplicates (keep the better covered)
+    out.sort((a, b) => b.cov - a.cov);
+    return out.filter((c, i) => !out.slice(0, i).some(o => Math.hypot(o.cx - c.cx, o.cy - c.cy) < Math.min(o.r, c.r) * 0.5 && Math.abs(o.r - c.r) < Math.max(o.r, c.r) * 0.3));
   }
 
   // ---------- template tracker ----------
@@ -633,7 +695,7 @@ const LG = (() => {
     }
     return 'Set-up';
   };
-  return { toGray, measurePlate, Tracker, Session, RW, median, nccAt };
+  return { toGray, measurePlate, findCircles, Tracker, Session, RW, median, nccAt };
 })();
 if (typeof module !== 'undefined') module.exports = LG;
 
@@ -644,7 +706,7 @@ const $ = id => document.getElementById(id);
 const vid = $('vid'), ov = $('ov'), stage = $('stage');
 const COLS = ['#ff8c00', '#3fb6ff', '#3ccf7a', '#ffc53d', '#ff6b9a', '#b388ff'];
 const LIFTS = { clean: 'Clean', pclean: 'Power clean', hclean: 'Hang clean', snatch: 'Snatch', psnatch: 'Power snatch', hsnatch: 'Hang snatch' };
-const DEF = { plate: 450, height: '', green: 5, amber: 10, face: 'auto', rate: 0.5, old: 1, lift: 'clean', cam: 'environment', name: '', ref: 'plate', pose: 'lite' };
+const DEF = { plate: 450, height: '', green: 5, amber: 10, face: 'auto', rate: 0.5, old: 1, lift: 'clean', cam: 'environment', name: '', ref: 'plate', pose: 'lite', auto: '1' };
 let cfg = Object.assign({}, DEF);
 try { Object.assign(cfg, JSON.parse(localStorage.getItem('liftgrind.v1') || '{}')); } catch (e) {}
 const save = () => { try { localStorage.setItem('liftgrind.v1', JSON.stringify(cfg)); } catch (e) {} };
@@ -743,12 +805,71 @@ function vrect() {
 }
 const cmPx = () => sess ? sess.cm : 0;
 
+
+// ---------- auto lock ----------
+// Uses the body model to know where to look and how big the plate should be: with the bar at rest,
+// the plate centre is near the hands (or a plate radius above the feet), and a 45 cm plate is about
+// half the length of the lifter's leg (thigh + shin). Circle candidates there are measured like a tap,
+// and the same plate has to be found twice in a row before it locks. A tap always overrides.
+const AUTO = { last: 0, prev: null, busy: false, hits: 0 };
+function autoTick() {
+  if (cfg.auto !== '1' || !mode || tracker || scaleTap || !vid.videoWidth || AUTO.busy) return;
+  if (!PL.lm) { if (cfg.pose === 'off') setMsg('auto', null); return; }
+  if ($('res').style.display === 'block' || $('tour').style.display === 'flex') return;
+  const now = performance.now(); if (now - AUTO.last < 700) return; AUTO.last = now;
+  AUTO.busy = true;
+  try { autoFind(); } catch (e) { console.warn('auto lock', e); }
+  AUTO.busy = false;
+}
+function autoFind() {
+  const vw = vid.videoWidth, vh = vid.videoHeight;
+  PL.ts += 1; let res; try { res = PL.lm.detectForVideo(vid, PL.ts); } catch (e) { return; }
+  const L = res && res.landmarks && res.landmarks[0];
+  if (!L) { AUTO.prev = null; setMsg('auto', 'Looking for the lifter and the bar… (or tap the bar end)'); return; }
+  const vis = sd => SIDE[sd].reduce((a, i) => a + (L[i].visibility || 0), 0);
+  const ids = SIDE[vis(0) >= vis(1) ? 0 : 1], P = ids.map(i => [L[i].x * vw, L[i].y * vh]);
+  const [, , wr, hip, kn, an] = P, d = (a, b) => Math.hypot(a[0] - b[0], a[1] - b[1]);
+  const leg = d(hip, kn) + d(kn, an); if (leg < 20) return;
+  // plate radius / leg length: 22.5 cm over ~45 % of body height for thigh+shin; editable plate size
+  const H = +cfg.height || 175, rExp = (+cfg.plate / 20) / (0.5 * H) * leg;
+  const yHand = wr[1], yFloor = an[1] - rExp;
+  // the near plate is closer to the camera than the lifter, so it can look up to ~3x bigger when filmed from close
+  const roi = { x0: wr[0] - 4 * rExp, x1: wr[0] + 4 * rExp, y0: Math.min(yHand, yFloor) - 1.5 * rExp, y1: Math.max(yHand, an[1]) + 1.5 * rExp };
+  const ms = Math.min(1, 640 / Math.max(vw, vh));
+  meas.width = Math.round(vw * ms); meas.height = Math.round(vh * ms);
+  mctx.drawImage(vid, 0, 0, meas.width, meas.height);
+  const g = LG.toGray(mctx.getImageData(0, 0, meas.width, meas.height).data, meas.width, meas.height);
+  const k = 3, w2 = Math.floor(meas.width / k), h2 = Math.floor(meas.height / k), g2 = new Float32Array(w2 * h2);
+  for (let y = 0; y < h2; y++) for (let x = 0; x < w2; x++) { let t = 0; for (let dy = 0; dy < k; dy++) for (let dx = 0; dx < k; dx++) t += g[(y * k + dy) * meas.width + x * k + dx]; g2[y * w2 + x] = t / (k * k); }
+  const sc = ms / k, D = {};
+  LG.findCircles(g2, w2, h2, { rMin: Math.max(3, rExp * 0.7 * sc), rMax: rExp * 3.2 * sc, debug: D });
+  const cands = D.pk.map(p => [p[0] / sc, p[1] / sc]).filter(([x, y]) => x > roi.x0 && x < roi.x1 && y > roi.y0 && y < roi.y1).slice(0, 10);
+  let best = null;
+  for (const [x, y] of cands) {
+    const m = LG.measurePlate(g, meas.width, meas.height, x * ms, y * ms); if (!m) continue;
+    const r = m.r / ms, cx = m.cx / ms, cy = m.cy / ms;
+    if (r < rExp * 0.7 || r > rExp * 3.2 || m.support < 0.45 || cx < roi.x0 || cx > roi.x1 || cy < roi.y0 || cy > roi.y1) continue;
+    const score = m.support + 0.15 * Math.log(r / rExp); // the near plate is the biggest round thing there
+    if (!best || score > best.score) best = { x: cx, y: cy, r, score };
+  }
+  if (!best) { AUTO.prev = null; AUTO.hits = 0; setMsg('auto', 'Looking for the bar end… (or tap it)'); return; }
+  const same = AUTO.prev && Math.hypot(best.x - AUTO.prev.x, best.y - AUTO.prev.y) < best.r * 0.25 && Math.abs(best.r / AUTO.prev.r - 1) < 0.2;
+  AUTO.hits = same ? AUTO.hits + 1 : 1; AUTO.prev = best;
+  AUTO.cand = best; draw();
+  if (AUTO.hits < 2) { setMsg('auto', 'Bar end found, checking…'); return; }
+  AUTO.prev = null; AUTO.hits = 0; AUTO.cand = null; setMsg('auto', null);
+  doLock(best.x, best.y);
+  if (tracker) setMsg('aim', 'Locked on automatically. Tap the bar end if the crosshair is not on it.' + (mode === 'file' ? ' Then press Play.' : ''));
+}
+setInterval(autoTick, 250);
+
 // ---------- lock on ----------
 stage.addEventListener('pointerdown', e => {
   if (!mode || !vid.videoWidth || e.target.closest('button')) return;
   const r = stage.getBoundingClientRect(), m = vrect();
   const x = (e.clientX - r.left - m.ox) / m.s, y = (e.clientY - r.top - m.oy) / m.s;
   if (x < 0 || y < 0 || x > m.vw || y > m.vh) return;
+  AUTO.prev = null; AUTO.cand = null; AUTO.hits = 0; setMsg('auto', null);
   doLock(x, y);
 });
 // Track point: 'plate' = centre of the plate/end cap (one tap: scale and tracking from the plate).
@@ -1148,6 +1269,7 @@ function draw() {
     x.beginPath(); x.arc(cx, cy, r, 0, 7); x.moveTo(cx - r * 1.5, cy); x.lineTo(cx - r * 0.3, cy); x.moveTo(cx + r * 0.3, cy); x.lineTo(cx + r * 1.5, cy);
     x.moveTo(cx, cy - r * 1.5); x.lineTo(cx, cy - r * 0.3); x.moveTo(cx, cy + r * 0.3); x.lineTo(cx, cy + r * 1.5); x.stroke();
     x.beginPath(); x.arc(cx, cy, 3, 0, 7); x.fillStyle = '#fff'; x.fill();
+    if (AUTO.cand) { const [px, py] = map(AUTO.cand.x, AUTO.cand.y); x.strokeStyle = '#ffc53d'; x.lineWidth = 2; x.setLineDash([4, 4]); x.beginPath(); x.arc(px, py, AUTO.cand.r * m.s, 0, 7); x.stroke(); x.setLineDash([]); }
     if (scaleTap) { const [px, py] = map(scaleTap.cx, scaleTap.cy); x.strokeStyle = '#3fb6ff'; x.lineWidth = 2; x.setLineDash([6, 4]); x.beginPath(); x.arc(px, py, scaleTap.R * m.s, 0, 7); x.stroke(); x.setLineDash([]); }
     hud(); drawGraph(); return;
   }
@@ -1344,7 +1466,7 @@ addEventListener('keydown', e => { if ($('res').style.display !== 'block') retur
 addEventListener('resize', () => { if ($('res').style.display === 'block') drawRes(); else draw(); });
 
 // ---------- settings ----------
-const F = { sPlate: 'plate', sHeight: 'height', sGreen: 'green', sAmber: 'amber', sFace: 'face', sRate: 'rate', sOld: 'old', sCam: 'cam', sName: 'name', sRef: 'ref', sPose: 'pose' };
+const F = { sPlate: 'plate', sHeight: 'height', sGreen: 'green', sAmber: 'amber', sFace: 'face', sRate: 'rate', sOld: 'old', sCam: 'cam', sName: 'name', sRef: 'ref', sPose: 'pose', sAuto: 'auto' };
 $('setBtn').onclick = () => { for (const id in F) $(id).value = cfg[F[id]]; $('dlg').style.display = 'flex'; };
 $('sCancel').onclick = () => $('dlg').style.display = 'none';
 $('sSave').onclick = () => {
@@ -1581,7 +1703,7 @@ draw();
       pic: sv(`<path d="M100 115 C 92 90, 110 60, 104 35 C 100 22, 96 22, 98 30" stroke="${O}" stroke-width="4"/><path d="M100 118V12" stroke="${M}" stroke-dasharray="5 6" stroke-width="2"/>${plate(100, 115, 12)}`) },
     { t: 'Set up the phone', p: 'Put the phone on a tripod <b>side-on</b> to the bar, with the lens at <b>hip height</b> and level. Step back <b>3–4 m</b> so the bar stays in the picture overhead. Use the camera button to switch between the front and back camera.',
       pic: sv(`<rect x="22" y="38" width="26" height="44" rx="5" stroke="${B}"/><path d="M35 82v30M35 96l-12 18M35 96l12 18" stroke="${M}"/><path d="M52 60h52" stroke="${B}" stroke-dasharray="5 6" stroke-width="2"/>${plate(140, 92, 22)}<path d="M120 92h44" stroke="${M}"/><text x="70" y="52" fill="${M}" stroke="none" font-size="13" font-family="system-ui">3–4 m</text>`) },
-    { t: 'Tap the bar end to lock on', p: 'With the bar on the floor, <b>tap the centre of the end cap</b>. The crosshair and rings lock on and follow it. Green rings mean good tracking, amber means unsure, grey means lost. Tap again any time to re-lock.',
+    { t: 'Lock on to the bar end', p: 'With the bar on the floor and you in the set-up, LIFTGrind <b>finds the plate by itself</b> (a dashed yellow ring shows what it found) and locks on. Or <b>tap the centre of the end cap</b> yourself. The crosshair and rings follow it. Green rings mean good tracking, amber means unsure, grey means lost. Tap again any time to re-lock.',
       pic: sv(`${plate(100, 65, 48)}${cross(100, 65, 20, G)}<path d="M150 110l-14-14" stroke="${O}"/><circle cx="133" cy="93" r="4" fill="${O}" stroke="none"/>`) },
     { t: 'Plate centre or sleeve end', p: 'Filming at an angle? Use the <b>track point</b> button to switch to the <b>sleeve end</b>. Tap the plate centre first (for scale), then the very tip of the sleeve.',
       pic: sv(`<ellipse cx="80" cy="65" rx="22" ry="48" stroke="${M}"/><path d="M80 65h70" stroke="${M}" stroke-width="8"/>${cross(156, 65, 12, O)}`) },

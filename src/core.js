@@ -111,6 +111,67 @@ const LG = (() => {
     return best;
   }
 
+
+  // ---------- auto find: gradient circle Hough ----------
+  // Each strong edge votes for centres along its gradient line (both ways), for radii rMin..rMax.
+  // Peaks are checked for how much of the circle's rim has edges pointing at the centre.
+  function findCircles(g, w, h, opt) {
+    opt = opt || {};
+    const rMin = opt.rMin || Math.min(w, h) * 0.05, rMax = opt.rMax || Math.min(w, h) * 0.35;
+    const gx = new Float32Array(w * h), gy = new Float32Array(w * h), mag = new Float32Array(w * h);
+    let mmax = 0;
+    for (let y = 1; y < h - 1; y++) for (let x = 1; x < w - 1; x++) {
+      const i = y * w + x;
+      const a = g[i - w - 1], b = g[i - w], c = g[i - w + 1], d = g[i - 1], f = g[i + 1], k = g[i + w - 1], l = g[i + w], m = g[i + w + 1];
+      const X = (c + 2 * f + m) - (a + 2 * d + k), Y = (k + 2 * l + m) - (a + 2 * b + c);
+      gx[i] = X; gy[i] = Y; const v = Math.hypot(X, Y); mag[i] = v; if (v > mmax) mmax = v;
+    }
+    const th = Math.max(40, mmax * 0.15), acc = new Float32Array(w * h), E = [];
+    for (let y = 2; y < h - 2; y++) for (let x = 2; x < w - 2; x++) {
+      const i = y * w + x, v = mag[i]; if (v < th) continue;
+      const ux = gx[i] / v, uy = gy[i] / v; E.push(x, y, ux, uy);
+      for (const sg of [-1, 1]) for (let r = rMin; r <= rMax; r += 1) {
+        const cx = Math.round(x + sg * ux * r), cy = Math.round(y + sg * uy * r);
+        if (cx < 0 || cy < 0 || cx >= w || cy >= h) break;
+        acc[cy * w + cx] += 1 / r; // normalise: big circles have more edge pixels
+      }
+    }
+    // smooth 3x3 and take local maxima
+    const sm = new Float32Array(w * h);
+    for (let y = 1; y < h - 1; y++) for (let x = 1; x < w - 1; x++) { let t = 0; for (let dy = -1; dy <= 1; dy++) for (let dx = -1; dx <= 1; dx++) t += acc[(y + dy) * w + x + dx]; sm[y * w + x] = t; }
+    const pk = [];
+    for (let y = 2; y < h - 2; y++) for (let x = 2; x < w - 2; x++) {
+      const v = sm[y * w + x]; if (v <= 0) continue; let ok = true;
+      for (let dy = -2; dy <= 2 && ok; dy++) for (let dx = -2; dx <= 2; dx++) if ((dx || dy) && sm[(y + dy) * w + x + dx] > v) { ok = false; break; }
+      if (ok) pk.push([x, y, v]);
+    }
+    pk.sort((a, b) => b[2] - a[2]);
+    if (opt.debug) opt.debug.sm = sm, opt.debug.pk = pk;
+    const out = [], NB = 48, nE = E.length / 4;
+    for (const [cx, cy] of pk.slice(0, 25)) {
+      // radius histogram from edges whose gradient points along the radius
+      const hist = new Float32Array(Math.ceil(rMax) + 2);
+      for (let j = 0; j < nE; j++) {
+        const dx = E[4 * j] - cx, dy = E[4 * j + 1] - cy, d = Math.hypot(dx, dy); if (d < rMin || d > rMax) continue;
+        if (Math.abs((dx * E[4 * j + 2] + dy * E[4 * j + 3]) / d) > 0.9) hist[Math.round(d)] += 1 / d;
+      }
+      let br = 0, bv = 0; for (let r = Math.ceil(rMin); r < hist.length - 1; r++) { const v = hist[r - 1] + hist[r] + hist[r + 1]; if (v > bv) { bv = v; br = r; } }
+      if (!br) continue;
+      // rim coverage: share of angle bins with a matching edge
+      const bins = new Uint8Array(NB), tol = Math.max(1.5, br * 0.06);
+      for (let j = 0; j < nE; j++) {
+        const dx = E[4 * j] - cx, dy = E[4 * j + 1] - cy, d = Math.hypot(dx, dy);
+        if (Math.abs(d - br) > tol || Math.abs((dx * E[4 * j + 2] + dy * E[4 * j + 3]) / d) < 0.85) continue;
+        bins[Math.floor((Math.atan2(dy, dx) + Math.PI) / (2 * Math.PI) * NB) % NB] = 1;
+      }
+      let cov = 0; for (const b of bins) cov += b;
+      out.push({ cx, cy, r: br, cov: cov / NB });
+    }
+    // drop near-duplicates (keep the better covered)
+    out.sort((a, b) => b.cov - a.cov);
+    return out.filter((c, i) => !out.slice(0, i).some(o => Math.hypot(o.cx - c.cx, o.cy - c.cy) < Math.min(o.r, c.r) * 0.5 && Math.abs(o.r - c.r) < Math.max(o.r, c.r) * 0.3));
+  }
+
   // ---------- template tracker ----------
   function makeTemplate(g, w, h, cx, cy, R) {
     const rt = R * 1.15, off = [], wt = [];
@@ -394,6 +455,6 @@ const LG = (() => {
     }
     return 'Set-up';
   };
-  return { toGray, measurePlate, Tracker, Session, RW, median, nccAt };
+  return { toGray, measurePlate, findCircles, Tracker, Session, RW, median, nccAt };
 })();
 if (typeof module !== 'undefined') module.exports = LG;
