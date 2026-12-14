@@ -23,3 +23,4 @@ Video stays on the phone. Nothing is uploaded.
   - Clean: elbow turnover time (peak bar speed to upper arm ≥70° forward), peak elbow speed (°/s), rack elbows high/low (upper arm ≥75°).
   - Snatch: time to lockout, press-out check.
   - All lifts: catch position (squat/power from hip vs knee height), depth, torso angle.
+- Speed and frame stepping: test video has ◀| |▶ frame buttons and a speed button (1×, ½×, ¼×, ⅛×); stepping back only shows the picture, frames are analysed once in order. Replay has the same speeds plus Frame buttons and a frame counter (coach replay too). Arrow keys step on a computer.
