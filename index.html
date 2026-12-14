@@ -118,7 +118,7 @@ th{color:var(--mut);font-weight:600}
 </head>
 <body>
 <header>
-  <div class="logo">LIFT<b>Grind</b> <small id="ver" title="App version">v0.11.0</small></div>
+  <div class="logo">LIFT<b>Grind</b> <small id="ver" title="App version">v0.11.1</small></div>
   <select id="lift" aria-label="Lift">
     <option value="clean">Clean</option><option value="pclean">Power clean</option><option value="hclean">Hang clean</option>
     <option value="snatch">Snatch</option><option value="psnatch">Power snatch</option><option value="hsnatch">Hang snatch</option>
@@ -2032,41 +2032,47 @@ if ('serviceWorker' in navigator && (location.protocol === 'https:' || location.
 // Accuracy over speed: every frame is visited in order (seek, wait for that frame, track it, run the
 // body model on it and wait for the answer), so nothing is skipped however slow the phone is.
 // A notice (sound, vibration and, when the app is in the background, a system notification) says when it is done.
-const ANA = { on: false, stop: false };
+const ANA = { on: false, stop: false, run: 0 };
+// Never waits forever: some phones skip the frame callback or 'seeked' for some videos.
+const within = (pr, ms, fallback) => Promise.race([pr, new Promise(res => setTimeout(() => res(fallback), ms))]);
 function seekFrame(t) {
-  return new Promise(res => {
+  return within(new Promise(res => {
     let done = false; const fin = mt => { if (!done) { done = true; res(mt); } };
     if (hasRVFC) vid.requestVideoFrameCallback((now, meta) => fin(meta.mediaTime));
-    vid.addEventListener('seeked', () => setTimeout(() => fin(vid.currentTime), hasRVFC ? 250 : 30), { once: true });
+    vid.addEventListener('seeked', () => setTimeout(() => fin(vid.currentTime), hasRVFC ? 120 : 30), { once: true });
     vid.currentTime = t;
-  });
+  }), 2000, null).then(mt => mt == null ? (vid.readyState >= 2 ? vid.currentTime : null) : mt);
 }
 async function analyseAll() {
   if (mode !== 'file' || !vid.duration || ANA.on) return;
   if (!tracker) { setMsg('aim', 'Lock on first: tap the bar end (or use the ring) on the first frame, then press Analyse.', 'b'); return; }
   try { if (window.Notification && Notification.permission === 'default') Notification.requestPermission(); } catch (e) {}
-  vid.pause(); ANA.on = true; ANA.stop = false; setMsg('aim', null);
+  vid.pause(); ANA.on = true; ANA.stop = false; setMsg('aim', null); const run = ++ANA.run; let poseFails = 0, seekFails = 0;
   $('ana').classList.remove('hide'); $('anaBtn').disabled = true; $('playBtn').disabled = true;
   const t0 = performance.now(), dur = vid.duration, step = 1 / 60;
   let t = vid.currentTime, last = sess.S.length ? sess.S[sess.S.length - 1].t : -1, n = 0;
-  while (!ANA.stop && t < dur - 0.001) {
+  while (!ANA.stop && run === ANA.run && t < dur - 0.001) {
     t = Math.min(dur, t + step);
-    let mt; try { mt = await seekFrame(t); } catch (e) { break; }
+    let mt; try { mt = await seekFrame(t); } catch (e) { mt = null; }
+    if (ANA.stop || run !== ANA.run) break;
+    if (mt == null) { if (++seekFails > 20) break; continue; } seekFails = 0;
     if (mt <= last + 0.001) continue; // same picture as before (30 fps video stepped at 60)
     last = mt; n++;
     try { onFrame(mt, true); } catch (e) { console.warn('analyse frame', e); }
     // body model on this very frame, waited for
     const s = sess && sess.S[sess.S.length - 1];
-    if (PL.lm && cfg.pose !== 'off' && s && s.t === mt) {
+    if (PL.lm && cfg.pose !== 'off' && s && s.t === mt && poseFails < 3) {
       PL.busy = true; PL.ts = Math.max(PL.ts + 1, Math.round(mt * 1000));
-      try { const d = await PL.lm.detect(PL.ts); applyPose(s, d.L, d.W); } catch (e) {}
+      try { const d = await within(PL.lm.detect(PL.ts), 3000, null); if (d) { applyPose(s, d.L, d.W); poseFails = 0; } else poseFails++; } catch (e) { poseFails++; }
       PL.busy = false;
+      if (poseFails >= 3) setMsg('pose', 'Body model is not answering on this phone: analysing the bar only.', 'w');
     }
     const f = t / dur, el = (performance.now() - t0) / 1000;
     $('anaBar').firstChild.style.width = (f * 100).toFixed(1) + '%';
     $('anaT').textContent = `Analysing… ${Math.round(f * 100)}%`;
     $('anaS').textContent = `${n} frames · ${sess ? sess.reps.length : 0} reps so far` + (f > 0.05 ? ` · about ${Math.max(1, Math.round(el / f - el))} s left` : '');
   }
+  if (run !== ANA.run) return; // cancelled: the UI is already back
   ANA.on = false; $('anaBtn').disabled = false; $('playBtn').disabled = false;
   if (ANA.stop) { $('ana').classList.add('hide'); return; }
   $('anaT').textContent = 'Analysis done'; $('anaBar').firstChild.style.width = '100%';
@@ -2091,12 +2097,13 @@ function anaNotify(nr) {
   } catch (e) {}
 }
 $('anaBtn').onclick = analyseAll;
-$('anaStop').onclick = () => { ANA.stop = true; };
+// Cancel works at once, even while a frame is still being waited for
+$('anaStop').onclick = () => { ANA.stop = true; ANA.run++; ANA.on = false; PL.busy = false; $('ana').classList.add('hide'); $('anaBtn').disabled = false; $('playBtn').disabled = false; setMsg('aim', 'Analysis cancelled. The frames done so far are kept; press ⏮ to start over.'); };
 
 // ---------- new version notice ----------
 // Checks version.json (never cached) on start, when the app comes back to the screen, and every 10 min.
 // A newer number shows a bar with Reload: it updates the offline copy and reloads once.
-const APP_VERSION = '0.11.0';
+const APP_VERSION = '0.11.1';
 const newer = (a, b) => { const x = a.split('.').map(Number), y = b.split('.').map(Number); for (let i = 0; i < 3; i++) if ((x[i] || 0) !== (y[i] || 0)) return (x[i] || 0) > (y[i] || 0); return false; };
 let verSeen = '';
 async function checkVersion() {
