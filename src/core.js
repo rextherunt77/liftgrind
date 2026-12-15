@@ -442,6 +442,13 @@ const LG = (() => {
   Session.prototype._finish = function (catchIdx) {
     const r = this.rep; r.catchIdx = catchIdx; this.state = 'recover'; this.rep = null;
     if (!r.peakOut && r.maxH - r.h0 < 20) { for (const s of this.S) if (s.rep === r.n) s.rep = 0; return; } // too small to be a lift
+    // a pull to the hips (deadlift up to the hang start) never reaches the shoulders: not a rep. The
+    // standing position it ended in is the start of the next lift (e.g. the dip of a hang clean).
+    const top = (this.cfg.bodyH || 175) * 0.6;
+    if (!r.peakOut && r.maxH < top) {
+      for (const s of this.S) if (s.rep === r.n) s.rep = 0;
+      const m = this.S[r.maxIdx]; this.state = 'armed'; this.rest = { i: r.maxIdx, x: m.x, h: m.h, t: m.t }; return;
+    }
     for (let k = catchIdx + 1; k < this.S.length; k++) this.S[k].rep = 0;
     Object.assign(r, this.metrics(r));
     this.reps.push(r); this.events.push({ type: 'rep', rep: r });

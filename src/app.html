@@ -287,7 +287,7 @@ let work = document.createElement('canvas'), wctx = work.getContext('2d', { will
 let workP = document.createElement('canvas'), wpctx = workP.getContext('2d', { willReadFrequently: true }), grayP = null, ptrk = null;
 let meas = document.createElement('canvas'), mctx = meas.getContext('2d', { willReadFrequently: true });
 let gray = null, lastT = -1, cardTimer = 0, tilt = null, msgs = {};
-const sessCfg = () => ({ face: cfg.face, green: +cfg.green, amber: +cfg.amber, hang: /^h/.test(cfg.lift) });
+const sessCfg = () => ({ face: cfg.face, green: +cfg.green, amber: +cfg.amber, hang: /^h/.test(cfg.lift), bodyH: +cfg.height || 175 });
 
 // ---------- messages ----------
 function setMsg(key, text, cls) { if (text) msgs[key] = { text, cls }; else delete msgs[key]; renderMsgs(); }

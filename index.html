@@ -118,7 +118,7 @@ th{color:var(--mut);font-weight:600}
 </head>
 <body>
 <header>
-  <div class="logo">LIFT<b>Grind</b> <small id="ver" title="App version">v0.15.2</small></div>
+  <div class="logo">LIFT<b>Grind</b> <small id="ver" title="App version">v0.15.3</small></div>
   <select id="lift" aria-label="Lift">
     <option value="clean">Clean</option><option value="pclean">Power clean</option><option value="hclean">Hang clean</option>
     <option value="snatch">Snatch</option><option value="psnatch">Power snatch</option><option value="hsnatch">Hang snatch</option>
@@ -709,6 +709,13 @@ const LG = (() => {
   Session.prototype._finish = function (catchIdx) {
     const r = this.rep; r.catchIdx = catchIdx; this.state = 'recover'; this.rep = null;
     if (!r.peakOut && r.maxH - r.h0 < 20) { for (const s of this.S) if (s.rep === r.n) s.rep = 0; return; } // too small to be a lift
+    // a pull to the hips (deadlift up to the hang start) never reaches the shoulders: not a rep. The
+    // standing position it ended in is the start of the next lift (e.g. the dip of a hang clean).
+    const top = (this.cfg.bodyH || 175) * 0.6;
+    if (!r.peakOut && r.maxH < top) {
+      for (const s of this.S) if (s.rep === r.n) s.rep = 0;
+      const m = this.S[r.maxIdx]; this.state = 'armed'; this.rest = { i: r.maxIdx, x: m.x, h: m.h, t: m.t }; return;
+    }
     for (let k = catchIdx + 1; k < this.S.length; k++) this.S[k].rep = 0;
     Object.assign(r, this.metrics(r));
     this.reps.push(r); this.events.push({ type: 'rep', rep: r });
@@ -796,7 +803,7 @@ let work = document.createElement('canvas'), wctx = work.getContext('2d', { will
 let workP = document.createElement('canvas'), wpctx = workP.getContext('2d', { willReadFrequently: true }), grayP = null, ptrk = null;
 let meas = document.createElement('canvas'), mctx = meas.getContext('2d', { willReadFrequently: true });
 let gray = null, lastT = -1, cardTimer = 0, tilt = null, msgs = {};
-const sessCfg = () => ({ face: cfg.face, green: +cfg.green, amber: +cfg.amber, hang: /^h/.test(cfg.lift) });
+const sessCfg = () => ({ face: cfg.face, green: +cfg.green, amber: +cfg.amber, hang: /^h/.test(cfg.lift), bodyH: +cfg.height || 175 });
 
 // ---------- messages ----------
 function setMsg(key, text, cls) { if (text) msgs[key] = { text, cls }; else delete msgs[key]; renderMsgs(); }
@@ -2710,7 +2717,7 @@ $('anaStop').onclick = () => { ANA.stop = true; ANA.run++; ANA.on = false; PL.bu
 // ---------- new version notice ----------
 // Checks version.json (never cached) on start, when the app comes back to the screen, and every 10 min.
 // A newer number shows a bar with Reload: it updates the offline copy and reloads once.
-const APP_VERSION = '0.15.2';
+const APP_VERSION = '0.15.3';
 const newer = (a, b) => { const x = a.split('.').map(Number), y = b.split('.').map(Number); for (let i = 0; i < 3; i++) if ((x[i] || 0) !== (y[i] || 0)) return (x[i] || 0) > (y[i] || 0); return false; };
 let verSeen = '';
 async function checkVersion() {
