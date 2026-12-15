@@ -59,3 +59,8 @@ Video stays on the phone. Nothing is uploaded.
 - Analyse (and the checking and body passes) play through the video and pause on each frame while it is worked on, instead of seeking to each frame. Phones seek slowly (each seek decodes from the last key frame) and some seeks never finish, which made Analyse stall. If a phone gives no frame callback, it falls back to seeking. Twice as fast on the test computer.
 - The body model is not loaded or run unless asked: "Add body analysis" after the bar loads it. Live skeleton while filming/playing is a separate setting, off by default.
 - The video's end no longer opens the results in the middle of an analysis.
+
+## 0.15.2 – coloured end cap
+- At lock, the end cap's colour is read from the plate centre (grey or black caps are ignored) and named in the message ("End cap colour: purple").
+- The checking pass looks for a blob of that colour near the bar every frame. Where both are seen it learns where the cap sits relative to the plate centre (it moves off-centre when the camera sees the sleeve at an angle); where the plate edge is unclear (fast catch, partly out of frame) the cap gives the plate centre.
+- Test clips: the hang clean's catch is now tracked through; on the old clip the bar overhead (plate half out of frame) is now followed.

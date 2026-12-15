@@ -979,7 +979,16 @@ $('refBtn').onclick = () => {
 refIcon();
 function setupCheck() {
   const mm = (cmPx() * 10).toFixed(1);
-  setMsg('aim', lock.R < 20 ? 'Plate is very small. Move the phone closer.' : `${lock.ref === 'sleeve' ? 'Sleeve end locked.' : 'Plate found.'} 1 px = ${mm} mm. Floor set. ${mode === 'file' ? 'Press Play.' : 'Lift when ready.'}`, lock.R < 20 ? 'w' : 'g');
+  // a coloured end cap helps find the bar centre again in Analyse
+  lock.cap = null;
+  const S0 = sess && sess.S[sess.S.length - 1];
+  if (S0) try {
+    const ms = Math.min(1, 640 / Math.max(vid.videoWidth, vid.videoHeight)); meas.width = Math.round(vid.videoWidth * ms); meas.height = Math.round(vid.videoHeight * ms);
+    mctx.drawImage(vid, 0, 0, meas.width, meas.height);
+    const c = lock.ref === 'plate' ? capColour(mctx.getImageData(0, 0, meas.width, meas.height).data, meas.width, meas.height, S0.x * ms, S0.y * ms, Math.max(3, lock.Rt * 0.25 * ms)) : null;
+    if (c) { c.size = Math.PI * (lock.Rt * 0.2 * ms) ** 2; lock.cap = c; }
+  } catch (e) {}
+  setMsg('aim', lock.R < 20 ? 'Plate is very small. Move the phone closer.' : `${lock.ref === 'sleeve' ? 'Sleeve end locked.' : 'Plate found.'} 1 px = ${mm} mm. Floor set.${lock.cap ? ` End cap colour: ${lock.cap.name} (helps Analyse find the centre).` : ''} ${mode === 'file' ? 'Press Play.' : 'Lift when ready.'}`, lock.R < 20 ? 'w' : 'g');
   const y = Math.round(lock.yaw);
   setMsg('ell', y > 30 ? `Camera angle ${y}°: sideways numbers are corrected, but accuracy is reduced. Film more side-on for best results.` : y > 0 ? `Camera angle ${y}°: sideways numbers corrected.` : null, y > 30 ? 'w' : '');
   $('tAng').classList.remove('hide'); $('hAng').textContent = y + '°'; $('hAng').className = y <= 15 ? 'g' : y <= 30 ? 'a' : 'r';
@@ -1989,6 +1998,29 @@ async function analyseAll() {
   $('anaS').textContent = nr ? `${nr} rep${nr > 1 ? 's' : ''} found. Opening the results.` : 'No full reps found. Check the lock and try again.';
   setTimeout(() => { $('ana').classList.add('hide'); if (nr) showResults(); }, 1800);
 }
+// ---------- coloured end cap ----------
+// Colour of the end cap at the plate centre (meas image d, width W; x, y, r in meas px): the most
+// colourful bright pixels there. Grey or black caps give null (nothing to go by).
+function capColour(d, W, H, x, y, r) {
+  const px = [];
+  for (let yy = Math.round(y - r); yy <= y + r; yy++) for (let xx = Math.round(x - r); xx <= x + r; xx++) {
+    if (xx < 0 || yy < 0 || xx >= W || yy >= H || (xx - x) ** 2 + (yy - y) ** 2 > r * r) continue;
+    const k = (yy * W + xx) * 4, R0 = d[k] / 255, G0 = d[k + 1] / 255, B0 = d[k + 2] / 255, m = (R0 + G0 + B0) / 3;
+    if (Math.max(R0, G0, B0) > 0.4) px.push([R0 - m, G0 - m, B0 - m, R0, G0, B0]);
+  }
+  if (px.length < 6) return null;
+  px.sort((a, b) => Math.hypot(b[0], b[1], b[2]) - Math.hypot(a[0], a[1], a[2]));
+  const top = px.slice(0, Math.max(4, Math.round(px.length * 0.2))), av = q => top.reduce((a, v) => a + v[q], 0) / top.length;
+  const c = [av(0), av(1), av(2)], n = Math.hypot(...c); if (n < 0.06) return null;
+  const rgb = [av(3), av(4), av(5)].map(v => Math.round(v * 255));
+  return { c, n, u: c.map(v => v / n), rgb, name: colourName(rgb) };
+}
+function colourName([r, g, b]) {
+  const mx = Math.max(r, g, b), mn = Math.min(r, g, b), d = mx - mn || 1;
+  let h = mx === r ? ((g - b) / d) % 6 : mx === g ? (b - r) / d + 2 : (r - g) / d + 4; h = (h * 60 + 360) % 360;
+  return h < 15 ? 'red' : h < 40 ? 'orange' : h < 70 ? 'yellow' : h < 160 ? 'green' : h < 200 ? 'turquoise' : h < 255 ? 'blue' : h < 290 ? 'purple' : h < 340 ? 'pink' : 'red';
+}
+
 // ---------- second bar pass: check every frame against the round plate ----------
 // The picture tracker can slide onto legs or body that cover the plate, or onto a plate on the wall
 // while the bar is out of the picture. A plate is round however it spins, so each frame is checked:
@@ -2003,20 +2035,47 @@ async function checkPass(run) {
   const near = (x, y, dt) => Math.abs(x - L.x) <= Rt * (0.3 + dt * 1.5) && Math.abs(y - L.y) <= Rt * Math.min(1.6, 0.8 + dt * 8);
   const inRoi = (x, y) => Math.abs(x - L.x) < Rt && Math.abs(y - L.y) < Rt * 3;
   const t0 = performance.now(); let j = i0 + 1;
+  // A coloured end cap (or a coloured sticker on it) is a second, very clear mark: its colour is learned
+  // at the start (the cap sits in the plate centre then) and it is looked for near where it should be.
+  // It sits a little off the plate centre when the bar is high or low (the camera sees the sleeve at an
+  // angle), so that offset is learned from frames where both are found.
+  let cap = null, off = [0, 0], offN = 0;
+  const findCap = (d, W, H, x, y) => { // the clearest blob of the cap colour near (x, y), in video px
+    const r = Math.round(Rt * 1.1 * ms), cx = Math.round(x * ms), cy = Math.round(y * ms), x0 = Math.max(0, cx - r), y0 = Math.max(0, cy - r), x1 = Math.min(W - 1, cx + r), y1 = Math.min(H - 1, cy + r);
+    const w = x1 - x0 + 1, h = y1 - y0 + 1; if (w < 3 || h < 3) return null;
+    const mk = new Uint8Array(w * h);
+    for (let yy = 0; yy < h; yy++) for (let xx = 0; xx < w; xx++) {
+      const k = ((yy + y0) * W + xx + x0) * 4, R0 = d[k] / 255, G0 = d[k + 1] / 255, B0 = d[k + 2] / 255, m = (R0 + G0 + B0) / 3;
+      if (Math.max(R0, G0, B0) < 0.4) continue;
+      const v = [R0 - m, G0 - m, B0 - m], along = v[0] * cap.u[0] + v[1] * cap.u[1] + v[2] * cap.u[2];
+      if (along > cap.n * 0.5 && Math.hypot(v[0] - along * cap.u[0], v[1] - along * cap.u[1], v[2] - along * cap.u[2]) < along * 0.7) mk[yy * w + xx] = 1;
+    }
+    let best = null; const st = [];
+    for (let q = 0; q < w * h; q++) if (mk[q] === 1) {
+      let n = 0, sx = 0, sy = 0; mk[q] = 2; st.push(q);
+      while (st.length) { const e = st.pop(), ex = e % w, ey = (e / w) | 0; n++; sx += ex; sy += ey;
+        for (const [a, b] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) { const nx = ex + a, ny = ey + b; if (nx >= 0 && ny >= 0 && nx < w && ny < h && mk[ny * w + nx] === 1) { mk[ny * w + nx] = 2; st.push(ny * w + nx); } } }
+      if (n < 4 || n > cap.size * 4 + 20) continue;
+      const bx = (sx / n + x0) / ms, by = (sy / n + y0) / ms, dd = Math.hypot(bx - x, by - y), sc = Math.sqrt(n) - dd / (Rt * 0.15);
+      if (!best || sc > best.sc) best = { x: bx, y: by, n, sc };
+    }
+    return best;
+  };
   await walkFrames(S[i0].t, S[S.length - 1].t + 0.001, run, async mt => {
     while (j < S.length && S[j].t < mt - 0.004) j++;
     if (j >= S.length || Math.abs(S[j].t - mt) > 0.004) return;
     const i = j++, s = S[i];
     meas.width = Math.round(vw * ms); meas.height = Math.round(vh * ms); mctx.drawImage(vid, 0, 0, meas.width, meas.height);
-    const g = LG.toGray(mctx.getImageData(0, 0, meas.width, meas.height).data, meas.width, meas.height);
+    const img = mctx.getImageData(0, 0, meas.width, meas.height).data, g = LG.toGray(img, meas.width, meas.height);
     const at = (x, y) => LG.measurePlate(g, meas.width, meas.height, x * ms, y * ms, { rMin: R1, rMax: R2 });
     const dtl = s.t - L.t, ox = s.x, oy = s.y, oq = s.q;
-    let ok = false;
+    if (cap === null) cap = lock.cap || false;
+    let ok = false, found = false;
     if (s.q) {
       const m = at(s.x, s.y);
       if (m && m.support >= 0.7) {
         const cx = m.cx / ms, cy = m.cy / ms;
-        if (Math.hypot(cx - s.x, cy - s.y) < Rt * 0.5 && (dtl > 0.4 ? inRoi(cx, cy) : near(cx, cy, dtl))) { s.x = cx; s.y = cy; L = { x: cx, y: cy, t: s.t }; ok = true; }
+        if (Math.hypot(cx - s.x, cy - s.y) < Rt * 0.5 && (dtl > 0.4 ? inRoi(cx, cy) : near(cx, cy, dtl))) { s.x = cx; s.y = cy; L = { x: cx, y: cy, t: s.t }; ok = found = true; }
       }
     }
     if (!ok && dtl <= 0.4) {
@@ -2026,7 +2085,7 @@ async function checkPass(run) {
         const sc = m.support - (Math.abs(m.cx / ms - L.x) * 0.5 + Math.abs(m.cy / ms - L.y) * 0.25) / Rt;
         if (sc > bs) { bs = sc; best = m; }
       }
-      if (best && near(best.cx / ms, best.cy / ms, dtl)) { s.x = best.cx / ms; s.y = best.cy / ms; s.q = 1; L = { x: s.x, y: s.y, t: s.t }; }
+      if (best && near(best.cx / ms, best.cy / ms, dtl)) { s.x = best.cx / ms; s.y = best.cy / ms; s.q = 1; L = { x: s.x, y: s.y, t: s.t }; found = true; }
       else if (s.q && !near(s.x, s.y, dtl)) s.q = 0;
     } else if (!ok) { // gone a while (out of the picture): look for it coming back near where it left
       let best = null;
@@ -2034,7 +2093,16 @@ async function checkPass(run) {
         const x = L.x + gx * Rt, y = L.y + gy * Rt; if (y < Rt * 0.3 || y > vh) continue;
         const m = at(x, y); if (m && m.support >= 0.8 && inRoi(m.cx / ms, m.cy / ms) && (!best || m.support > best.support)) best = m;
       }
-      if (best) { s.x = best.cx / ms; s.y = best.cy / ms; s.q = 1; L = { x: s.x, y: s.y, t: s.t }; } else s.q = 0;
+      if (best) { s.x = best.cx / ms; s.y = best.cy / ms; s.q = 1; L = { x: s.x, y: s.y, t: s.t }; found = true; } else s.q = 0;
+    }
+    if (cap) {
+      const bx = (found ? s.x : L.x) + off[0], by = (found ? s.y : L.y) + off[1], c = findCap(img, meas.width, meas.height, bx, by);
+      if (c && found) { // both seen: learn where the cap sits from the plate centre
+        if (Math.hypot(c.x - bx, c.y - by) < Rt * (offN ? 0.35 : 0.5)) { const a = offN < 5 ? 0.5 : 0.2; off = [off[0] * (1 - a) + (c.x - s.x) * a, off[1] * (1 - a) + (c.y - s.y) * a]; offN++; }
+      } else if (c && offN >= 3) { // no clear plate edge: the cap says where the plate centre is
+        const px = c.x - off[0], py = c.y - off[1];
+        if (dtl > 0.4 ? inRoi(px, py) : near(px, py, dtl)) { s.x = px; s.y = py; s.q = 1; L = { x: px, y: py, t: s.t }; }
+      }
     }
     if (s.q !== oq || Math.hypot(s.x - ox, s.y - oy) > Rt * 0.3) changed++;
     const f = (i - i0) / (S.length - i0), el = (performance.now() - t0) / 1000;
