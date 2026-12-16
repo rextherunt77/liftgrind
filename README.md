@@ -67,3 +67,6 @@ Video stays on the phone. Nothing is uploaded.
 
 ### 0.15.3
 - Clean/Snatch: a pull that only reaches hip height (e.g. floor to hang start) is no longer counted as a rep; the next lift starts from standing.
+
+### 0.16.0
+- Settings > Open an older version: every earlier release stays at v/<version>/ with an orange "back to latest" button. Release step: run `python3 versions.py` after build.

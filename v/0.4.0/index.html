@@ -1,0 +1,1403 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover,user-scalable=no">
+<meta name="theme-color" content="#111418">
+<link rel="manifest" href="../../manifest.webmanifest">
+<link rel="icon" type="image/svg+xml" href="../../icons/liftgrind-icon.svg">
+<link rel="apple-touch-icon" sizes="180x180" href="../../icons/apple-touch-icon-180.png">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black">
+<meta name="apple-mobile-web-app-title" content="LIFTGrind">
+<title>LIFTGrind</title>
+<meta name="claude:search" content="LIFTGrind is a phone barbell tracker for Olympic weightlifting. Tap the barbell end and it follows the end cap live, drawing the bar path, drift from a vertical start line, bar speed and rep count. After a set, a results graph with a draggable cursor shows height, speed and lift phase at any moment. Dark sports-app look, like a bar path or velocity tracker.">
+<style>
+:root{--bg:#111418;--card:#1b2027;--line:#2a313b;--txt:#e9edf2;--mut:#8a95a3;--acc:#ff8c00;--acc2:#3fb6ff;--ok:#3ccf7a;--warn:#ffc53d;--bad:#ff5a5a;color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+html,body{margin:0;background:var(--bg);color:var(--txt);font:15px/1.4 -apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,sans-serif;overflow-x:clip}
+body{max-width:820px;margin:auto;padding:env(safe-area-inset-top) 0 env(safe-area-inset-bottom)}
+button,select,input{font:inherit;color:var(--txt);background:var(--card);border:1px solid var(--line);border-radius:12px;min-height:44px;padding:0 14px}
+button{font-weight:600;cursor:pointer}
+button.pri{background:var(--acc);border-color:var(--acc);color:#14171c}
+button:focus-visible,select:focus-visible,input:focus-visible{outline:2px solid var(--acc2);outline-offset:2px}
+button:disabled{opacity:.4}
+header{display:flex;align-items:center;gap:8px;padding:8px 10px}
+.logo{font-weight:800;font-size:20px;letter-spacing:.5px;margin-right:auto}.logo b{color:var(--acc)}
+header select{max-width:46vw}
+.ic{width:44px;padding:0;display:grid;place-items:center}
+#stage{position:relative;height:min(60vh,62svh);min-height:300px;background:#000;overflow:hidden;touch-action:none;user-select:none;-webkit-user-select:none}
+#stage video{position:absolute;inset:0;width:100%;height:100%;object-fit:contain}
+#ov{position:absolute;inset:0;width:100%;height:100%}
+#hud{position:absolute;left:8px;top:8px;display:flex;gap:6px;flex-wrap:wrap;pointer-events:none;max-width:calc(100% - 16px)}
+.tile{background:rgba(17,20,24,.78);border-radius:12px;padding:4px 10px;min-width:64px}
+.tile small{display:block;color:var(--mut);font-size:12px}
+.tile span{font-size:24px;font-weight:800;font-variant-numeric:tabular-nums;line-height:1.1}
+.tile span i{font-style:normal;font-size:13px;font-weight:600;color:var(--mut);margin-left:2px}
+#banner{position:absolute;left:8px;right:8px;top:70px;pointer-events:none;display:flex;flex-direction:column;gap:6px;align-items:flex-start}
+.msg{background:rgba(17,20,24,.85);border-left:4px solid var(--acc2);border-radius:10px;padding:6px 10px;font-size:14px}
+.msg.w{border-color:var(--warn)}.msg.b{border-color:var(--bad)}.msg.g{border-color:var(--ok)}
+#card{position:absolute;left:8px;right:8px;bottom:8px;background:rgba(17,20,24,.9);border:1px solid var(--line);border-radius:14px;padding:8px 10px;display:none;pointer-events:none}
+#card h3{margin:0 0 4px;font-size:16px}
+#card dl{display:grid;grid-template-columns:auto auto auto auto;gap:1px 10px;margin:0;font-size:14px}
+#card dt{color:var(--mut)}#card dd{margin:0;text-align:right;font-weight:700;font-variant-numeric:tabular-nums}
+.dot{display:inline-block;width:10px;height:10px;border-radius:50%;margin-right:5px;vertical-align:0}
+.g{color:var(--ok)}.a{color:var(--warn)}.r{color:var(--bad)}
+.dg{background:var(--ok)}.da{background:var(--warn)}.dr{background:var(--bad)}
+#start{position:absolute;inset:0;display:flex;flex-direction:column;justify-content:center;gap:12px;padding:20px;background:radial-gradient(circle at 50% 38%,#202833,#0b0d10 70%)}
+#start h1{margin:0;font-size:34px;line-height:1.05}#start h1 b{color:var(--acc)}
+#start p{margin:0;color:var(--mut)}
+#start .row{display:flex;gap:8px;flex-wrap:wrap}
+#start ul{margin:0;padding-left:18px;color:var(--mut);font-size:14px}
+#controls{display:flex;gap:6px;flex-wrap:wrap;padding:8px 10px}
+#controls .sp{flex:1}
+#adj .ic{width:40px}
+#gwrap{padding:0 10px}
+#graph{width:100%;height:clamp(110px,20vh,180px);display:block;background:var(--card);border-radius:12px}
+.leg{display:flex;gap:14px;font-size:13px;color:var(--mut);padding:4px 2px}.leg i{display:inline-block;width:14px;height:3px;border-radius:2px;margin-right:5px;vertical-align:3px}
+#res{display:none;padding:0 10px 30px}
+#res h2{font-size:22px;margin:14px 0 6px}
+#pathc{width:100%;display:block;background:#000;border-radius:12px;touch-action:none}
+#rg{width:100%;height:220px;display:block;background:var(--card);border-radius:12px;touch-action:none;cursor:crosshair}
+#tip{font-size:14px;margin:6px 0;font-variant-numeric:tabular-nums;min-height:2.8em}
+#tip b{color:var(--acc)}
+#keys{display:flex;flex-direction:column;gap:6px;margin:8px 0}
+#keys div{display:flex;gap:6px;flex-wrap:wrap;align-items:center}
+#keys button{min-height:36px;padding:0 10px;font-size:13px;border-radius:18px}
+.scroll{overflow-x:auto}
+table{border-collapse:collapse;width:100%;font-size:14px;font-variant-numeric:tabular-nums}
+th,td{padding:6px 8px;border-bottom:1px solid var(--line);text-align:right;white-space:nowrap}
+th:first-child,td:first-child{text-align:left}
+th{color:var(--mut);font-weight:600}
+.note{color:var(--mut);font-size:13px}
+#dlg{position:fixed;inset:0;background:rgba(0,0,0,.6);display:none;align-items:center;justify-content:center;padding:16px;z-index:9}
+#dlg>div{background:var(--card);border:1px solid var(--line);border-radius:16px;padding:16px;width:min(420px,100%);max-height:90vh;overflow:auto}
+#dlg h2{margin:0 0 10px;font-size:20px}
+#dlg label{display:grid;grid-template-columns:1fr 120px;align-items:center;gap:8px;margin:8px 0}
+#dlg input,#dlg select{font-size:16px;width:100%;background:var(--bg)}
+#dlg .row{display:flex;gap:8px;justify-content:flex-end;margin-top:12px}
+.strip{display:flex;gap:8px;overflow-x:auto;scroll-snap-type:x mandatory;padding:4px 0 8px}
+.strip figure{margin:0;flex:none;width:118px;scroll-snap-align:start;cursor:pointer}
+.strip img{width:118px;height:150px;object-fit:cover;border-radius:10px;display:block;background:#000;border:2px solid transparent}
+.strip figure.on img{border-color:var(--acc)}
+.strip figcaption{font-size:12px;color:var(--mut);margin-top:3px;line-height:1.25}.strip figcaption b{color:var(--txt);display:block;font-size:13px}
+#lb{position:fixed;inset:0;background:rgba(0,0,0,.92);display:none;flex-direction:column;align-items:center;justify-content:center;gap:8px;padding:12px;z-index:10}
+#lb img{max-width:100%;max-height:78vh;border-radius:10px}#lb p{margin:0;text-align:center;font-size:14px;max-width:560px}
+#lb .row{display:flex;gap:8px}
+#rp{position:fixed;inset:0;background:#0b0d10;display:none;flex-direction:column;z-index:11;padding:env(safe-area-inset-top) 0 env(safe-area-inset-bottom)}
+#rp header{padding:8px 10px}
+#rpC{flex:1;width:100%;min-height:0;display:block;touch-action:none}
+#rpG{width:100%;height:70px;display:block;touch-action:none}
+#rpTip{font-size:13px;padding:4px 10px;min-height:2.6em;font-variant-numeric:tabular-nums}
+#rpBar{display:flex;gap:6px;align-items:center;padding:6px 10px 10px}#rpBar input[type=range]{flex:1;accent-color:var(--acc);min-height:44px}
+#coach{display:none;padding:0 10px 30px}
+.rc{background:var(--card);border:1px solid var(--line);border-radius:14px;padding:10px;margin:10px 0}
+.rc h3{margin:0 0 6px;font-size:17px;display:flex;gap:8px;align-items:center}.rc h3 span{margin-left:auto;font-size:13px;color:var(--mut);font-weight:400}
+.mg{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:6px;margin-bottom:6px}.mg div{background:var(--bg);border-radius:10px;padding:4px 8px}.mg small{display:block;color:var(--mut);font-size:12px}.mg b{font-size:17px;font-variant-numeric:tabular-nums}
+.codebig{font:800 44px/1 ui-monospace,Menlo,monospace;letter-spacing:6px;color:var(--acc);text-align:center;margin:8px 0}
+.hide{display:none!important}
+@media (prefers-reduced-motion:reduce){*{transition:none!important;animation:none!important}}
+</style>
+</head>
+<body>
+<header>
+  <div class="logo">LIFT<b>Grind</b></div>
+  <select id="lift" aria-label="Lift">
+    <option value="clean">Clean</option><option value="pclean">Power clean</option><option value="hclean">Hang clean</option>
+    <option value="snatch">Snatch</option><option value="psnatch">Power snatch</option><option value="hsnatch">Hang snatch</option>
+  </select>
+  <button class="ic" id="setBtn" aria-label="Settings"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.7 1.7 0 0 0 .3 1.8l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-1.8-.3 1.7 1.7 0 0 0-1 1.5V21a2 2 0 1 1-4 0v-.1a1.7 1.7 0 0 0-1.1-1.5 1.7 1.7 0 0 0-1.8.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.7 1.7 0 0 0 .3-1.8 1.7 1.7 0 0 0-1.5-1H3a2 2 0 1 1 0-4h.1a1.7 1.7 0 0 0 1.5-1.1 1.7 1.7 0 0 0-.3-1.8l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.7 1.7 0 0 0 1.8.3H9a1.7 1.7 0 0 0 1-1.5V3a2 2 0 1 1 4 0v.1a1.7 1.7 0 0 0 1 1.5 1.7 1.7 0 0 0 1.8-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.7 1.7 0 0 0-.3 1.8V9a1.7 1.7 0 0 0 1.5 1H21a2 2 0 1 1 0 4h-.1a1.7 1.7 0 0 0-1.5 1z"/></svg></button>
+</header>
+
+<div id="live">
+  <div id="stage">
+    <video id="vid" playsinline muted></video>
+    <canvas id="ov"></canvas>
+    <div id="hud" class="hide">
+      <div class="tile"><small>Reps</small><span id="hReps">0</span></div>
+      <div class="tile"><small>Speed</small><span id="hSpd">–<i>m/s</i></span></div>
+      <div class="tile"><small>Height</small><span id="hH">–<i>cm</i></span></div>
+      <div class="tile"><small>Drift</small><span id="hDrift">–<i>cm</i></span></div>
+      <div class="tile hide" id="tAng"><small>Angle</small><span id="hAng">–</span></div>
+    </div>
+    <div id="card"></div>
+    <div id="banner"></div>
+    <div id="start">
+      <h1>LIFT<b>Grind</b></h1>
+      <p>Live bar path, speed and reps from the end of the barbell.</p>
+      <div class="row"><button class="pri" id="camBtn">Start camera</button><button id="fileBtn">Test with a video</button><button id="joinBtn">Coach: join LIFTcode</button></div>
+      <ul>
+        <li>Phone on a tripod, side-on, lens at hip height and level.</li>
+        <li>Step back 3–4 m so the bar stays in frame overhead.</li>
+        <li>With the bar on the floor, tap the centre of the near end cap. Filming at an angle? Switch the track point to the sleeve end.</li>
+      </ul>
+      <p class="note">Video stays on this phone. Nothing is uploaded.</p>
+      <div class="row"><button id="instBtn" class="hide">Install app</button><p class="note hide" id="iosHint">To install: Share, then Add to Home Screen.</p></div>
+    </div>
+  </div>
+  <div id="controls" class="hide">
+    <button id="playBtn" class="hide">Play</button>
+    <button id="flipBtn" class="hide ic" aria-label="Switch front or back camera" title="Switch camera"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M3 7h3l2-3h8l2 3h3v12H3z"/><path d="M9 13a3 3 0 0 0 5.2 2M15 13a3 3 0 0 0-5.2-2"/><path d="M14 15.5l.3-1.5 1.4.5M10 10.5l-.3 1.5-1.4-.5"/></svg></button>
+    <button id="adjBtn" class="hide">Adjust</button>
+    <button id="refBtn" class="ic" aria-label="Track point" title="Track point: plate centre or sleeve end"></button>
+    <span class="sp"></span>
+    <button id="lcBtn" class="hide">LIFTcode</button>
+    <button id="newBtn">New set</button>
+    <button class="pri" id="finBtn">Finish set</button>
+  </div>
+  <div id="adj" class="hide" style="display:flex;gap:4px;flex-wrap:wrap;align-items:center;padding:0 10px 8px">
+    <span class="note">Ring</span><button id="ringM" class="ic" aria-label="Smaller plate ring">−</button><button id="ringP" class="ic" aria-label="Larger plate ring">+</button>
+    <span class="note" style="margin-left:6px">Move</span>
+    <button class="ic" data-n="-1,0" aria-label="Move point left">←</button><button class="ic" data-n="0,-1" aria-label="Move point up">↑</button><button class="ic" data-n="0,1" aria-label="Move point down">↓</button><button class="ic" data-n="1,0" aria-label="Move point right">→</button>
+    <button id="adjDone">Done</button>
+  </div>
+  <div id="gwrap" class="hide">
+    <canvas id="graph"></canvas>
+    <div class="leg"><span><i style="background:var(--acc2)"></i>Vertical speed</span><span><i style="background:var(--warn)"></i>Horizontal speed</span></div>
+  </div>
+</div>
+
+<section id="res">
+  <div style="display:flex;align-items:center;gap:8px"><h2 style="margin-right:auto">Set results</h2><button id="backBtn">Back to camera</button></div>
+  <div class="scroll"><table id="repTable"></table></div>
+  <p class="note" id="resNote"></p>
+  <canvas id="rg"></canvas>
+  <div class="leg"><span><i style="background:var(--acc2)"></i>Vertical m/s</span><span><i style="background:var(--warn)"></i>Horizontal m/s</span><span><i style="background:#6b7684"></i>Height</span></div>
+  <div id="tip">Drag along the graph.</div>
+  <div id="keys"></div>
+  <h2>Phase pictures</h2>
+  <p class="note">Captured into memory during each rep. They are gone when you start a new set or close the app. Tap one to see it large.</p>
+  <div id="snaps"></div>
+  <canvas id="pathc"></canvas>
+  <p class="note">Phases come from the bar alone: first pull ends at the bar's furthest point back, second pull at peak speed, turnover at max height. Pose tracking (step 3) will refine them.</p>
+</section>
+
+<section id="coach">
+  <div style="display:flex;align-items:center;gap:8px"><h2 style="margin:14px auto 6px 0">Coach view</h2><button id="cLeave">Leave</button></div>
+  <p id="cStat" class="note"></p>
+  <div id="cList"></div>
+</section>
+
+<div id="rp" role="dialog" aria-modal="true" aria-label="Replay">
+  <header><div class="logo" id="rpT">Replay</div><button id="rpClose">Close</button></header>
+  <canvas id="rpC"></canvas>
+  <canvas id="rpG"></canvas>
+  <div id="rpTip"></div>
+  <div id="rpBar"><button id="rpPlay" class="pri" style="min-width:76px">Play</button><input id="rpPos" type="range" min="0" max="1000" value="0" aria-label="Replay position"><select id="rpSpd" aria-label="Replay speed"><option value="1">1×</option><option value="0.5">½×</option><option value="0.25" selected>¼×</option></select></div>
+  <video id="rpVid" playsinline muted class="hide"></video>
+</div>
+
+<div id="lcDlg" class="dlgw" role="dialog" aria-modal="true" style="position:fixed;inset:0;background:rgba(0,0,0,.6);display:none;align-items:center;justify-content:center;padding:16px;z-index:12"><div style="background:var(--card);border:1px solid var(--line);border-radius:16px;padding:16px;width:min(420px,100%)">
+  <h2 id="lcT" style="margin:0 0 6px;font-size:20px">LIFTcode</h2>
+  <div id="lcBody"></div>
+  <div style="display:flex;gap:8px;justify-content:flex-end;margin-top:12px;flex-wrap:wrap" id="lcBtns"></div>
+</div></div>
+
+<div id="dlg" role="dialog" aria-modal="true" aria-labelledby="dlgT"><div>
+  <h2 id="dlgT">Settings</h2>
+  <label>Athlete name (for LIFTcode)<input id="sName" type="text" maxlength="24" placeholder="–"></label>
+  <label>Plate diameter (mm)<input id="sPlate" type="number" inputmode="numeric" min="200" max="500"></label>
+  <label>Lifter height (cm, optional)<input id="sHeight" type="number" inputmode="numeric" min="100" max="230" placeholder="–"></label>
+  <label>Drift green up to (cm)<input id="sGreen" type="number" inputmode="decimal" step="0.5"></label>
+  <label>Drift amber up to (cm)<input id="sAmber" type="number" inputmode="decimal" step="0.5"></label>
+  <label>Lifter stands<select id="sFace"><option value="auto">Auto</option><option value="left">Left of bar</option><option value="right">Right of bar</option></select></label>
+  <label>Track point<select id="sRef"><option value="plate">Plate centre</option><option value="sleeve">Sleeve end</option></select></label>
+  <label>Camera<select id="sCam"><option value="environment">Back</option><option value="user">Front</option></select></label>
+  <label>Test video speed<select id="sRate"><option value="1">Normal</option><option value="0.5">Half</option><option value="0.25">Quarter</option></select></label>
+  <label>Show earlier reps<select id="sOld"><option value="1">Faded</option><option value="0">Hidden</option></select></label>
+  <div class="row"><button id="sCancel">Cancel</button><button class="pri" id="sSave">Save</button></div>
+</div></div>
+
+<input type="file" id="file" accept="video/*" class="hide">
+<div id="lb" role="dialog" aria-modal="true"><img id="lbImg" alt=""><p id="lbTxt"></p><div class="row"><button id="lbPrev">Previous</button><button id="lbClose">Close</button><button id="lbNext">Next</button></div></div>
+
+<script src="../../trystero.js"></script>
+<script>
+// LIFTGrind core: plate measurement, end-cap tracker, rep detection, rep metrics.
+// Pure JS, no DOM, so it runs in the browser and in Node for testing.
+const LG = (() => {
+  // ---------- image helpers ----------
+  function toGray(rgba, w, h, out) {
+    const n = w * h; out = out && out.length === n ? out : new Float32Array(n);
+    for (let i = 0, j = 0; i < n; i++, j += 4) out[i] = (rgba[j] * 77 + rgba[j + 1] * 150 + rgba[j + 2] * 29) / 256;
+    return out;
+  }
+  function bil(g, w, h, x, y) {
+    if (x < 0 || y < 0 || x > w - 1.001 || y > h - 1.001) return NaN;
+    const x0 = x | 0, y0 = y | 0, fx = x - x0, fy = y - y0, i = y0 * w + x0;
+    return (g[i] * (1 - fx) + g[i + 1] * fx) * (1 - fy) + (g[i + w] * (1 - fx) + g[i + w + 1] * fx) * fy;
+  }
+  function median(a) { if (!a.length) return NaN; const s = a.slice().sort((p, q) => p - q), m = s.length >> 1; return s.length % 2 ? s[m] : (s[m - 1] + s[m]) / 2; }
+  function fitCircle(pts) { // Kasa least squares
+    let sx = 0, sy = 0, sxx = 0, syy = 0, sxy = 0, sxz = 0, syz = 0, sz = 0; const n = pts.length;
+    if (n < 5) return null;
+    for (const [x, y] of pts) { const z = x * x + y * y; sx += x; sy += y; sxx += x * x; syy += y * y; sxy += x * y; sxz += x * z; syz += y * z; sz += z; }
+    const A = [[sxx, sxy, sx], [sxy, syy, sy], [sx, sy, n]], B = [-sxz, -syz, -sz];
+    const det = m => m[0][0] * (m[1][1] * m[2][2] - m[1][2] * m[2][1]) - m[0][1] * (m[1][0] * m[2][2] - m[1][2] * m[2][0]) + m[0][2] * (m[1][0] * m[2][1] - m[1][1] * m[2][0]);
+    const D = det(A); if (Math.abs(D) < 1e-9) return null;
+    const sol = [0, 1, 2].map(c => det(A.map((r, i) => r.map((v, j) => (j === c ? B[i] : v)))) / D);
+    const cx = -sol[0] / 2, cy = -sol[1] / 2, r2 = cx * cx + cy * cy - sol[2];
+    return r2 > 0 ? { cx, cy, r: Math.sqrt(r2) } : null;
+  }
+
+  // Ellipse fit: A x^2 + B xy + C y^2 + D x + E y = 1 (points centred and scaled first).
+  // Returns centre, semi-axes a >= b and the long axis angle (radians, from the image x axis).
+  function fitEllipse(pts, cx0, cy0, sc) {
+    if (pts.length < 8) return null;
+    const M = [[0, 0, 0, 0, 0, 0], [0, 0, 0, 0, 0, 0], [0, 0, 0, 0, 0, 0], [0, 0, 0, 0, 0, 0], [0, 0, 0, 0, 0, 0]];
+    for (const [px, py] of pts) {
+      const x = (px - cx0) / sc, y = (py - cy0) / sc, v = [x * x, x * y, y * y, x, y];
+      for (let i = 0; i < 5; i++) { for (let j = 0; j < 5; j++) M[i][j] += v[i] * v[j]; M[i][5] += v[i]; }
+    }
+    for (let c = 0; c < 5; c++) { // Gauss-Jordan with partial pivoting
+      let piv = c; for (let r = c + 1; r < 5; r++) if (Math.abs(M[r][c]) > Math.abs(M[piv][c])) piv = r;
+      if (Math.abs(M[piv][c]) < 1e-12) return null; [M[c], M[piv]] = [M[piv], M[c]];
+      for (let r = 0; r < 5; r++) if (r !== c) { const f = M[r][c] / M[c][c]; for (let k = c; k < 6; k++) M[r][k] -= f * M[c][k]; }
+    }
+    const [A, B, C, D, E] = M.map((r, i) => r[5] / r[i]);
+    const den = 4 * A * C - B * B; if (den <= 0) return null; // not an ellipse
+    const x0 = (B * E - 2 * C * D) / den, y0 = (B * D - 2 * A * E) / den;
+    const F = 1 + A * x0 * x0 + B * x0 * y0 + C * y0 * y0; // value at centre, moved to the right side
+    const t = 0.5 * Math.atan2(B, A - C), ct = Math.cos(t), st = Math.sin(t);
+    const l1 = A * ct * ct + B * ct * st + C * st * st, l2 = A * st * st - B * ct * st + C * ct * ct;
+    if (l1 <= 0 || l2 <= 0 || F <= 0) return null;
+    let a1 = Math.sqrt(F / l1) * sc, a2 = Math.sqrt(F / l2) * sc, ang = t;
+    if (a2 > a1) { [a1, a2] = [a2, a1]; ang = t + Math.PI / 2; }
+    return { cx: cx0 + x0 * sc, cy: cy0 + y0 * sc, a: a1, b: a2, ang };
+  }
+  function circ3(a, b, c) {
+    const ax = a[0], ay = a[1], bx = b[0], by = b[1], cx = c[0], cy = c[1];
+    const d = 2 * (ax * (by - cy) + bx * (cy - ay) + cx * (ay - by)); if (Math.abs(d) < 1e-6) return null;
+    const a2 = ax * ax + ay * ay, b2 = bx * bx + by * by, c2 = cx * cx + cy * cy;
+    const ux = (a2 * (by - cy) + b2 * (cy - ay) + c2 * (ay - by)) / d, uy = (a2 * (cx - bx) + b2 * (ax - cx) + c2 * (bx - ax)) / d;
+    return { cx: ux, cy: uy, r: Math.hypot(ax - ux, ay - uy) };
+  }
+  // ---------- plate measurement (on tap) ----------
+  // Casts rays from the tapped point, votes for a circular edge, picks the largest
+  // consistent circle (the plate edge rather than the sleeve), then fits it.
+  function measurePlate(g, w, h, px, py) {
+    const N = 64, rMin = Math.max(5, Math.min(w, h) * 0.02), rMax = Math.min(w, h) * 0.45;
+    let cx = px, cy = py, best = null;
+    for (let iter = 0; iter < 3; iter++) {
+      const rays = [];
+      for (let k = 0; k < N; k++) {
+        const a = (k / N) * Math.PI * 2, ca = Math.cos(a), sa = Math.sin(a), prof = [];
+        for (let r = 0; r <= rMax + 3; r++) {
+          // average across 3 px perpendicular to the ray, to cut noise
+          let s = 0, c = 0;
+          for (let t = -1; t <= 1; t++) { const v = bil(g, w, h, cx + ca * r - sa * t, cy + sa * r + ca * t); if (v === v) { s += v; c++; } }
+          prof.push(c ? s / c : NaN);
+        }
+        const peaks = [];
+        let mx = 0; const d = [];
+        for (let r = 2; r < prof.length - 2; r++) { const v = Math.abs(prof[r + 2] - prof[r - 2]); d[r] = v === v ? v : 0; if (r >= rMin && d[r] > mx) mx = d[r]; }
+        for (let r = Math.ceil(rMin); r < prof.length - 3; r++) if (d[r] >= d[r - 1] && d[r] > d[r + 1] && d[r] > Math.max(12, mx * 0.3)) peaks.push([r, d[r]]);
+        rays.push({ ca, sa, peaks });
+      }
+      // RANSAC circle over the edge points (each ray keeps its 4 strongest edges)
+      const P = [];
+      rays.forEach((ry, k) => { ry.peaks.sort((p, q) => q[1] - p[1]).slice(0, 4).forEach(([r]) => P.push([cx + ry.ca * r, cy + ry.sa * r, k])); });
+      if (P.length < 10) break;
+      let seed = 12345; const rnd = () => (seed = (seed * 1103515245 + 12345) & 0x7fffffff) / 0x7fffffff;
+      const score = (c) => { const tol = Math.max(1.5, c.r * 0.04), hit = new Uint8Array(N); let n = 0; for (const p of P) if (!hit[p[2]] && Math.abs(Math.hypot(p[0] - c.cx, p[1] - c.cy) - c.r) <= tol) { hit[p[2]] = 1; n++; } return n; };
+      const found = [];
+      for (let it = 0; it < 2500; it++) {
+        const a1 = P[(rnd() * P.length) | 0], a2 = P[(rnd() * P.length) | 0], a3 = P[(rnd() * P.length) | 0];
+        if (a1[2] === a2[2] || a1[2] === a3[2] || a2[2] === a3[2]) continue;
+        const c = circ3(a1, a2, a3);
+        if (!c || c.r < rMin || c.r > rMax || Math.hypot(c.cx - px, c.cy - py) > 0.6 * c.r) continue;
+        c.s = score(c); found.push(c);
+      }
+      if (!found.length) break;
+      found.sort((p, q) => q.s - p.s);
+      let pick = found[0];
+      // tapped on the end cap? prefer a clearly larger circle (the plate) if nearly as well supported
+      const big = found.filter(c => c.r >= pick.r * 3 && c.s >= pick.s * 0.8 && Math.hypot(c.cx - pick.cx, c.cy - pick.cy) < pick.r * 1.5);
+      if (big.length) pick = big[0];
+      if (pick.s < N * 0.3) break;
+      const tol = Math.max(1.5, pick.r * 0.06), pts = [], radH = [], radV = [];
+      for (const p of P) { const d = Math.hypot(p[0] - pick.cx, p[1] - pick.cy); if (Math.abs(d - pick.r) <= tol) { pts.push([p[0], p[1]]); const a = Math.atan2(p[1] - pick.cy, p[0] - pick.cx); if (Math.abs(Math.cos(a)) > 0.85) radH.push(d); if (Math.abs(Math.sin(a)) > 0.85) radV.push(d); } }
+      const fit = fitCircle(pts);
+      if (!fit) break;
+      best = { cx: fit.cx, cy: fit.cy, r: fit.r, support: pick.s / N, rx: median(radH), ry: median(radV), ell: fitEllipse(pts, fit.cx, fit.cy, fit.r) };
+      if (Math.hypot(fit.cx - cx, fit.cy - cy) < 0.5) break;
+      cx = fit.cx; cy = fit.cy;
+    }
+    return best;
+  }
+
+  // ---------- template tracker ----------
+  function makeTemplate(g, w, h, cx, cy, R) {
+    const rt = R * 1.15, off = [], wt = [];
+    for (let dy = -Math.ceil(rt); dy <= Math.ceil(rt); dy++) for (let dx = -Math.ceil(rt); dx <= Math.ceil(rt); dx++) {
+      const d = Math.hypot(dx, dy); if (d > rt) continue;
+      off.push(dx, dy);
+      wt.push(d > R * 0.85 ? 2 : 1); // weight the plate edge ring more
+    }
+    const t = { off: Int16Array.from(off), wt: Float32Array.from(wt), n: wt.length, R, v: new Float32Array(wt.length) };
+    const raw = patch(g, w, h, t, Math.round(cx), Math.round(cy));
+    if (!raw) return null;
+    setVals(t, raw);
+    t.v0 = t.v.slice();
+    return t;
+  }
+  function patch(g, w, h, t, cx, cy, sc) {
+    const out = new Float32Array(t.n); sc = sc || 1;
+    for (let i = 0; i < t.n; i++) { const x = Math.round(cx + t.off[2 * i] * sc), y = Math.round(cy + t.off[2 * i + 1] * sc); if (x < 0 || y < 0 || x >= w || y >= h) return null; out[i] = g[y * w + x]; }
+    return out;
+  }
+  function setVals(t, raw) { // zero-mean weighted, unit norm
+    let sw = 0, m = 0; for (let i = 0; i < t.n; i++) { m += raw[i] * t.wt[i]; sw += t.wt[i]; } m /= sw;
+    let ss = 0; for (let i = 0; i < t.n; i++) { const v = (raw[i] - m) * t.wt[i]; t.v[i] = v; ss += v * (raw[i] - m); }
+    const s = Math.sqrt(ss) || 1; for (let i = 0; i < t.n; i++) t.v[i] /= s;
+  }
+  // weighted NCC with partial overlap; returns {c, frac}
+  function nccAt(g, w, h, t, tv, cx, cy, sc) {
+    let n = 0, sw = 0, sx = 0, sxx = 0, sxt = 0, st = 0, stt = 0; sc = sc || 1;
+    for (let i = 0; i < t.n; i++) {
+      const x = sc === 1 ? cx + t.off[2 * i] : Math.round(cx + t.off[2 * i] * sc), y = sc === 1 ? cy + t.off[2 * i + 1] : Math.round(cy + t.off[2 * i + 1] * sc);
+      if (x < 0 || y < 0 || x >= w || y >= h) continue;
+      const p = g[y * w + x], wt = t.wt[i], tvi = tv[i] / wt; // tv already weighted; recover unweighted template
+      n++; sw += wt; sx += wt * p; sxx += wt * p * p; st += wt * tvi; stt += wt * tvi * tvi; sxt += wt * p * tvi;
+    }
+    const frac = n / t.n; if (frac < 0.45 || sw === 0) return { c: -1, frac };
+    const vx = sxx - sx * sx / sw, vt = stt - st * st / sw, cov = sxt - sx * st / sw;
+    if (vx <= 1e-6 || vt <= 1e-12) return { c: 0, frac };
+    // partial overlap at the frame edge is easy to fake: penalise it
+    return { c: cov / Math.sqrt(vx * vt) - 0.5 * (1 - frac), frac };
+  }
+  function search(g, w, h, t, tv, px, py, S, step, sc) {
+    let best = { c: -2, x: px, y: py, sc };
+    const x0 = Math.round(px), y0 = Math.round(py);
+    for (let dy = -S; dy <= S; dy += step) for (let dx = -S; dx <= S; dx += step) {
+      const r = nccAt(g, w, h, t, tv, x0 + dx, y0 + dy, sc);
+      if (r.c > best.c) best = { c: r.c, x: x0 + dx, y: y0 + dy, frac: r.frac, sc };
+    }
+    return best;
+  }
+  function refine(g, w, h, t, tv, b) {
+    let cur = b; const sc = b.sc || 1;
+    for (let k = 0; k < 3; k++) {
+      const s = search(g, w, h, t, tv, cur.x, cur.y, 1, 1, sc);
+      if (s.x === cur.x && s.y === cur.y) { cur = s; break; } cur = s;
+    }
+    // sub-pixel parabola fit
+    const f = (dx, dy) => nccAt(g, w, h, t, tv, cur.x + dx, cur.y + dy, sc).c;
+    const c0 = cur.c, l = f(-1, 0), r = f(1, 0), u = f(0, -1), d = f(0, 1);
+    const sx = (l - r) / (2 * (l - 2 * c0 + r)), sy = (u - d) / (2 * (u - 2 * c0 + d));
+    return { sc, c: cur.c, frac: cur.frac, x: cur.x + (Math.abs(sx) < 1 ? sx : 0), y: cur.y + (Math.abs(sy) < 1 ? sy : 0) };
+  }
+
+  // Tracker works on a down-scaled gray image where the plate radius is ~RW px.
+  const RW = 16;
+  function Tracker() {
+    this.t = null; this.pos = null; this.vel = [0, 0]; this.lostN = 0; this.q = 0;
+  }
+  Tracker.prototype.lock = function (g, w, h, cx, cy, R) { // all in work coords
+    this.t = makeTemplate(g, w, h, cx, cy, R);
+    if (!this.t) return false;
+    this.pos = [cx, cy]; this.vel = [0, 0]; this.lostN = 0; this.q = 2; this.c = 1; this.sc = 1; this.bank = [this.t.v0]; this.nAd = 0; this.lastGood = [cx, cy];
+    return true;
+  };
+  // returns {x,y,q,c}; q: 2 locked, 1 guessing (blur), 0 lost
+  Tracker.prototype.step = function (g, w, h) {
+    const t = this.t; if (!t) return null;
+    const R = t.R;
+    if (this.lostN < 6) {
+      const sp = Math.hypot(this.vel[0], this.vel[1]), sc = this.sc;
+      const px = this.pos[0] + this.vel[0], py = this.pos[1] + this.vel[1];
+      const S = Math.min(Math.round(R * 1.5), Math.round(R * 0.45 + sp * 0.3 + 2 + this.lostN * R * 0.25));
+      const run = (tv) => {
+        let b = refine(g, w, h, t, tv, search(g, w, h, t, tv, px, py, S, S > 6 ? 2 : 1, sc));
+        // plate size changes with distance/angle: try slightly smaller and larger
+        for (const f of [0.92, 1.08]) { const s2 = sc * f; if (s2 < 0.5 || s2 > 2) continue; const b2 = refine(g, w, h, t, tv, Object.assign({}, b, { sc: s2 })); if (b2.c > b.c + 0.01) b = b2; }
+        return b;
+      };
+      let b = run(t.v);
+      if (b.c < 0.6) { const b0 = run(t.v0); if (b0.c > b.c) b = b0; }
+      // a far jump from the prediction needs a clearly good match
+      const jump = Math.hypot(b.x - px, b.y - py) / (R * sc);
+      // the bar cannot move more than ~0.4 plate radii per frame beyond the prediction
+      if ((jump > 0.6 + this.lostN * 0.2) || (this.lostN > 0 && b.c < 0.7)) b.c = Math.min(b.c, 0.3);
+      const okC = b.c >= 0.5, guessC = b.c >= 0.32;
+      if (okC || guessC) {
+        const nv = [b.x - this.pos[0], b.y - this.pos[1]];
+        if (this.lostN > 0) { this.vel = [nv[0] / (this.lostN + 1), nv[1] / (this.lostN + 1)]; }
+        else this.vel = [this.vel[0] * 0.3 + nv[0] * 0.7, this.vel[1] * 0.3 + nv[1] * 0.7];
+        this.pos = [b.x, b.y]; this.lastGood = this.pos; this.lostN = 0; this.q = okC && b.frac > 0.8 ? 2 : 1; this.c = b.c; this.sc = this.sc * 0.5 + b.sc * 0.5;
+        if (b.c > 0.6 && jump < 0.35 && b.frac > 0.98) { // adapt template slowly
+          const raw = patch(g, w, h, t, b.x, b.y, b.sc);
+          if (raw) { const old = t.v.slice(); setVals(t, raw); for (let i = 0; i < t.n; i++) t.v[i] = old[i] * 0.76 + t.v[i] * 0.2 + t.v0[i] * 0.04;
+            if (++this.nAd % 8 === 0) { this.bank.push(t.v.slice()); if (this.bank.length > 6) this.bank.shift(); } }
+        }
+        return { x: b.x, y: b.y, q: this.q, c: b.c, sc: this.sc };
+      }
+      this.lostN++; this.q = 0; this.c = b.c;
+      // keep coasting the prediction a few frames (gravity pulls it down)
+      this.pos = [this.pos[0] + this.vel[0], this.pos[1] + this.vel[1]];
+      this.vel = [this.vel[0] * 0.9, this.vel[1] * 0.9 + 0.08 * R];
+      return { x: NaN, y: NaN, q: 0, c: b.c, px: this.pos[0], py: this.pos[1] };
+    }
+    // lost for a while: re-acquire every 3rd frame with the saved good templates,
+    // first near where the bar was lost, then over the whole frame
+    this.lostN++;
+    if (this.lostN % 3 === 0) {
+      const far = this.lostN > 30;
+      const x0 = far ? 0 : Math.max(0, this.lastGood[0] - 3 * R), x1 = far ? w : Math.min(w, this.lastGood[0] + 3 * R);
+      const y0 = far ? 0 : Math.max(0, this.lastGood[1] - 3 * R), y1 = far ? h : Math.min(h, this.lastGood[1] + 4 * R);
+      // keep the work per frame bounded on big frames (small targets such as the sleeve end)
+      const tpls = far ? [t.v0, this.bank[this.bank.length - 1]] : this.bank, scs = far ? [0.9, 1, 1.15] : [0.85, 1, 1.15, 1.3];
+      const st = Math.max(2, Math.round(R / 5), Math.ceil(Math.sqrt((x1 - x0) * (y1 - y0) * tpls.length * scs.length / 15000)));
+      let best = { c: -2 };
+      for (const tv of tpls) for (const sc of scs) for (let y = y0; y < y1; y += st) for (let x = x0; x < x1; x += st) {
+        const r = nccAt(g, w, h, t, tv, x, y, sc);
+        if (r.c > best.c) best = { c: r.c, x, y, frac: r.frac, sc, tv };
+      }
+      if (best.c > 0.45) {
+        const b = refine(g, w, h, t, best.tv, best);
+        if (b.c > 0.7) { this.pos = [b.x, b.y]; this.vel = [0, 0]; this.lostN = 0; this.q = 2; this.c = b.c; this.sc = b.sc; t.v.set(best.tv); return { x: b.x, y: b.y, q: 2, c: b.c, sc: b.sc }; }
+      }
+    }
+    this.q = 0;
+    return { x: NaN, y: NaN, q: 0, c: -1 };
+  };
+
+  // ---------- kinematics ----------
+  // velocity by local linear regression over good samples within +-half window (s)
+  function slope(S, i, key, back, fwd) {
+    let n = 0, st = 0, sv = 0, stt = 0, stv = 0; const t0 = S[i].t;
+    for (let j = i - back; j <= i + fwd; j++) {
+      const s = S[j]; if (!s || !s.q) continue;
+      const dt = s.t - t0; n++; st += dt; sv += s[key]; stt += dt * dt; stv += dt * s[key];
+    }
+    if (n < 2) return NaN;
+    const d = n * stt - st * st; return d > 1e-9 ? (n * stv - st * sv) / d : NaN;
+  }
+
+  // ---------- session: samples + rep detection ----------
+  // Units: px in full-res video coords; cm via cmPerPx; heights from floor, up positive.
+  function Session(cfg) {
+    this.cfg = cfg; this.S = []; this.reps = []; this.state = 'idle'; this.rep = null;
+    this.rest = null; this.events = [];
+  }
+  Session.prototype.setScale = function (Rpx, plateMm, y, cosYaw) {
+    if (cosYaw) this.cosYaw = cosYaw;
+    this.Rpx = Rpx; this.cm = (plateMm / 20) / Rpx; // cm per px
+    // camera turned away from side-on squeezes sideways movement by cos(angle): undo it
+    this.cmX = this.cm / (this.cosYaw || 1);
+    if (this.floorY == null || y + Rpx > this.floorY) this.floorY = y + Rpx;
+  };
+  Session.prototype.add = function (t, x, y, q, frameH) {
+    const S = this.S, i = S.length, s = { t, x, y, q, h: NaN, vy: NaN, vx: NaN };
+    if (q) s.h = (this.floorY - y) * this.cm;
+    S.push(s);
+    if (q) {
+      // live speed: regression over this + 2 previous samples (3 frames)
+      s.vy = -slope(S, i, 'y', 2, 0) * this.cm / 100; s.vx = slope(S, i, 'x', 2, 0) * this.cmX / 100;
+    }
+    this.frameH = frameH;
+    this._detect(i);
+    s.rep = (this.state === 'up' || this.state === 'drop') && this.rep ? this.rep.n : 0;
+    return s;
+  };
+  Session.prototype.still = function (i) {
+    const S = this.S, t1 = S[i].t; let j = i, mx = 0, my = 0, n = 0;
+    while (j >= 0 && t1 - S[j].t <= 0.35) { if (!S[j].q) return false; mx += S[j].x; my += S[j].y; n++; j--; }
+    if (j < 0 || n < 4) return false;
+    mx /= n; my /= n; let d = 0;
+    for (let k = j + 1; k <= i; k++) d = Math.max(d, Math.hypot(S[k].x - mx, S[k].y - my));
+    return d * this.cm < 1.5;
+  };
+  Session.prototype._detect = function (i) {
+    const S = this.S, s = S[i], st = this.state;
+    const isStill = s.q && this.still(i);
+    if (isStill) {
+      // floor = lowest rest position + plate radius
+      if (s.y + this.Rpx > this.floorY + this.Rpx * 0.25) { this.floorY = s.y + this.Rpx; this._rescaleH(); }
+      if (st === 'idle' || st === 'recover' || st === 'armed') { this.state = 'armed'; this.rest = { i, x: s.x, h: s.h, t: s.t }; }
+    }
+    if (this.state === 'armed' && s.q && s.vy > 0.4 && s.h > this.rest.h + 3) {
+      let lift = this.rest.i;
+      for (let k = this.rest.i; k <= i; k++) if (S[k].q && Math.abs(S[k].h - this.rest.h) > 1.5) { lift = k; break; }
+      this.rep = { n: this.reps.length + 1, restIdx: this.rest.i, liftIdx: lift, x0: this.rest.x, h0: this.rest.h, maxH: s.h, maxIdx: i, peakOut: false, t0: S[lift].t };
+      this.state = 'up'; this.events.push({ type: 'start', rep: this.rep });
+      for (let k = lift; k < i; k++) S[k].rep = this.rep.n;
+      return;
+    }
+    const r = this.rep;
+    if (this.state === 'up') {
+      if (s.q) {
+        if (s.h > r.maxH) { r.maxH = s.h; r.maxIdx = i; }
+        if (s.h < r.maxH - 4) { this.state = 'drop'; r.minH = s.h; r.minIdx = i; r.fallN = 0; }
+      } else {
+        const last = this._lastGood(i);
+        if (last && last.y < this.frameH * 0.15 && last.vy > 0) r.peakOut = true;
+      }
+      if (s.t - r.t0 > 5) { this.state = 'idle'; this.rep = null; }
+      return;
+    }
+    if (this.state === 'drop' && s.q) {
+      if (s.h < r.minH) { r.minH = s.h; r.minIdx = i; }
+      if (s.vy > -0.1 && i - r.minIdx >= 1) { this._finish(r.minIdx); }
+      else if (s.t - r.t0 > 6) this._finish(r.minIdx);
+    }
+  };
+  Session.prototype._lastGood = function (i) { for (let j = i; j >= 0; j--) if (this.S[j].q) return this.S[j]; return null; };
+  Session.prototype._rescaleH = function () { for (const s of this.S) if (s.q) s.h = (this.floorY - s.y) * this.cm; for (const r of this.reps) Object.assign(r, this.metrics(r)); };
+  Session.prototype._finish = function (catchIdx) {
+    const r = this.rep; r.catchIdx = catchIdx; this.state = 'recover'; this.rep = null;
+    if (!r.peakOut && r.maxH - r.h0 < 20) { for (const s of this.S) if (s.rep === r.n) s.rep = 0; return; } // too small to be a lift
+    for (let k = catchIdx + 1; k < this.S.length; k++) this.S[k].rep = 0;
+    Object.assign(r, this.metrics(r));
+    this.reps.push(r); this.events.push({ type: 'rep', rep: r });
+  };
+  // centered kinematics (5 frames) used for metrics and results
+  Session.prototype.smooth = function (a, b) {
+    const S = this.S;
+    for (let i = Math.max(0, a); i <= Math.min(S.length - 1, b); i++) {
+      const s = S[i]; if (!s.q) { s.cvy = s.cvx = NaN; continue; }
+      s.cvy = -slope(S, i, 'y', 2, 2) * this.cm / 100; s.cvx = slope(S, i, 'x', 2, 2) * this.cmX / 100;
+    }
+  };
+  Session.prototype.metrics = function (r) {
+    const S = this.S, cm = this.cmX, a = r.liftIdx, c = r.catchIdx, g = this.cfg;
+    this.smooth(a - 3, c + 3);
+    let pv = -1, pvIdx = a;
+    for (let i = a; i <= r.maxIdx; i++) if (S[i].q && S[i].cvy > pv) { pv = S[i].cvy; pvIdx = i; }
+    // direction toward the lifter: from settings, else from first-pull drift
+    let dir = g.face === 'left' ? -1 : g.face === 'right' ? 1 : 0; // lifter on the left of bar => toward lifter is -x
+    if (!dir) {
+      let sum = 0, n = 0; const hLim = r.h0 + 0.35 * (r.maxH - r.h0);
+      for (let i = a; i <= pvIdx; i++) if (S[i].q && S[i].h < hLim) { sum += S[i].x - r.x0; n++; }
+      dir = n && Math.abs(sum / n) * cm > 0.3 ? -Math.sign(sum / n) : (this.lastDir || 1);
+      // toward lifter means "back"; back = -dir*(x-x0) ... keep convention: back(i) = -dir*(x-x0)
+    }
+    this.lastDir = dir;
+    const back = i => -dir * (S[i].x - r.x0) * cm; // + = toward lifter
+    let mb = a, mbV = 0;
+    for (let i = a; i <= pvIdx; i++) if (S[i].q && back(i) > mbV) { mbV = back(i); mb = i; }
+    let fwdMax = -Infinity, fwdIdx = mb, dx2 = 0, minBack2 = Infinity;
+    for (let i = mb; i <= r.maxIdx; i++) if (S[i].q) {
+      const f = -back(i); if (f > fwdMax) { fwdMax = f; fwdIdx = i; }
+      dx2 = Math.max(dx2, back(mb) - back(i)); minBack2 = Math.min(minBack2, back(i));
+    }
+    let dx3 = 0; for (let i = fwdIdx; i <= c; i++) if (S[i].q) dx3 = Math.max(dx3, back(i) - back(fwdIdx));
+    let dev = 0, devIdx = a; for (let i = a; i <= c; i++) if (S[i].q) { const d = Math.abs(S[i].x - r.x0) * cm; if (d > dev) { dev = d; devIdx = i; } }
+    const type = fwdMax > 1 ? 1 : minBack2 < 1.5 ? 2 : 3;
+    // hip/thigh contact: the bar gets bumped away from the lifter, so forward horizontal speed peaks
+    let hipIdx = pvIdx, hv = -Infinity;
+    for (let i = Math.min(mb, a + ((pvIdx - a) >> 1)); i <= pvIdx; i++) if (S[i].q && dir * S[i].cvx > hv) { hv = dir * S[i].cvx; hipIdx = i; }
+    const out = {
+      dir, peakV: pv, peakVIdx: pvIdx, mbIdx: mb, hipIdx, dx1: mbV, dx2, dx3, type, dev, devIdx,
+      maxDevCol: dev <= g.green ? 'g' : dev <= g.amber ? 'a' : 'r',
+      maxH: r.peakOut ? NaN : Math.max(...S.slice(a, c + 1).filter(s => s.q).map(s => s.h)),
+      catchH: r.peakOut ? NaN : S[c].h,
+      turnover: r.peakOut ? NaN : S[r.maxIdx].t - S[pvIdx].t,
+    };
+    out.drop = out.maxH - out.catchH;
+    return out;
+  };
+  Session.prototype.phaseAt = function (i) {
+    for (let k = this.reps.length - 1; k >= 0; k--) {
+      const r = this.reps[k]; if (i < r.restIdx) continue;
+      if (i < r.liftIdx) return 'Set-up';
+      if (i < r.mbIdx) return 'First pull';
+      if (i < r.peakVIdx) return 'Second pull';
+      if (i < r.maxIdx) return 'Turnover';
+      if (i <= r.catchIdx) return 'Catch';
+      return 'Recovery';
+    }
+    return 'Set-up';
+  };
+  return { toGray, measurePlate, Tracker, Session, RW, median, nccAt };
+})();
+if (typeof module !== 'undefined') module.exports = LG;
+
+</script>
+<script>
+{
+const $ = id => document.getElementById(id);
+const vid = $('vid'), ov = $('ov'), stage = $('stage');
+const COLS = ['#ff8c00', '#3fb6ff', '#3ccf7a', '#ffc53d', '#ff6b9a', '#b388ff'];
+const LIFTS = { clean: 'Clean', pclean: 'Power clean', hclean: 'Hang clean', snatch: 'Snatch', psnatch: 'Power snatch', hsnatch: 'Hang snatch' };
+const DEF = { plate: 450, height: '', green: 5, amber: 10, face: 'auto', rate: 0.5, old: 1, lift: 'clean', cam: 'environment', name: '', ref: 'plate' };
+let cfg = Object.assign({}, DEF);
+try { Object.assign(cfg, JSON.parse(localStorage.getItem('liftgrind.v1') || '{}')); } catch (e) {}
+const save = () => { try { localStorage.setItem('liftgrind.v1', JSON.stringify(cfg)); } catch (e) {} };
+$('lift').value = cfg.lift;
+$('lift').onchange = e => { cfg.lift = e.target.value; save(); };
+
+// ---------- state ----------
+let mode = null;            // 'cam' | 'file'
+let stream = null, tracker = null, sess = null, lock = null; // lock: {R, k, ww, wh, adj}
+let work = document.createElement('canvas'), wctx = work.getContext('2d', { willReadFrequently: true });
+let workP = document.createElement('canvas'), wpctx = workP.getContext('2d', { willReadFrequently: true }), grayP = null, ptrk = null;
+let meas = document.createElement('canvas'), mctx = meas.getContext('2d', { willReadFrequently: true });
+let gray = null, lastT = -1, cardTimer = 0, tilt = null, msgs = {};
+const sessCfg = () => ({ face: cfg.face, green: +cfg.green, amber: +cfg.amber });
+
+// ---------- messages ----------
+function setMsg(key, text, cls) { if (text) msgs[key] = { text, cls }; else delete msgs[key]; renderMsgs(); }
+function renderMsgs() {
+  const b = $('banner'); b.textContent = '';
+  for (const k in msgs) { const d = document.createElement('div'); d.className = 'msg ' + (msgs[k].cls || ''); d.textContent = msgs[k].text; b.appendChild(d); }
+}
+
+// ---------- sources ----------
+$('camBtn').onclick = async () => {
+  try { if (window.DeviceMotionEvent && DeviceMotionEvent.requestPermission) await DeviceMotionEvent.requestPermission(); } catch (e) {}
+  if (!(await startCam())) return;
+  try { navigator.wakeLock && navigator.wakeLock.request('screen'); } catch (e) {}
+  window.addEventListener('devicemotion', onMotion);
+  $('flipBtn').classList.remove('hide');
+  ready();
+};
+async function startCam() {
+  if (stream) { stream.getTracks().forEach(t => t.stop()); stream = null; }
+  try {
+    stream = await navigator.mediaDevices.getUserMedia({ audio: false, video: { facingMode: { ideal: cfg.cam }, width: { ideal: 1920 }, height: { ideal: 1080 }, frameRate: { ideal: 60 } } });
+    stream.cam = cfg.cam;
+  } catch (e) {
+    setMsg('cam', 'Camera not available here (' + (e.name || 'blocked') + '). Open LIFTGrind from its own web page, or test with a video.', 'b');
+    return false;
+  }
+  mode = 'cam'; vid.srcObject = stream; vid.play();
+  // the view changed: drop the lock and start a fresh set
+  if (tracker) { tracker = null; lock = null; $('adjBtn').classList.add('hide'); $('adj').classList.add('hide'); resetSet(); setMsg('aim', 'Camera switched. Tap the centre of the bar end to lock on.'); }
+  return true;
+}
+$('flipBtn').onclick = () => { cfg.cam = cfg.cam === 'user' ? 'environment' : 'user'; save(); startCam(); };
+$('fileBtn').onclick = () => $('file').click();
+$('file').onchange = e => {
+  const f = e.target.files[0]; if (!f) return;
+  if (stream) { stream.getTracks().forEach(t => t.stop()); stream = null; }
+  mode = 'file'; vid.srcObject = null; $('flipBtn').classList.add('hide'); vid.src = URL.createObjectURL(f); vid.loop = false;
+  vid.onloadeddata = () => { vid.pause(); vid.currentTime = 0.001; };
+  ready();
+  $('playBtn').classList.remove('hide');
+};
+let looping = false;
+function ready() {
+  $('lcBtn').classList.remove('hide');
+  $('start').classList.add('hide'); $('hud').classList.remove('hide'); $('controls').classList.remove('hide'); $('gwrap').classList.remove('hide');
+  setMsg('cam', null);
+  setMsg('aim', (cfg.ref === 'sleeve' ? 'Tap the plate centre (for scale), then the very end of the bar sleeve.' : 'Tap the centre of the bar end on the plate to lock on.') + (mode === 'file' ? ' Then press Play.' : ''));
+  resetSet(); if (!looping) { looping = true; loop(); }
+}
+$('playBtn').onclick = () => {
+  if (vid.paused) { if (vid.ended) { vid.currentTime = 0; resetSet(true); } vid.playbackRate = +cfg.rate; vid.play(); } else vid.pause();
+};
+vid.addEventListener('play', () => $('playBtn').textContent = 'Pause');
+vid.addEventListener('pause', () => $('playBtn').textContent = 'Play');
+vid.addEventListener('ended', () => { if (sess && sess.reps.length) showResults(); });
+
+// ---------- tilt check ----------
+function onMotion(e) {
+  const g = e.accelerationIncludingGravity; if (!g || g.x == null) return;
+  const roll = Math.atan2(g.x, g.y) * 180 / Math.PI, dev = Math.abs(((roll % 90) + 135) % 90 - 45);
+  const pitch = Math.atan2(g.z, Math.hypot(g.x, g.y)) * 180 / Math.PI;
+  tilt = { dev, pitch };
+  setMsg('tilt', dev > 3 ? `Phone is tilted ${dev.toFixed(0)}° sideways. Level it.` : Math.abs(pitch) > 6 ? `Lens is tilted ${Math.abs(pitch).toFixed(0)}° ${pitch > 0 ? 'up' : 'down'}. Point it straight at the bar.` : null, 'w');
+}
+
+// ---------- geometry ----------
+function vrect() {
+  const sw = stage.clientWidth, sh = stage.clientHeight, vw = vid.videoWidth || 1, vh = vid.videoHeight || 1, s = Math.min(sw / vw, sh / vh);
+  return { s, ox: (sw - vw * s) / 2, oy: (sh - vh * s) / 2, vw, vh };
+}
+const cmPx = () => sess ? sess.cm : 0;
+
+// ---------- lock on ----------
+stage.addEventListener('pointerdown', e => {
+  if (!mode || !vid.videoWidth || e.target.closest('button')) return;
+  const r = stage.getBoundingClientRect(), m = vrect();
+  const x = (e.clientX - r.left - m.ox) / m.s, y = (e.clientY - r.top - m.oy) / m.s;
+  if (x < 0 || y < 0 || x > m.vw || y > m.vh) return;
+  doLock(x, y);
+});
+// Track point: 'plate' = centre of the plate/end cap (one tap: scale and tracking from the plate).
+// 'sleeve' = tip of the bar sleeve sticking out past the plate: tap the plate once for scale,
+// then tap the sleeve tip, which is what gets tracked. Later taps only move the tip lock.
+let scaleTap = null;
+function measureAt(x, y) {
+  const vw = vid.videoWidth, vh = vid.videoHeight, ms = Math.min(1, 640 / Math.max(vw, vh));
+  meas.width = Math.round(vw * ms); meas.height = Math.round(vh * ms);
+  mctx.drawImage(vid, 0, 0, meas.width, meas.height);
+  const g = LG.toGray(mctx.getImageData(0, 0, meas.width, meas.height).data, meas.width, meas.height);
+  const p = LG.measurePlate(g, meas.width, meas.height, x * ms, y * ms);
+  if (!p) return null;
+  // The plate is a circle: its long axis is its true size (scale) and short/long tells how far the
+  // camera is turned from side-on. Near-round fits are treated as side-on (the ratio is noisy there).
+  const e = p.ell, ok = e && e.a / p.r > 0.8 && e.a / p.r < 1.25, ratio = ok ? e.b / e.a : 1;
+  const yaw = ratio > 0.97 ? 0 : Math.acos(Math.max(0.5, ratio)) * 180 / Math.PI;
+  return { R: (ok ? e.a : p.r) / ms, cx: p.cx / ms, cy: p.cy / ms, yaw, ell: 1 / ratio };
+}
+function doLock(x, y) {
+  if (cfg.ref === 'sleeve') {
+    const sc = lock && lock.ref === 'sleeve' ? { R: lock.R, cy: null, ell: lock.ell, yaw: lock.yaw, keep: true } : scaleTap;
+    if (!sc) {
+      const p = measureAt(x, y);
+      if (!p) { setMsg('aim', 'Could not find the plate edge. Tap the centre of the plate (for scale).', 'b'); return; }
+      scaleTap = p; setMsg('aim', 'Plate measured. Now tap the very end of the bar sleeve.'); draw(); return;
+    }
+    scaleTap = null;
+    // template about 6 cm across around the tip: sleeve end (50 mm) plus a little background
+    lockTrack(x, y, sc.R * 0.24, sc.R, sc.cy == null ? null : y, sc.ell, 'sleeve', sc.keep ? null : sc, sc.yaw);
+    return;
+  }
+  const p = measureAt(x, y);
+  if (!p) { setMsg('aim', 'Could not find the plate edge there. Tap the centre of the bar end again, or move closer.', 'b'); return; }
+  lockTrack(p.cx, p.cy, p.R, p.R, p.cy, p.ell, 'plate', null, p.yaw);
+}
+function lockTrack(cx, cy, Rt, R, floorFromY, ell, ref, plate, yaw) {
+  const vw = vid.videoWidth, vh = vid.videoHeight, k = Math.min(1, LG.RW / Rt);
+  work.width = Math.max(8, Math.round(vw * k)); work.height = Math.max(8, Math.round(vh * k));
+  wctx.drawImage(vid, 0, 0, work.width, work.height);
+  gray = LG.toGray(wctx.getImageData(0, 0, work.width, work.height).data, work.width, work.height, gray);
+  tracker = new LG.Tracker();
+  if (!tracker.lock(gray, work.width, work.height, cx * k, cy * k, Rt * k)) { setMsg('aim', 'Too close to the edge of the frame. Move the phone so the bar end is well inside the picture.', 'b'); tracker = null; return; }
+  const adj = lock && lock.ref === ref ? lock.adj : 1, old = lock;
+  yaw = yaw || 0;
+  lock = { R, Rt, k, adj, ell, ref, yaw, cos: Math.cos(yaw * Math.PI / 180), nud: [0, 0] };
+  // sleeve end: the plate is tracked too (big and robust); the tip is searched next to it
+  if (ref !== 'sleeve') ptrk = null;
+  else if (plate) {
+    const kp = Math.min(1, LG.RW / R); workP.width = Math.max(8, Math.round(vw * kp)); workP.height = Math.max(8, Math.round(vh * kp));
+    wpctx.drawImage(vid, 0, 0, workP.width, workP.height); grayP = LG.toGray(wpctx.getImageData(0, 0, workP.width, workP.height).data, workP.width, workP.height, grayP);
+    ptrk = new LG.Tracker(); if (!ptrk.lock(grayP, workP.width, workP.height, plate.cx * kp, plate.cy * kp, R * kp)) ptrk = null;
+    lock.kp = kp; lock.off = ptrk ? [cx - plate.cx, cy - plate.cy] : null;
+  } else if (ptrk && old) { lock.kp = old.kp; lock.off = [cx - ptrk.pos[0] / old.kp, cy - ptrk.pos[1] / old.kp]; }
+  if (!sess || !sess.S.length) { sess = new LG.Session(sessCfg()); sess.sid = Date.now().toString(36); }
+  if (!rec.on) recStart();
+  // the bar axis (plate centre or sleeve tip) sits one plate radius above the floor at rest
+  sess.cosYaw = lock.cos; sess.setScale(R * adj, +cfg.plate, floorFromY == null ? cy : floorFromY);
+  sess.add(mediaT(), cx, cy, 2, vh);
+  setupCheck();
+  $('adjBtn').classList.remove('hide');
+  draw();
+}
+function refIcon() {
+  const sl = cfg.ref === 'sleeve';
+  // plate centre: crosshair on the middle of a plate; sleeve end: crosshair on the tip of the bar past the plate
+  $('refBtn').innerHTML = sl
+    ? '<svg width="26" height="26" viewBox="0 0 26 26" fill="none" stroke="currentColor" stroke-width="2"><ellipse cx="9" cy="13" rx="4" ry="8"/><path d="M9 13h11"/><circle cx="20" cy="13" r="2.6" stroke="#ff8c00"/><path d="M20 6v4M20 16v4M24.5 13h-2" stroke="#ff8c00"/></svg>'
+    : '<svg width="26" height="26" viewBox="0 0 26 26" fill="none" stroke="currentColor" stroke-width="2"><circle cx="13" cy="13" r="9"/><circle cx="13" cy="13" r="2.6" stroke="#ff8c00"/><path d="M13 2v6M13 18v6M2 13h6M18 13h6" stroke="#ff8c00"/></svg>';
+  $('refBtn').setAttribute('aria-label', sl ? 'Track point: sleeve end. Tap for plate centre.' : 'Track point: plate centre. Tap for sleeve end.');
+}
+$('refBtn').onclick = () => {
+  cfg.ref = cfg.ref === 'sleeve' ? 'plate' : 'sleeve'; save(); refIcon(); scaleTap = null;
+  if (tracker) { tracker = null; lock = null; $('adjBtn').classList.add('hide'); $('adj').classList.add('hide'); resetSet(true); }
+  setMsg('aim', cfg.ref === 'sleeve' ? 'Sleeve end: tap the centre of the plate once (for scale), then the very end of the bar.' : 'Plate centre: tap the centre of the bar end on the plate.');
+  draw();
+};
+refIcon();
+function setupCheck() {
+  const mm = (cmPx() * 10).toFixed(1);
+  setMsg('aim', lock.R < 20 ? 'Plate is very small. Move the phone closer.' : `${lock.ref === 'sleeve' ? 'Sleeve end locked.' : 'Plate found.'} 1 px = ${mm} mm. Floor set. ${mode === 'file' ? 'Press Play.' : 'Lift when ready.'}`, lock.R < 20 ? 'w' : 'g');
+  const y = Math.round(lock.yaw);
+  setMsg('ell', y > 30 ? `Camera angle ${y}°: sideways numbers are corrected, but accuracy is reduced. Film more side-on for best results.` : y > 0 ? `Camera angle ${y}°: sideways numbers corrected.` : null, y > 30 ? 'w' : '');
+  $('tAng').classList.remove('hide'); $('hAng').textContent = y + '°'; $('hAng').className = y <= 15 ? 'g' : y <= 30 ? 'a' : 'r';
+  clearTimeout(setupCheck.t); setupCheck.t = setTimeout(() => setMsg('aim', null), 6000);
+}
+function ringAdj(f) {
+  if (!lock || !sess) return; lock.adj *= f;
+  const R = lock.R * lock.adj; sess.Rpx = R; sess.cm = (+cfg.plate / 20) / R; sess.cmX = sess.cm / (sess.cosYaw || 1); sess.floorY = null;
+  const s0 = sess.S.find(s => s.q); sess.floorY = (sess.rest ? sess.S[sess.rest.i].y : s0 ? s0.y : 0) + R; sess._rescaleH();
+  setupCheck(); draw();
+}
+$('ringM').onclick = () => ringAdj(0.97); $('ringP').onclick = () => ringAdj(1.03);
+$('adjBtn').onclick = () => $('adj').classList.toggle('hide');
+$('adjDone').onclick = () => $('adj').classList.add('hide');
+// nudge the locked point in small steps (about 4–5 mm); the whole set's path moves with it
+function nudge(dx, dy) {
+  if (!lock || !sess) return;
+  const st = Math.max(1, lock.R * 0.02); dx *= st; dy *= st;
+  lock.nud[0] += dx; lock.nud[1] += dy;
+  for (const s of sess.S) if (s.q) { s.x += dx; s.y += dy; }
+  if (sess.rest) sess.rest.x += dx; if (sess.rep) sess.rep.x0 += dx; for (const r of sess.reps) r.x0 += dx;
+  sess.floorY += dy; sess._rescaleH(); draw();
+}
+for (const b of document.querySelectorAll('#adj [data-n]')) b.onclick = () => { const [dx, dy] = b.dataset.n.split(',').map(Number); nudge(dx, dy); };
+
+// ---------- frame loop ----------
+const mediaT = () => mode === 'file' ? vid.currentTime : performance.now() / 1000;
+const hasRVFC = 'requestVideoFrameCallback' in HTMLVideoElement.prototype;
+function loop() {
+  if (hasRVFC) vid.requestVideoFrameCallback((now, meta) => { onFrame(mode === 'file' ? meta.mediaTime : now / 1000); loop(); });
+  else requestAnimationFrame(() => { const t = mediaT(); if (t !== lastT) onFrame(t); loop(); });
+}
+function onFrame(t) {
+  if (t === lastT) return; lastT = t;
+  if (tracker && sess && !$('res').style.display.includes('block') && !(mode === 'file' && vid.paused)) {
+    wctx.drawImage(vid, 0, 0, work.width, work.height);
+    gray = LG.toGray(wctx.getImageData(0, 0, work.width, work.height).data, work.width, work.height, gray);
+    const k = lock.k; let r;
+    if (ptrk && lock.off) {
+      wpctx.drawImage(vid, 0, 0, workP.width, workP.height);
+      grayP = LG.toGray(wpctx.getImageData(0, 0, workP.width, workP.height).data, workP.width, workP.height, grayP);
+      const rp = ptrk.step(grayP, workP.width, workP.height);
+      if (rp.q) {
+        const px = rp.x / lock.kp + lock.off[0], py = rp.y / lock.kp + lock.off[1];
+        tracker.pos = [px * k, py * k]; tracker.vel = [0, 0]; tracker.lostN = 0;
+        const rt = tracker.step(gray, work.width, work.height);
+        if (rt.q && rt.c >= 0.5 && Math.hypot(rt.x / k - px, rt.y / k - py) < lock.Rt * 0.8) {
+          r = rt; const ox = rt.x / k - rp.x / lock.kp, oy = rt.y / k - rp.y / lock.kp;
+          lock.off = [lock.off[0] * 0.8 + ox * 0.2, lock.off[1] * 0.8 + oy * 0.2];
+        } else { r = { x: px * k, y: py * k, q: 1, c: rt.c }; tracker.pos = [px * k, py * k]; }
+      } else r = tracker.step(gray, work.width, work.height);
+    } else r = tracker.step(gray, work.width, work.height);
+    const last = sess.S[sess.S.length - 1];
+    if (!last || t > last.t) { sess.add(t, r.x / k + lock.nud[0], r.y / k + lock.nud[1], r.q, vid.videoHeight); events(); grab(sess.S.length - 1); }
+    else events();
+    lostMsg(r);
+  }
+  draw();
+}
+function lostMsg(r) {
+  if (r.q) { setMsg('lost', null); return; }
+  const lg = [...sess.S].reverse().find(s => s.q);
+  if (lg && lg.y < vid.videoHeight * 0.2) setMsg('lost', 'Bar out of frame. Move the phone back so the bar stays in frame overhead.', 'w');
+  else setMsg('lost', 'Bar lost. It picks up again when the plate is back in view, or tap the bar end.', 'w');
+}
+function events() {
+  while (sess.events.length) {
+    const ev = sess.events.shift();
+    if (ev.type === 'rep') { showCard(ev.rep); makeSnaps(ev.rep); lcSendSoon(ev.rep); }
+  }
+}
+
+// ---------- phase pictures (kept in memory only) ----------
+// Frames are buffered small while a rep may be happening; once a rep is detected the
+// key-phase frames are turned into JPEGs with the bar path drawn on, and the rest is freed.
+const SNAP = 400, PRE = 0.8, CAP = 240;
+let buf = [], pool = [], pendRec = null;
+function grab(i) {
+  const st = sess.state, live = st === 'up' || st === 'drop';
+  const vw = vid.videoWidth, vh = vid.videoHeight, sc = Math.min(1, SNAP / Math.max(vw, vh));
+  let c = pool.pop() || document.createElement('canvas');
+  if (c.width !== Math.round(vw * sc)) { c.width = Math.round(vw * sc); c.height = Math.round(vh * sc); }
+  c.getContext('2d').drawImage(vid, 0, 0, c.width, c.height);
+  buf.push({ i, t: sess.S[i].t, c, sc });
+  // outside a rep keep only a short pre-roll; inside, keep everything (up to a cap)
+  const tNow = sess.S[i].t;
+  while (buf.length && ((!live && tNow - buf[0].t > PRE && !buf.keep) || buf.length > CAP)) pool.push(buf.shift().c);
+  if (pendRec && (st === 'armed' || tNow - pendRec.t > 4)) { const r = pendRec.rep; pendRec = null; addSnap(r, 'Recovery', i, buf[buf.length - 1]); }
+}
+function frameAt(i) { let b = null; for (const f of buf) { if (f.i <= i) b = f; else break; } return b || buf[0]; }
+const PH = r => [['Set-up', r.restIdx], ['Lift-off', r.liftIdx], ['End of first pull', r.mbIdx], ['Hip contact', r.hipIdx], ['Full extension', r.peakVIdx], [r.peakOut ? 'Top (out of frame)' : 'Max height', r.maxIdx], ['Catch', r.catchIdx]];
+function makeSnaps(r) {
+  r.snaps = [];
+  for (const [lab, i] of PH(r)) addSnap(r, lab, i, frameAt(i));
+  // free the frames of this rep, keep the newest few for the next pre-roll
+  while (buf.length > 1 && buf[0].i < r.catchIdx) pool.push(buf.shift().c);
+  pendRec = { rep: r, t: sess.S[r.catchIdx].t };
+}
+function addSnap(r, lab, i, f) {
+  if (!f) return;
+  const c = document.createElement('canvas'); c.width = f.c.width; c.height = f.c.height;
+  const x = c.getContext('2d'); x.drawImage(f.c, 0, 0);
+  const S = sess.S, map = (px, py) => [px * f.sc, py * f.sc], col = COLS[(r.n - 1) % COLS.length];
+  const X0 = map(r.x0, 0)[0];
+  x.strokeStyle = 'rgba(255,255,255,.7)'; x.setLineDash([5, 5]); x.lineWidth = 1; x.beginPath(); x.moveTo(X0, 0); x.lineTo(X0, c.height); x.stroke(); x.setLineDash([]);
+  x.strokeStyle = col; x.lineWidth = 2.5; x.beginPath(); let pen = false;
+  for (let k = r.liftIdx; k <= Math.min(f.i, S.length - 1); k++) { const s = S[k]; if (!s.q) { pen = false; continue; } const [a, b] = map(s.x, s.y); pen ? x.lineTo(a, b) : x.moveTo(a, b); pen = true; }
+  x.stroke();
+  const s = S[f.i]; if (s && s.q) { const [a, b] = map(s.x, s.y); x.fillStyle = col; x.strokeStyle = '#fff'; x.lineWidth = 2; x.beginPath(); x.arc(a, b, 6, 0, 7); x.fill(); x.stroke(); }
+  x.fillStyle = 'rgba(17,20,24,.8)'; x.fillRect(0, 0, c.width, 26); x.fillStyle = '#fff'; x.font = 'bold 15px system-ui'; x.fillText(`Rep ${r.n} · ${lab}`, 8, 18);
+  const snap = { lab, i: f.i, url: null }; (r.snaps = r.snaps || []).push(snap);
+  c.toBlob(b => { if (b) { snap.blob = b; snap.url = URL.createObjectURL(b); } if ($('res').style.display === 'block') snapStrip(); }, 'image/jpeg', 0.85);
+}
+function freeSnaps() {
+  if (sess) for (const r of sess.reps) for (const s of r.snaps || []) if (s.url) URL.revokeObjectURL(s.url);
+  while (buf.length) pool.push(buf.shift().c); pendRec = null;
+}
+function snapStrip() {
+  const el = $('snaps'); el.innerHTML = '';
+  const all = [];
+  for (const r of sess.reps) {
+    if (!r.snaps || !r.snaps.length) continue;
+    const h = document.createElement('div'); h.innerHTML = `<b><span class="dot" style="background:${COLS[(r.n - 1) % COLS.length]}"></span>Rep ${r.n}</b>`; el.appendChild(h);
+    const st = document.createElement('div'); st.className = 'strip';
+    for (const sn of r.snaps) {
+      if (!sn.url) continue; const k = all.push(sn) - 1;
+      const fg = document.createElement('figure'); if (sn.i === cur) fg.className = 'on';
+      const im = document.createElement('img'); im.src = sn.url; im.alt = `Rep ${r.n} ${sn.lab}`;
+      const cap = document.createElement('figcaption'); const b = document.createElement('b'); b.textContent = sn.lab; cap.appendChild(b);
+      cap.appendChild(document.createTextNode((sess.S[sn.i].t - sess.S[r.liftIdx].t).toFixed(2) + ' s'));
+      fg.append(im, cap); fg.onclick = () => openLb(all, k); st.appendChild(fg);
+    }
+    el.appendChild(st);
+  }
+  if (!all.length) el.innerHTML = '<p class="note">No pictures yet.</p>';
+}
+let lbList = [], lbK = 0;
+function openLb(list, k) { lbList = list; lbK = k; showLb(); $('lb').style.display = 'flex'; }
+function showLb() { const sn = lbList[lbK]; $('lbImg').src = sn.url; cur = sn.i; drawRes(); $('lbTxt').innerHTML = $('tip').innerHTML; }
+$('lbClose').onclick = () => { $('lb').style.display = 'none'; snapStrip(); };
+$('lbPrev').onclick = () => { lbK = (lbK - 1 + lbList.length) % lbList.length; showLb(); };
+$('lbNext').onclick = () => { lbK = (lbK + 1) % lbList.length; showLb(); };
+
+// ---------- formatting ----------
+const f1 = v => v === v && v != null ? v.toFixed(1) : '–';
+const f2 = v => v === v && v != null ? v.toFixed(2) : '–';
+const f0 = v => v === v && v != null ? Math.round(v) + '' : '–';
+const pctH = v => cfg.height && v === v ? ` (${Math.round(v / cfg.height * 100)}%)` : '';
+const typeCol = t => t === 1 ? 'r' : t === 2 ? 'a' : 'g';
+function showCard(r) {
+  const c = $('card');
+  c.innerHTML = `<h3>Rep ${r.n} · ${LIFTS[cfg.lift]}</h3><dl>
+    <dt>Peak speed</dt><dd>${f2(r.peakV)} m/s</dd>
+    <dt>Max height</dt><dd>${r.peakOut ? 'out of frame' : f0(r.maxH) + ' cm' + pctH(r.maxH)}</dd>
+    <dt>Catch height</dt><dd>${f0(r.catchH)} cm</dd>
+    <dt>Drop under</dt><dd>${f0(r.drop)} cm</dd>
+    <dt>Max drift</dt><dd class="${r.maxDevCol}">${f1(r.dev)} cm</dd>
+    <dt>Bar path</dt><dd><span class="dot d${typeCol(r.type)}"></span>Type ${r.type}</dd>
+    <dt>Turnover (bar)</dt><dd>${r.turnover === r.turnover ? Math.round(r.turnover * 1000) + ' ms' : '–'}</dd></dl>`;
+  c.style.display = 'block'; clearTimeout(cardTimer); cardTimer = setTimeout(() => c.style.display = 'none', 4000);
+}
+
+// ---------- drawing ----------
+function sizeCanvas(c) {
+  const d = devicePixelRatio || 1, w = c.clientWidth, h = c.clientHeight;
+  if (c.width !== Math.round(w * d) || c.height !== Math.round(h * d)) { c.width = Math.round(w * d); c.height = Math.round(h * d); }
+  const x = c.getContext('2d'); x.setTransform(d, 0, 0, d, 0, 0); return x;
+}
+function drawPath(x, S, map, fromIdx, opts) {
+  // draws reps in colour, the rest thin grey; gaps dashed
+  const cur = sess.rep ? sess.rep.n : (sess.reps.length ? sess.reps[sess.reps.length - 1].n : 0);
+  let prev = null;
+  for (let i = fromIdx; i < S.length; i++) {
+    const s = S[i]; if (!s.q) continue;
+    if (prev) {
+      const gap = i - prev.i > 1, n = s.rep;
+      if (n && !opts.showOld && n !== cur) { prev = { i, s }; continue; }
+      x.globalAlpha = n ? (n === cur || opts.all ? 1 : 0.35) : 0.45;
+      x.strokeStyle = n ? COLS[(n - 1) % COLS.length] : '#c9d1d9';
+      x.lineWidth = n ? (opts.lw || 3) : 1.2;
+      x.setLineDash(gap ? [6, 6] : []);
+      const a = map(prev.s.x, prev.s.y), b = map(s.x, s.y);
+      x.beginPath(); x.moveTo(a[0], a[1]); x.lineTo(b[0], b[1]); x.stroke();
+    }
+    prev = { i, s };
+  }
+  x.globalAlpha = 1; x.setLineDash([]);
+}
+function draw() {
+  const x = sizeCanvas(ov), W = ov.clientWidth, H = ov.clientHeight; x.clearRect(0, 0, W, H);
+  if (!mode) return;
+  const m = vrect(), map = (px, py) => [m.ox + px * m.s, m.oy + py * m.s];
+  if (!tracker) { // aiming crosshair in the middle of the screen
+    const cx = W / 2, cy = H / 2, r = Math.min(W, H) * 0.12;
+    x.strokeStyle = 'rgba(255,255,255,.8)'; x.lineWidth = 1.5;
+    x.beginPath(); x.arc(cx, cy, r, 0, 7); x.moveTo(cx - r * 1.5, cy); x.lineTo(cx - r * 0.3, cy); x.moveTo(cx + r * 0.3, cy); x.lineTo(cx + r * 1.5, cy);
+    x.moveTo(cx, cy - r * 1.5); x.lineTo(cx, cy - r * 0.3); x.moveTo(cx, cy + r * 0.3); x.lineTo(cx, cy + r * 1.5); x.stroke();
+    x.beginPath(); x.arc(cx, cy, 3, 0, 7); x.fillStyle = '#fff'; x.fill();
+    if (scaleTap) { const [px, py] = map(scaleTap.cx, scaleTap.cy); x.strokeStyle = '#3fb6ff'; x.lineWidth = 2; x.setLineDash([6, 4]); x.beginPath(); x.arc(px, py, scaleTap.R * m.s, 0, 7); x.stroke(); x.setLineDash([]); }
+    hud(); drawGraph(); return;
+  }
+  const S = sess.S, cm = sess.cmX;
+  // start line + drift bands
+  const ref = sess.rep || (sess.state === 'armed' && sess.rest) || sess.reps[sess.reps.length - 1];
+  const x0 = ref ? (ref.x0 != null ? ref.x0 : ref.x) : null;
+  if (x0 != null) {
+    const X = map(x0, 0)[0], px = cm ? m.s / cm : 0;
+    x.lineWidth = 1;
+    for (const [d, col] of [[+cfg.green, 'rgba(60,207,122,.35)'], [+cfg.amber, 'rgba(255,197,61,.3)']]) {
+      x.strokeStyle = col; x.setLineDash([2, 6]);
+      x.beginPath(); x.moveTo(X - d * px, 0); x.lineTo(X - d * px, H); x.moveTo(X + d * px, 0); x.lineTo(X + d * px, H); x.stroke();
+    }
+    x.strokeStyle = 'rgba(255,255,255,.75)'; x.lineWidth = 1.5; x.setLineDash([8, 6]);
+    x.beginPath(); x.moveTo(X, 0); x.lineTo(X, H); x.stroke(); x.setLineDash([]);
+  }
+  drawPath(x, S, map, 0, { showOld: +cfg.old });
+  // crosshair with rings on the bar end
+  const last = S[S.length - 1], lg = last && last.q ? last : [...S].reverse().find(s => s.q);
+  if (lg) {
+    const q = last.q, col = q === 2 ? '#3ccf7a' : q === 1 ? '#ffc53d' : '#8a95a3';
+    const [cx, cy] = map(lg.x, lg.y), sl = lock.ref === 'sleeve', Rp = (sl ? lock.Rt * 1.15 : lock.R * lock.adj) * (tracker.sc || 1) * m.s, rc = Math.max(5, lock.R * lock.adj * (tracker.sc || 1) * m.s * 50 / +cfg.plate);
+    x.strokeStyle = col; x.lineWidth = 2; x.setLineDash(q ? [] : [5, 5]);
+    x.beginPath(); x.arc(cx, cy, Rp, 0, 7); x.stroke();
+    x.beginPath(); x.arc(cx, cy, rc, 0, 7); x.stroke();
+    x.beginPath();
+    x.moveTo(cx - Rp * 1.25, cy); x.lineTo(cx - rc * 1.4, cy); x.moveTo(cx + rc * 1.4, cy); x.lineTo(cx + Rp * 1.25, cy);
+    x.moveTo(cx, cy - Rp * 1.25); x.lineTo(cx, cy - rc * 1.4); x.moveTo(cx, cy + rc * 1.4); x.lineTo(cx, cy + Rp * 1.25);
+    x.stroke(); x.setLineDash([]);
+    x.beginPath(); x.arc(cx, cy, 2.5, 0, 7); x.fillStyle = col; x.fill();
+  }
+  hud(); drawGraph();
+}
+function hud() {
+  if (!sess || !tracker) { $('hReps').textContent = '0'; return; }
+  const S = sess.S, last = S[S.length - 1];
+  $('hReps').textContent = sess.reps.length;
+  $('hSpd').innerHTML = (last && last.q ? f2(Math.abs(last.vy) < 0.05 ? 0 : last.vy) : '–') + '<i>m/s</i>';
+  $('hH').innerHTML = (last && last.q ? f0(last.h) : '–') + '<i>cm</i>';
+  const r = sess.rep, el = $('hDrift');
+  if (r && last && last.q) {
+    const d = Math.abs(last.x - r.x0) * sess.cmX; el.className = d <= cfg.green ? 'g' : d <= cfg.amber ? 'a' : 'r'; el.innerHTML = f1(d) + '<i>cm</i>';
+  } else if (sess.reps.length) {
+    const p = sess.reps[sess.reps.length - 1]; el.className = p.maxDevCol; el.innerHTML = f1(p.dev) + '<i>cm</i>';
+  } else { el.className = ''; el.innerHTML = '–<i>cm</i>'; }
+}
+function drawGraph() {
+  const c = $('graph'), x = sizeCanvas(c), W = c.clientWidth, H = c.clientHeight; x.clearRect(0, 0, W, H);
+  const lo = -2, hi = 2.5, Y = v => 6 + (hi - v) / (hi - lo) * (H - 12);
+  x.font = '11px system-ui'; x.fillStyle = '#8a95a3'; x.strokeStyle = '#2a313b'; x.lineWidth = 1;
+  for (const v of [-2, -1, 0, 1, 2]) { x.beginPath(); x.moveTo(30, Y(v)); x.lineTo(W, Y(v)); x.stroke(); x.fillText(v, 8, Y(v) + 4); }
+  if (!sess || !sess.S.length) return;
+  const S = sess.S, tEnd = S[S.length - 1].t, span = 6, X = t => 30 + (t - (tEnd - span)) / span * (W - 36);
+  let i0 = S.length - 1; while (i0 > 0 && S[i0 - 1].t >= tEnd - span) i0--;
+  for (const [key, col] of [['vx', '#ffc53d'], ['vy', '#3fb6ff']]) {
+    x.strokeStyle = col; x.lineWidth = 2; x.beginPath(); let pen = false;
+    for (let i = i0; i < S.length; i++) { const v = S[i][key]; if (v !== v) { pen = false; continue; } const px = X(S[i].t), py = Y(Math.max(lo, Math.min(hi, v))); pen ? x.lineTo(px, py) : x.moveTo(px, py); pen = true; }
+    x.stroke();
+  }
+  for (const r of sess.reps) for (const [idx, lab] of [[r.peakVIdx, 'peak'], [r.catchIdx, 'catch']]) {
+    const s = S[idx]; if (!s || s.t < tEnd - span) continue;
+    const px = X(s.t); x.strokeStyle = 'rgba(255,140,0,.6)'; x.setLineDash([3, 3]); x.beginPath(); x.moveTo(px, 4); x.lineTo(px, H - 4); x.stroke(); x.setLineDash([]);
+    x.fillStyle = '#ff8c00'; x.fillText(lab, px + 3, 14);
+  }
+}
+
+// ---------- set control ----------
+function resetSet(keepLock) {
+  freeSnaps(); recDrop(); sess = null; $('card').style.display = 'none';
+  if (tracker && lock) { // keep the lock: new session from the current position
+    sess = new LG.Session(sessCfg());
+    const p = tracker.pos; sess.setScale(lock.R * lock.adj, +cfg.plate, p[1] / lock.k); sess.sid = Date.now().toString(36);
+    recStart();
+  }
+  if (!keepLock && mode === 'file') { tracker = null; lock = null; $('adjBtn').classList.add('hide'); $('adj').classList.add('hide'); }
+  hud(); draw();
+}
+$('newBtn').onclick = () => { if (mode === 'file') { vid.pause(); vid.currentTime = 0.001; resetSet(); setMsg('aim', 'Tap the centre of the bar end on the first frame, then press Play.'); } else resetSet(true); };
+$('finBtn').onclick = () => { if (mode === 'file') vid.pause(); if (sess && sess.S.length) showResults(); else setMsg('aim', 'No set yet. Lock on to the bar end and lift first.', 'w'); };
+$('backBtn').onclick = () => { $('res').style.display = 'none'; $('lcBtn').classList.toggle('hide', mode !== 'cam' && mode !== 'file'); $('live').classList.remove('hide'); resetSet(true); draw(); };
+
+// ---------- results ----------
+let snap = null, cur = 0, X0 = 0, X1 = 1, rgMap = null;
+function showResults() {
+  // freeze a picture of the last frame for the bar path view
+  const vw = vid.videoWidth, vh = vid.videoHeight, s = Math.min(1, 720 / Math.max(vw, vh));
+  snap = document.createElement('canvas'); snap.width = Math.round(vw * s); snap.height = Math.round(vh * s);
+  snap.getContext('2d').drawImage(vid, 0, 0, snap.width, snap.height); snap.sc = s;
+  sess.smooth(0, sess.S.length - 1);
+  recStop();
+  $('live').classList.add('hide'); $('res').style.display = 'block';
+  repTable(); keyChips(); snapStrip();
+  const S = sess.S, r0 = sess.reps[0];
+  cur = r0 ? r0.peakVIdx : S.length - 1;
+  drawRes(); window.scrollTo(0, 0);
+}
+function repTable() {
+  const R = sess.reps;
+  const rows = [['Rep', 'Peak m/s', 'Max cm', 'Catch cm', 'Drop cm', 'Drift cm', 'Path', 'DX1', 'DX2', 'DX3', 'Turnover']];
+  const td = R.map(r => [
+    `<span class="dot" style="background:${COLS[(r.n - 1) % COLS.length]}"></span>${r.n}`, f2(r.peakV), r.peakOut ? 'out' : f0(r.maxH), f0(r.catchH), f0(r.drop),
+    `<span class="${r.maxDevCol}">${f1(r.dev)}</span>`, `<span class="dot d${typeCol(r.type)}"></span>${r.type}`, f1(r.dx1), f1(r.dx2), f1(r.dx3),
+    r.turnover === r.turnover ? Math.round(r.turnover * 1000) + ' ms' : '–']);
+  $('repTable').innerHTML = '<tr>' + rows[0].map(h => `<th>${h}</th>`).join('') + '</tr>' + td.map(r => '<tr>' + r.map(c => `<td>${c}</td>`).join('') + '</tr>').join('');
+  $('resNote').textContent = R.length ? `${R.length} rep${R.length > 1 ? 's' : ''} · ${LIFTS[cfg.lift]} · scale 1 px = ${(sess.cm * 10).toFixed(1)} mm. Path type 1 = bar loops forward past the start line, 2 = comes back to it, 3 = stays behind it.` : 'No full reps detected. The graph still shows everything tracked.';
+}
+function keyChips() {
+  const k = $('keys'); k.innerHTML = '';
+  for (const r of sess.reps) {
+    const d = document.createElement('div');
+    d.innerHTML = `<span class="dot" style="background:${COLS[(r.n - 1) % COLS.length]}"></span><b>Rep ${r.n}</b>`;
+    for (const [lab, idx] of [['Lift-off', r.liftIdx], ['Hip contact', r.hipIdx], ['Peak speed', r.peakVIdx], [r.peakOut ? 'Top (out of frame)' : 'Max height', r.maxIdx], ['Catch', r.catchIdx]]) {
+      const b = document.createElement('button'); b.textContent = lab; b.onclick = () => { cur = idx; drawRes(); }; d.appendChild(b);
+    }
+    const rb = document.createElement('button'); rb.className = 'pri'; rb.textContent = 'Replay'; rb.onclick = () => openReplay(packRep(r), recVideo()); d.appendChild(rb);
+    k.appendChild(d);
+  }
+}
+function drawRes() { drawRG(); drawPC(); tip(); }
+function drawRG() {
+  const c = $('rg'), x = sizeCanvas(c), W = c.clientWidth, H = c.clientHeight, S = sess.S; x.clearRect(0, 0, W, H);
+  const t0 = S[0].t, t1 = S[S.length - 1].t || t0 + 1; X0 = 34; X1 = W - 34;
+  const X = t => X0 + (t - t0) / Math.max(0.01, t1 - t0) * (X1 - X0);
+  const lo = -2, hi = 2.5, Y = v => 8 + (hi - v) / (hi - lo) * (H - 26);
+  const hs = S.filter(s => s.q).map(s => s.h), hMax = Math.max(50, ...hs), YH = v => 8 + (1 - v / hMax) * (H - 26);
+  rgMap = { X, t0, t1 };
+  x.font = '11px system-ui'; x.lineWidth = 1;
+  for (const v of [-2, -1, 0, 1, 2]) { x.strokeStyle = v ? '#2a313b' : '#3a4350'; x.beginPath(); x.moveTo(X0, Y(v)); x.lineTo(X1, Y(v)); x.stroke(); x.fillStyle = '#8a95a3'; x.fillText(v, 8, Y(v) + 4); }
+  x.fillText(Math.round(hMax) + ' cm', X1 + 2, 16); x.fillText('0', X1 + 4, YH(0));
+  for (let s = Math.ceil(t0); s <= t1; s++) x.fillText((s - t0).toFixed(0) + ' s', X(s) - 6, H - 4);
+  // rep spans
+  for (const r of sess.reps) { x.fillStyle = COLS[(r.n - 1) % COLS.length] + '22'; x.fillRect(X(S[r.liftIdx].t), 4, X(S[r.catchIdx].t) - X(S[r.liftIdx].t), H - 22); }
+  // height area
+  x.fillStyle = 'rgba(107,118,132,.35)'; x.beginPath(); let pen = false, lastX = 0;
+  for (const s of S) { if (!s.q) { if (pen) { x.lineTo(lastX, YH(0)); x.closePath(); x.fill(); x.beginPath(); pen = false; } continue; } const px = X(s.t); if (!pen) { x.moveTo(px, YH(0)); } x.lineTo(px, YH(s.h)); lastX = px; pen = true; }
+  if (pen) { x.lineTo(lastX, YH(0)); x.closePath(); x.fill(); }
+  for (const [key, col] of [['cvx', '#ffc53d'], ['cvy', '#3fb6ff']]) {
+    x.strokeStyle = col; x.lineWidth = 2; x.beginPath(); let p = false;
+    for (const s of S) { const v = s[key]; if (v !== v || v == null) { p = false; continue; } const px = X(s.t), py = Y(Math.max(lo, Math.min(hi, v))); p ? x.lineTo(px, py) : x.moveTo(px, py); p = true; }
+    x.stroke();
+  }
+  // key points
+  for (const r of sess.reps) for (const idx of [r.liftIdx, r.peakVIdx, r.maxIdx, r.catchIdx]) {
+    const s = S[idx]; if (!s) continue; const px = X(s.t);
+    x.fillStyle = COLS[(r.n - 1) % COLS.length]; x.beginPath(); x.moveTo(px, H - 18); x.lineTo(px - 5, H - 10); x.lineTo(px + 5, H - 10); x.fill();
+  }
+  // cursor (same look as REPGrind results)
+  const cs = S[cur]; if (cs) { const px = X(cs.t); x.strokeStyle = '#ff8c00'; x.lineWidth = 2; x.beginPath(); x.moveTo(px, 4); x.lineTo(px, H - 18); x.stroke(); }
+}
+function drawPC() {
+  const c = $('pathc'), W = c.clientWidth, H = Math.round(W * snap.height / snap.width);
+  c.style.height = Math.min(H, innerHeight * 0.8) + 'px';
+  const x = sizeCanvas(c), h = c.clientHeight, s = h / snap.height, w2 = snap.width * s, ox = (W - w2) / 2;
+  x.clearRect(0, 0, W, h); x.globalAlpha = 0.45; x.drawImage(snap, ox, 0, w2, h); x.globalAlpha = 1;
+  const map = (px, py) => [ox + px * snap.sc * s, py * snap.sc * s], S = sess.S;
+  for (const r of sess.reps) { const X = map(r.x0, 0)[0]; x.strokeStyle = COLS[(r.n - 1) % COLS.length]; x.globalAlpha = 0.6; x.setLineDash([6, 6]); x.lineWidth = 1; x.beginPath(); x.moveTo(X, 0); x.lineTo(X, h); x.stroke(); }
+  x.setLineDash([]); x.globalAlpha = 1;
+  drawPath(x, S, map, 0, { showOld: 1, all: 1, lw: 2.5 });
+  const cs = S[cur]; let p = cs && cs.q ? cs : null;
+  if (!p) for (let d = 1; d < 30 && !p; d++) p = (S[cur - d] && S[cur - d].q && S[cur - d]) || (S[cur + d] && S[cur + d].q && S[cur + d]);
+  if (p) { const [px, py] = map(p.x, p.y); x.fillStyle = '#ff8c00'; x.strokeStyle = '#fff'; x.lineWidth = 2; x.beginPath(); x.arc(px, py, 7, 0, 7); x.fill(); x.stroke(); }
+}
+function repAt(i) { for (let k = sess.reps.length - 1; k >= 0; k--) if (i >= sess.reps[k].restIdx) return sess.reps[k]; return null; }
+function tip() {
+  const S = sess.S, s = S[cur]; if (!s) return;
+  const r = repAt(cur), t = s.t - S[0].t;
+  let side = '–';
+  if (s.q && r) { const b = -r.dir * (s.x - r.x0) * sess.cmX; side = `${Math.abs(b).toFixed(1)} cm ${Math.abs(b) < 0.05 ? '' : b > 0 ? 'toward lifter' : 'away from lifter'}`; }
+  $('tip').innerHTML = `<b>${t.toFixed(2)} s</b> · ${sess.phaseAt(cur)}${r ? ' (rep ' + r.n + ')' : ''}<br>Height ${s.q ? f0(s.h) + ' cm' : 'not tracked'} · Vertical ${f2(s.cvy)} m/s · Horizontal ${f2(s.cvx)} m/s · From start line ${side}`;
+}
+function curMove(e) {
+  if (e.type === 'pointermove' && e.pointerType !== 'mouse' && !e.buttons) return;
+  if (e.type === 'pointermove' && e.pointerType === 'mouse' && !e.buttons) return;
+  const c = $('rg'), rc = c.getBoundingClientRect(), px = e.clientX - rc.left, S = sess.S;
+  const t = rgMap.t0 + (Math.max(X0, Math.min(X1, px)) - X0) / (X1 - X0) * (rgMap.t1 - rgMap.t0);
+  let lo = 0, hi = S.length - 1; while (hi - lo > 1) { const m = (lo + hi) >> 1; if (S[m].t < t) lo = m; else hi = m; }
+  cur = Math.abs(S[lo].t - t) < Math.abs(S[hi].t - t) ? lo : hi; drawRes();
+}
+$('rg').addEventListener('pointerdown', e => { $('rg').setPointerCapture(e.pointerId); curMove(e); });
+$('rg').addEventListener('pointermove', curMove);
+addEventListener('keydown', e => { if ($('res').style.display !== 'block') return; if (e.key === 'ArrowLeft') { cur = Math.max(0, cur - 1); drawRes(); } if (e.key === 'ArrowRight') { cur = Math.min(sess.S.length - 1, cur + 1); drawRes(); } });
+addEventListener('resize', () => { if ($('res').style.display === 'block') drawRes(); else draw(); });
+
+// ---------- settings ----------
+const F = { sPlate: 'plate', sHeight: 'height', sGreen: 'green', sAmber: 'amber', sFace: 'face', sRate: 'rate', sOld: 'old', sCam: 'cam', sName: 'name', sRef: 'ref' };
+$('setBtn').onclick = () => { for (const id in F) $(id).value = cfg[F[id]]; $('dlg').style.display = 'flex'; };
+$('sCancel').onclick = () => $('dlg').style.display = 'none';
+$('sSave').onclick = () => {
+  for (const id in F) { const v = $(id).value; cfg[F[id]] = ['face', 'cam', 'name', 'ref'].includes(F[id]) ? v : v === '' ? '' : +v; }
+  if (!(cfg.plate > 100)) cfg.plate = 450; save(); $('dlg').style.display = 'none';
+  if (sess) { sess.cfg = sessCfg(); if (lock) ringAdj(1); }
+  if (mode === 'file' && !vid.paused) vid.playbackRate = +cfg.rate;
+  if (mode === 'cam' && stream && stream.cam !== cfg.cam) startCam();
+  if (lock && lock.ref !== cfg.ref) { cfg.ref = lock.ref; $('refBtn').click(); } else refIcon();
+};
+
+// ---------- set video for replay (kept in memory only) ----------
+// Camera: MediaRecorder records the set from lock-on to Finish set. Test video: the file itself.
+const rec = { on: false, mr: null, chunks: [], t0: 0, url: null };
+function recStart() {
+  recDrop();
+  if (mode !== 'cam' || !stream || !window.MediaRecorder) return;
+  const types = ['video/mp4;codecs=avc1', 'video/mp4', 'video/webm;codecs=vp9', 'video/webm;codecs=vp8', 'video/webm'];
+  const mime = types.find(t => { try { return MediaRecorder.isTypeSupported(t); } catch (e) { return false; } });
+  try { rec.mr = new MediaRecorder(stream, Object.assign({ videoBitsPerSecond: 2500000 }, mime ? { mimeType: mime } : {})); } catch (e) { rec.mr = null; return; }
+  rec.chunks = []; rec.on = true;
+  rec.mr.ondataavailable = e => { if (e.data && e.data.size) rec.chunks.push(e.data); };
+  rec.mr.onstart = () => { rec.t0 = performance.now() / 1000; };
+  rec.t0 = performance.now() / 1000;
+  rec.mr.start(1000);
+}
+function recStop() {
+  if (!rec.mr || rec.mr.state === 'inactive') return;
+  rec.mr.onstop = () => { rec.url = URL.createObjectURL(new Blob(rec.chunks, { type: rec.mr.mimeType || 'video/webm' })); rec.chunks = []; };
+  try { rec.mr.stop(); } catch (e) {}
+  rec.on = false;
+}
+function recDrop() {
+  try { if (rec.mr && rec.mr.state !== 'inactive') { rec.mr.onstop = null; rec.mr.stop(); } } catch (e) {}
+  if (rec.url) URL.revokeObjectURL(rec.url);
+  rec.mr = null; rec.chunks = []; rec.url = null; rec.on = false;
+}
+// returns {url, t0} or a promise-like getter; t0 maps session time to video time: video t = sample t - t0
+function recVideo() { return mode === 'file' ? { url: vid.currentSrc || vid.src, t0: 0 } : { get url() { return rec.url; }, t0: rec.t0 }; }
+
+// ---------- rep packs: one rep, self-contained (used by replay and LIFTcode) ----------
+const r2 = v => v === v && v != null ? Math.round(v * 100) / 100 : null;
+function packRep(r) {
+  const S = sess.S, a = Math.max(0, r.restIdx - 5), b = Math.min(S.length - 1, r.catchIdx + 50), t0 = S[a].t;
+  sess.smooth(a, b);
+  const rows = []; for (let i = a; i <= b; i++) { const s = S[i]; rows.push([r2(s.t - t0), r2(s.x), r2(s.y), s.q, r2(s.h), r2(s.cvy), r2(s.cvx)]); }
+  const m = {}; for (const k of ['peakV', 'maxH', 'catchH', 'drop', 'dev', 'maxDevCol', 'type', 'dx1', 'dx2', 'dx3', 'turnover', 'peakOut', 'dir']) m[k] = typeof r[k] === 'number' ? r2(r[k]) : r[k];
+  const ix = {}; for (const k of ['restIdx', 'liftIdx', 'mbIdx', 'hipIdx', 'peakVIdx', 'maxIdx', 'catchIdx']) ix[k] = r[k] - a;
+  return { v: 1, sid: sess.sid, n: r.n, lift: cfg.lift, who: cfg.name || '', at: Date.now(), t0, x0: r2(r.x0), cm: sess.cm, cmX: sess.cmX, yaw: lock ? Math.round(lock.yaw) : 0, vw: vid.videoWidth, vh: vid.videoHeight, green: +cfg.green, amber: +cfg.amber, plate: +cfg.plate, rows, m, ix,
+    snaps: (r.snaps || []).map(sn => ({ lab: sn.lab, i: sn.i - a, url: sn.url, blob: sn.blob })) };
+}
+const PHN = p => [['Set-up', p.ix.restIdx], ['First pull', p.ix.liftIdx], ['Second pull', p.ix.mbIdx], ['Turnover', p.ix.peakVIdx], ['Catch', p.ix.maxIdx], ['Recovery', p.ix.catchIdx + 1]];
+function phaseOf(p, i) { let lab = 'Set-up'; for (const [l, k] of PHN(p)) if (i >= k) lab = l; return lab; }
+
+// ---------- replay player ----------
+// Background: the set video when this phone has it, else the phase pictures. The bar path grows as it plays.
+const RP = { p: null, v: null, imgs: [], t: 0, play: false, last: 0, dur: 1 };
+function openReplay(p, video) {
+  RP.p = p; RP.v = null; RP.t = 0; RP.play = false; RP.dur = p.rows[p.rows.length - 1][0] || 1;
+  RP.imgs = p.snaps.map(sn => { const im = new Image(); im.src = sn.url; return { i: sn.i, im }; });
+  const rv = $('rpVid');
+  const url = video && video.url;
+  if (url) { RP.v = { t0: video.t0 }; rv.src = url; rv.load(); rv.onloadeddata = () => seekRp(RP.t); } else { rv.removeAttribute('src'); rv.load(); }
+  $('rpT').textContent = `Rep ${p.n} · ${LIFTS[p.lift] || ''}${p.who ? ' · ' + p.who : ''}`;
+  $('rp').style.display = 'flex'; $('rpPlay').textContent = 'Play';
+  if (!url && video && mode === 'cam') $('rpTip').textContent = 'The set video is still being saved. Close and open the replay again in a moment.';
+  requestAnimationFrame(drawRp);
+}
+function seekRp(t) { RP.t = Math.max(0, Math.min(RP.dur, t)); const rv = $('rpVid'); if (RP.v && rv.readyState >= 1) { const vt = RP.p.t0 + RP.t - RP.v.t0; if (Math.abs(rv.currentTime - vt) > 0.02) rv.currentTime = Math.max(0, vt); } }
+function rpIdx(t) { const R = RP.p.rows; let lo = 0, hi = R.length - 1; while (hi - lo > 1) { const m = (lo + hi) >> 1; if (R[m][0] < t) lo = m; else hi = m; } return Math.abs(R[lo][0] - t) <= Math.abs(R[hi][0] - t) ? lo : hi; }
+function rpTick(ts) {
+  if (!RP.play || $('rp').style.display !== 'flex') return;
+  const rv = $('rpVid'), spd = +$('rpSpd').value;
+  if (RP.v && rv.readyState >= 2) { RP.t = rv.currentTime + RP.v.t0 - RP.p.t0; if (RP.t >= RP.dur || rv.ended) { rv.pause(); RP.play = false; $('rpPlay').textContent = 'Play'; } }
+  else { const dt = RP.last ? (ts - RP.last) / 1000 : 0; RP.t += dt * spd; if (RP.t >= RP.dur) { RP.t = RP.dur; RP.play = false; $('rpPlay').textContent = 'Play'; } }
+  RP.last = ts; drawRp(); requestAnimationFrame(rpTick);
+}
+$('rpPlay').onclick = () => {
+  const rv = $('rpVid');
+  if (RP.play) { RP.play = false; rv.pause(); $('rpPlay').textContent = 'Play'; return; }
+  if (RP.t >= RP.dur - 0.01) seekRp(0);
+  RP.play = true; RP.last = 0; $('rpPlay').textContent = 'Pause';
+  if (RP.v && rv.readyState >= 1) { rv.playbackRate = +$('rpSpd').value; seekRp(RP.t); rv.play().catch(() => { RP.v = null; }); }
+  requestAnimationFrame(rpTick);
+};
+$('rpSpd').onchange = () => { $('rpVid').playbackRate = +$('rpSpd').value; };
+$('rpPos').oninput = e => { if (RP.play) $('rpPlay').click(); seekRp(e.target.value / 1000 * RP.dur); drawRp(); };
+$('rpClose').onclick = () => { RP.play = false; const rv = $('rpVid'); rv.pause(); $('rp').style.display = 'none'; };
+$('rpVid').addEventListener('seeked', () => { if (!RP.play) drawRp(); });
+function rpG(e) { if (e.type === 'pointermove' && !e.buttons) return; const c = $('rpG'), r = c.getBoundingClientRect(); if (RP.play) $('rpPlay').click(); seekRp((e.clientX - r.left) / r.width * RP.dur); drawRp(); }
+$('rpG').addEventListener('pointerdown', e => { $('rpG').setPointerCapture(e.pointerId); rpG(e); }); $('rpG').addEventListener('pointermove', rpG);
+function drawRp() {
+  const p = RP.p; if (!p) return;
+  const c = $('rpC'), x = sizeCanvas(c), W = c.clientWidth, H = c.clientHeight; x.fillStyle = '#000'; x.fillRect(0, 0, W, H);
+  const s = Math.min(W / p.vw, H / p.vh), ox = (W - p.vw * s) / 2, oy = (H - p.vh * s) / 2, map = (px, py) => [ox + px * s, oy + py * s];
+  const R = p.rows, ci = rpIdx(RP.t), rv = $('rpVid'), col = COLS[(p.n - 1) % COLS.length];
+  if (RP.v && rv.readyState >= 2) x.drawImage(rv, ox, oy, p.vw * s, p.vh * s);
+  else { let bg = null; for (const o of RP.imgs) if (o.i <= ci && o.im.complete && o.im.naturalWidth) bg = o.im; if (!bg) bg = RP.imgs.find(o => o.im.complete && o.im.naturalWidth); if (bg) { x.globalAlpha = 0.9; x.drawImage(bg.im || bg, ox, oy, p.vw * s, p.vh * s); x.globalAlpha = 1; } }
+  // start line and drift bands
+  const X = map(p.x0, 0)[0], cmPx = s / (p.cmX || p.cm);
+  x.lineWidth = 1;
+  for (const [d, cl] of [[p.green, 'rgba(60,207,122,.45)'], [p.amber, 'rgba(255,197,61,.4)']]) { x.strokeStyle = cl; x.setLineDash([2, 6]); x.beginPath(); x.moveTo(X - d * cmPx, oy); x.lineTo(X - d * cmPx, oy + p.vh * s); x.moveTo(X + d * cmPx, oy); x.lineTo(X + d * cmPx, oy + p.vh * s); x.stroke(); }
+  x.strokeStyle = 'rgba(255,255,255,.8)'; x.setLineDash([8, 6]); x.lineWidth = 1.5; x.beginPath(); x.moveTo(X, oy); x.lineTo(X, oy + p.vh * s); x.stroke(); x.setLineDash([]);
+  // path up to now
+  x.strokeStyle = col; x.lineWidth = 3; let prev = -1;
+  for (let i = p.ix.liftIdx; i <= ci; i++) { if (!R[i][3]) continue; if (prev >= 0) { const a = map(R[prev][1], R[prev][2]), b = map(R[i][1], R[i][2]); x.setLineDash(i - prev > 1 ? [6, 6] : []); x.beginPath(); x.moveTo(a[0], a[1]); x.lineTo(b[0], b[1]); x.stroke(); } prev = i; }
+  x.setLineDash([]);
+  let pi = ci; while (pi > 0 && !R[pi][3]) pi--;
+  if (R[pi][3]) { const [a, b] = map(R[pi][1], R[pi][2]); x.fillStyle = col; x.strokeStyle = '#fff'; x.lineWidth = 2; x.beginPath(); x.arc(a, b, 7, 0, 7); x.fill(); x.stroke(); }
+  // graph with cursor
+  const g = $('rpG'), y = sizeCanvas(g), gw = g.clientWidth, gh = g.clientHeight, Xg = t => t / RP.dur * gw, Yg = v => 6 + (2.5 - v) / 4.5 * (gh - 12);
+  y.fillStyle = '#1b2027'; y.fillRect(0, 0, gw, gh); y.strokeStyle = '#3a4350'; y.lineWidth = 1; y.beginPath(); y.moveTo(0, Yg(0)); y.lineTo(gw, Yg(0)); y.stroke();
+  for (const [k, cl] of [[6, '#ffc53d'], [5, '#3fb6ff']]) { y.strokeStyle = cl; y.lineWidth = 2; y.beginPath(); let pen = false; for (const r of R) { if (r[k] == null) { pen = false; continue; } const a = Xg(r[0]), b = Yg(Math.max(-2, Math.min(2.5, r[k]))); pen ? y.lineTo(a, b) : y.moveTo(a, b); pen = true; } y.stroke(); }
+  for (const sn of p.snaps) { const a = Xg(R[Math.min(R.length - 1, sn.i)][0]); y.fillStyle = '#8a95a3'; y.fillRect(a - 1, gh - 8, 2, 8); }
+  y.strokeStyle = '#ff8c00'; y.lineWidth = 2; y.beginPath(); y.moveTo(Xg(RP.t), 0); y.lineTo(Xg(RP.t), gh); y.stroke();
+  const r = R[ci], back = r[3] ? -p.m.dir * (r[1] - p.x0) * (p.cmX || p.cm) : NaN;
+  $('rpTip').innerHTML = `<b style="color:var(--acc)">${(R[ci][0] - R[p.ix.liftIdx][0]).toFixed(2)} s</b> · ${phaseOf(p, ci)}<br>Height ${r[3] ? f0(r[4]) + ' cm' : '–'} · Vertical ${f2(r[5])} m/s · Horizontal ${f2(r[6])} m/s · Start line ${back === back ? Math.abs(back).toFixed(1) + ' cm' : '–'}`;
+  $('rpPos').value = Math.round(RP.t / RP.dur * 1000);
+}
+
+// ---------- LIFTcode: share reps live with a coach's phone ----------
+// Same peer-to-peer method as WOD Code (Trystero over public Nostr relays; ?net=local tests in one browser).
+const LC_APP = 'liftgrind-liftcode-v1', LC_CH = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
+const LC_RELAYS = ['wss://relay.primal.net', 'wss://relay.nostr.net', 'wss://relay.snort.social', 'wss://nostr-pub.wellorder.net', 'wss://relay.ditto.pub', 'wss://relay.angor.io', 'wss://relay.nostrhub.fr', 'wss://nostr-01.yakihonne.com', 'wss://nostr.hifish.org', 'wss://fanfares.nostr1.com'];
+const lcNew = () => { const a = new Uint32Array(3); crypto.getRandomValues(a); return 'L' + [...a].map(x => LC_CH[x % LC_CH.length]).join(''); };
+const lcNorm = r => (r || '').toUpperCase().replace(/[^A-Z0-9]/g, '').replace(/O/g, '0').replace(/I/g, '1').slice(0, 4);
+function netJoin(code) {
+  if (new URLSearchParams(location.search).get('net') === 'local') {
+    const me = Math.random().toString(36).slice(2, 9), bc = new BroadcastChannel('lg-' + code), h = { join: [], leave: [] }, on = {}, peers = new Set(); let open = true;
+    const post = m => { if (open) try { bc.postMessage(m); } catch (e) {} };
+    bc.onmessage = ({ data: m }) => { if (m.to && m.to !== me) return;
+      if (m.k === 'hi') { if (!peers.has(m.from)) { peers.add(m.from); h.join.forEach(f => f(m.from)); post({ k: 'hi', from: me, to: m.from }); } }
+      else if (m.k === 'bye') { peers.delete(m.from); h.leave.forEach(f => f(m.from)); }
+      else if (m.k === 'a' && on[m.a]) on[m.a].forEach(f => f(m.d, m.from)); };
+    setTimeout(() => post({ k: 'hi', from: me }), 50);
+    addEventListener('pagehide', () => post({ k: 'bye', from: me }));
+    return { send: (a, d, to) => post({ k: 'a', a, from: me, to, d }), on: (a, f) => (on[a] = on[a] || []).push(f), onJoin: f => h.join.push(f), onLeave: f => h.leave.push(f), leave: () => { post({ k: 'bye', from: me }); open = false; bc.close(); } };
+  }
+  if (!window.Trystero || !window.RTCPeerConnection) throw new Error('nop2p');
+  const room = Trystero.joinRoom({ appId: LC_APP, password: 'lg-' + code, relayConfig: { urls: LC_RELAYS } }, 'lift-' + code);
+  const A = {}; for (const n of ['rep', 'hi']) A[n] = room.makeAction(n);
+  const pid = c => c && c.peerId !== undefined ? c.peerId : c;
+  return { send: (a, d, to) => { try { const r = A[a].send(d, to ? { target: to } : undefined); r && r.catch && r.catch(() => {}); } catch (e) {} },
+    on: (a, f) => A[a].onMessage((d, c) => { try { f(d, pid(c)); } catch (e) { console.warn(e); } }),
+    onJoin: f => room.onPeerJoin(c => f(pid(c))), onLeave: f => room.onPeerLeave(c => f(pid(c))), leave: () => { try { room.leave(); } catch (e) {} } };
+}
+const LC = { code: '', net: null, role: '', peers: new Set(), sent: [], got: new Map() };
+const toDataURL = b => new Promise(res => { if (!b) return res(null); const fr = new FileReader(); fr.onload = () => res(fr.result); fr.onerror = () => res(null); fr.readAsDataURL(b); });
+async function wirePack(p) { const q = Object.assign({}, p); q.snaps = []; for (const sn of p.snaps) { const u = await toDataURL(sn.blob); if (u) q.snaps.push({ lab: sn.lab, i: sn.i, url: u }); } return q; }
+function lcSendSoon(r) { if (LC.role !== 'ath') return; setTimeout(async () => { const w = await wirePack(packRep(r)); LC.sent.push(w); LC.net && LC.net.send('rep', w); }, 900); }
+function lcDialog(title, html, btns) {
+  $('lcT').textContent = title; $('lcBody').innerHTML = html; const b = $('lcBtns'); b.innerHTML = '';
+  for (const [lab, f, pri] of btns) { const e = document.createElement('button'); e.textContent = lab; if (pri) e.className = 'pri'; e.onclick = f; b.appendChild(e); }
+  $('lcDlg').style.display = 'flex';
+}
+const lcClose = () => $('lcDlg').style.display = 'none';
+function lcLink() { return location.origin + location.pathname + '?code=' + LC.code + (new URLSearchParams(location.search).get('net') === 'local' ? '&net=local' : ''); }
+function lcAthStatus() { const n = LC.peers.size; return n ? `Coach connected${n > 1 ? ' (' + n + ' phones)' : ''}. Each rep is sent when it finishes.` : 'Waiting for the coach to join…'; }
+function lcShowAth() {
+  lcDialog('LIFTcode', `<p class="note">Your coach opens LIFTGrind, taps <b>Coach: join LIFTcode</b> and types this code, or opens the link.</p><div class="codebig">${LC.code}</div><p class="note" style="word-break:break-all" id="lcLink"></p><p id="lcSt"></p>`,
+    [['Stop sharing', () => { lcStop(); lcClose(); }], ['Copy link', () => { try { navigator.clipboard.writeText(lcLink()); } catch (e) {} }], ['Done', lcClose, 1]]);
+  $('lcLink').textContent = lcLink(); $('lcSt').textContent = lcAthStatus();
+}
+function lcStop() { try { LC.net && LC.net.leave(); } catch (e) {} LC.net = null; LC.code = ''; LC.role = ''; LC.peers.clear(); $('lcBtn').textContent = 'LIFTcode'; }
+$('lcBtn').onclick = () => {
+  if (LC.role === 'ath') return lcShowAth();
+  LC.code = lcNew(); LC.role = 'ath'; LC.peers.clear();
+  try { LC.net = netJoin(LC.code); } catch (e) { lcStop(); lcDialog('LIFTcode', '<p>This browser cannot make peer-to-peer connections.</p>', [['OK', lcClose, 1]]); return; }
+  LC.net.onJoin(peer => { LC.peers.add(peer); $('lcSt') && ($('lcSt').textContent = lcAthStatus()); for (const w of LC.sent) LC.net.send('rep', w, peer); setMsg('lc', 'Coach joined your LIFTcode.', 'g'); setTimeout(() => setMsg('lc', null), 4000); });
+  LC.net.onLeave(peer => { LC.peers.delete(peer); $('lcSt') && ($('lcSt').textContent = lcAthStatus()); });
+  LC.net.on('hi', (d, peer) => { for (const w of LC.sent) LC.net.send('rep', w, peer); });
+  // reps already done in this set go too
+  (async () => { if (sess) for (const r of sess.reps) LC.sent.push(await wirePack(packRep(r))); })();
+  $('lcBtn').textContent = 'LIFTcode ' + LC.code;
+  lcShowAth();
+};
+// coach side
+function coachJoin(code) {
+  code = lcNorm(code); if (code.length !== 4) return false;
+  lcStop(); LC.code = code; LC.role = 'coach';
+  try { LC.net = netJoin(code); } catch (e) { $('cStat').textContent = 'This browser cannot make peer-to-peer connections.'; return true; }
+  LC.net.onJoin(peer => { LC.peers.add(peer); LC.net.send('hi', {}, peer); coachStat(); });
+  LC.net.onLeave(peer => { LC.peers.delete(peer); coachStat(); });
+  LC.net.on('rep', d => { if (!d || !d.rows) return; LC.got.set(d.sid + ':' + d.n, d); coachList(); });
+  $('start').classList.add('hide'); $('live').classList.add('hide'); $('coach').style.display = 'block';
+  coachStat(); coachList(); return true;
+}
+function coachStat() { $('cStat').textContent = `LIFTcode ${LC.code} · ` + (LC.peers.size ? 'athlete connected. New reps appear here when they finish.' : 'waiting for the athlete’s phone…'); }
+function coachList() {
+  const el = $('cList'), packs = [...LC.got.values()].sort((a, b) => b.at - a.at); el.innerHTML = '';
+  if (!packs.length) { el.innerHTML = '<p class="note">No reps yet.</p>'; return; }
+  for (const p of packs) {
+    const d = document.createElement('div'), m = p.m; d.className = 'rc';
+    const tm = new Date(p.at).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
+    d.innerHTML = `<h3><span class="dot" style="background:${COLS[(p.n - 1) % COLS.length]}"></span>Rep ${p.n} · ${LIFTS[p.lift] || ''}<span></span></h3>
+      <div class="mg"><div><small>Peak speed</small><b>${f2(m.peakV)}</b> m/s</div><div><small>Max height</small><b>${m.peakOut ? 'out' : f0(m.maxH)}</b> cm</div><div><small>Catch</small><b>${f0(m.catchH)}</b> cm</div><div><small>Drop</small><b>${f0(m.drop)}</b> cm</div>
+      <div><small>Max drift</small><b class="${m.maxDevCol}">${f1(m.dev)}</b> cm</div><div><small>Path</small><b><span class="dot d${typeCol(m.type)}"></span>${m.type}</b></div><div><small>DX1 / DX2</small><b>${f1(m.dx1)}/${f1(m.dx2)}</b></div><div><small>Turnover</small><b>${m.turnover == null ? '–' : Math.round(m.turnover * 1000)}</b> ms</div></div>`;
+    d.querySelector('h3 span:last-child').textContent = (p.who ? p.who + ' · ' : '') + tm;
+    const st = document.createElement('div'); st.className = 'strip';
+    p.snaps.forEach((sn, k) => { const fg = document.createElement('figure'), im = document.createElement('img'), cp = document.createElement('figcaption'), b = document.createElement('b'); im.src = sn.url; im.alt = sn.lab; b.textContent = sn.lab; cp.appendChild(b); fg.append(im, cp); fg.onclick = () => { openReplay(p, null); seekRp(p.rows[Math.min(p.rows.length - 1, sn.i)][0]); drawRp(); }; st.appendChild(fg); });
+    const rb = document.createElement('button'); rb.className = 'pri'; rb.textContent = 'Replay'; rb.onclick = () => openReplay(p, null);
+    d.append(st, rb); el.appendChild(d);
+  }
+}
+$('cLeave').onclick = () => { lcStop(); LC.got.clear(); $('coach').style.display = 'none'; $('live').classList.remove('hide'); $('start').classList.remove('hide'); history.replaceState(null, '', location.pathname); };
+$('joinBtn').onclick = () => lcDialog('Join a LIFTcode', '<p class="note">Type the 4-character code shown on the athlete’s phone.</p><input id="lcIn" autocomplete="off" autocapitalize="characters" maxlength="6" style="width:100%;font:700 28px ui-monospace,monospace;letter-spacing:6px;text-align:center;text-transform:uppercase">',
+  [['Cancel', lcClose], ['Join', () => { if (coachJoin($('lcIn').value)) lcClose(); else $('lcIn').focus(); }, 1]]);
+{ const q = new URLSearchParams(location.search).get('code'); if (q) coachJoin(q); }
+
+// ---------- install ----------
+let instEv = null;
+addEventListener('beforeinstallprompt', e => { e.preventDefault(); instEv = e; $('instBtn').classList.remove('hide'); });
+$('instBtn').onclick = async () => { if (!instEv) return; instEv.prompt(); try { await instEv.userChoice; } catch (e) {} instEv = null; $('instBtn').classList.add('hide'); };
+if (/iP(hone|ad|od)/.test(navigator.userAgent) && !navigator.standalone) $('iosHint').classList.remove('hide');
+if ('serviceWorker' in navigator && (location.protocol === 'https:' || location.hostname === 'localhost')) addEventListener('load', () => Promise.resolve().catch(() => {}));
+
+draw();
+}
+</script>
+<a href="../../" style="position:fixed;left:50%;bottom:8px;transform:translateX(-50%);z-index:99999;background:#ff8c00;color:#111;font:600 13px system-ui;padding:6px 12px;white-space:nowrap;border-radius:16px;text-decoration:none;box-shadow:0 2px 8px #0008">Old version 0.4.0 · back to latest</a>
+</body>
+</html>
