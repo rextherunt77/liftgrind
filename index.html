@@ -1,6 +1,7 @@
 <!DOCTYPE html>
 <html lang="en">
 <head>
+<script>try { var pv = localStorage.getItem('liftgrind.ver'); if (/[?&]latest/.test(location.search)) localStorage.removeItem('liftgrind.ver'); else if (pv && /^[\d.]+$/.test(pv)) location.replace('v/' + pv + '/'); } catch (e) {}</script>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover,user-scalable=no">
 <meta name="theme-color" content="#111418">
@@ -118,7 +119,7 @@ th{color:var(--mut);font-weight:600}
 </head>
 <body>
 <header>
-  <div class="logo">LIFT<b>Grind</b> <small id="ver" title="App version">v0.16.0</small></div>
+  <div class="logo">LIFT<b>Grind</b> <small id="ver" title="App version">v0.16.1</small></div>
   <select id="lift" aria-label="Lift">
     <option value="clean">Clean</option><option value="pclean">Power clean</option><option value="hclean">Hang clean</option>
     <option value="snatch">Snatch</option><option value="psnatch">Power snatch</option><option value="hsnatch">Hang snatch</option>
@@ -246,8 +247,7 @@ th{color:var(--mut);font-weight:600}
   <label>Show earlier reps<select id="sOld"><option value="1">Faded</option><option value="0">Hidden</option></select></label>
   <button id="sLc" type="button">LIFTcode: share reps with a coach</button>
   <button id="sTour" type="button">Show intro tour</button>
-  <label>Open an older version (if tracking worked better before)<select id="sVer"><option value="">Loading…</option></select></label>
-  <button id="sVerGo" type="button">Open this version</button>
+  <label>App version (an older one stays until you tap "back to latest")<select id="sVer"><option value="">Latest (v0.16.1)</option></select></label>
   <div class="row"><button id="sCancel">Cancel</button><button class="pri" id="sSave">Save</button></div>
 </div></div>
 
@@ -2182,9 +2182,10 @@ const F = { sPlate: 'plate', sHeight: 'height', sGreen: 'green', sAmber: 'amber'
 // IWF bars (20 kg and 15 kg) both have 1310 mm between the inner collars; the first plates' centres
 // sit about 35 mm further out on each side
 const BAR_L = { 20: 1380, 15: 1380 };
-$('setBtn').onclick = () => { for (const id in F) $(id).value = cfg[F[id]]; $('dlg').style.display = 'flex'; loadVersions(); };
+$('setBtn').onclick = () => { for (const id in F) $(id).value = cfg[F[id]]; $('dlg').style.display = 'flex'; $('sVer').value = ''; loadVersions(); };
 $('sCancel').onclick = () => $('dlg').style.display = 'none';
 $('sSave').onclick = () => {
+  if (switchVersion()) return;
   for (const id in F) { const v = $(id).value; cfg[F[id]] = ['face', 'cam', 'name', 'ref', 'pose'].includes(F[id]) ? v : v === '' ? '' : +v; }
   if (!(cfg.plate > 100)) cfg.plate = 450; save(); $('dlg').style.display = 'none';
   if (sess) { sess.cfg = sessCfg(); if (lock) ringAdj(1); }
@@ -2356,10 +2357,10 @@ function lcStop() { try { LC.net && LC.net.leave(); } catch (e) {} LC.net = null
 let verList = null;
 async function loadVersions() {
   if (verList) return;
-  try { verList = await (await fetch('v/versions.json', { cache: 'no-store' })).json(); } catch (e) { $('sVer').innerHTML = '<option value="">Needs internet</option>'; return; }
-  $('sVer').innerHTML = verList.map(o => `<option value="${o.v}">${o.v} · ${o.date.slice(5)} · ${o.note.replace(/[<>&"]/g, '').slice(0, 60)}</option>`).join('');
+  try { verList = await (await fetch('v/versions.json', { cache: 'no-store' })).json(); } catch (e) { return; }
+  $('sVer').innerHTML = '<option value="">Latest (v0.16.1)</option>' + verList.map(o => `<option value="${o.v}">${o.v} · ${o.date.slice(5)} · ${o.note.replace(/[<>&"]/g, '').slice(0, 60)}</option>`).join('');
 }
-$('sVerGo').onclick = () => { const v = $('sVer').value; if (v) location.href = 'v/' + v + '/'; };
+function switchVersion() { const v = $('sVer').value; if (!v) return false; localStorage.setItem('liftgrind.ver', v); location.href = 'v/' + v + '/'; return true; }
 $('sLc').onclick = () => { $('dlg').style.display = 'none'; if (!mode) { setMsg('cam', 'Start the camera or open a video first, then share with LIFTcode from Settings.', 'w'); return; } $('lcBtn').onclick(); };
 $('lcBtn').onclick = () => {
   if (LC.role === 'ath') return lcShowAth();
@@ -2727,7 +2728,7 @@ $('anaStop').onclick = () => { ANA.stop = true; ANA.run++; ANA.on = false; PL.bu
 // ---------- new version notice ----------
 // Checks version.json (never cached) on start, when the app comes back to the screen, and every 10 min.
 // A newer number shows a bar with Reload: it updates the offline copy and reloads once.
-const APP_VERSION = '0.16.0';
+const APP_VERSION = '0.16.1';
 const newer = (a, b) => { const x = a.split('.').map(Number), y = b.split('.').map(Number); for (let i = 0; i < 3; i++) if ((x[i] || 0) !== (y[i] || 0)) return (x[i] || 0) > (y[i] || 0); return false; };
 let verSeen = '';
 async function checkVersion() {

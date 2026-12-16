@@ -70,3 +70,6 @@ Video stays on the phone. Nothing is uploaded.
 
 ### 0.16.0
 - Settings > Open an older version: every earlier release stays at v/<version>/ with an orange "back to latest" button. Release step: run `python3 versions.py` after build.
+
+### 0.16.1
+- Version choice is now a normal setting: pick it and Save. The app keeps opening that version until "back to latest".

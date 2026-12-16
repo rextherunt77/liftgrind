@@ -1,5 +1,10 @@
 [
  {
+  "v": "0.16.0",
+  "date": "2026-12-16",
+  "note": "Settings: open any earlier version (kept under v/), with a button back to the latest"
+ },
+ {
   "v": "0.15.3",
   "date": "2026-12-15",
   "note": "Clean: a pull to the hips is not a rep; next lift starts from standing (0.15.3)"

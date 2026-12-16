@@ -13,8 +13,10 @@ for line in git('log', '--reverse', '--format=%h|%ad|%s', '--date=format:%Y-%m-%
     if not s: continue
     s = (s.replace('href="icons/', 'href="../../icons/').replace('href="manifest.webmanifest"', 'href="../../manifest.webmanifest"')
           .replace('src="trystero.js"', 'src="../../trystero.js"')
-          .replace("navigator.serviceWorker.register('sw.js')", 'Promise.resolve()'))
-    bar = ('<a href="../../" style="position:fixed;left:50%;bottom:8px;transform:translateX(-50%);z-index:99999;'
+          .replace("navigator.serviceWorker.register('sw.js')", 'Promise.resolve()')
+          .replace("location.href = 'v/' + v + '/'", "location.href = '../' + v + '/'").replace("fetch('v/versions.json'", "fetch('../versions.json'"))
+    s = re.sub(r"<script>try \{ var pv = localStorage.*?</script>\n?", '', s, count=1)  # the start-up redirect lives only in the latest
+    bar = ('<a href="../../?latest=1" onclick="try{localStorage.removeItem(\'liftgrind.ver\')}catch(e){}" style="position:fixed;left:50%;bottom:8px;transform:translateX(-50%);z-index:99999;'
            'background:#ff8c00;color:#111;font:600 13px system-ui;padding:6px 12px;white-space:nowrap;border-radius:16px;text-decoration:none;'
            'box-shadow:0 2px 8px #0008">Old version ' + ver + ' · back to latest</a>')
     s = s.replace('</body>', bar + '\n</body>', 1)
