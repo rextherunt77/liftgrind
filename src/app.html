@@ -1058,6 +1058,7 @@ function onFrame(t, force) {
         } else { r = { x: px * k, y: py * k, q: 1, c: rt.c }; tracker.pos = [px * k, py * k]; }
       } else r = tracker.step(gray, work.width, work.height, fk);
     } else r = tracker.step(gray, work.width, work.height, fk);
+    if (!ANA.on) r = capRescue(r, t);
     if (lock.ref === 'bar') r = barStep(r, fk);
     const last = sess.S[sess.S.length - 1];
     if (!last || t > last.t) { sess.add(t, r.x / k + lock.nud[0], r.y / k + lock.nud[1], r.q, vid.videoHeight); if (!ANA.on) poseFrame(t, sess.S[sess.S.length - 1]); events(); grab(sess.S.length - 1); }
@@ -2026,6 +2027,90 @@ function capColour(d, W, H, x, y, r) {
   const rgb = [av(3), av(4), av(5)].map(v => Math.round(v * 255));
   return { c, n, u: c.map(v => v / n), rgb, name: colourName(rgb) };
 }
+// the clearest blob of the end cap colour near (x, y) (video px); d = RGBA of the frame scaled by ms
+function capBlob(d, W, H, x, y, ms, Rt, cap, loose) {
+  const lo = loose ? 0.35 : 0.5, big = loose ? 8 : 4;
+  const r = Math.round(Rt * 1.1 * ms), cx = Math.round(x * ms), cy = Math.round(y * ms), x0 = Math.max(0, cx - r), y0 = Math.max(0, cy - r), x1 = Math.min(W - 1, cx + r), y1 = Math.min(H - 1, cy + r);
+  const w = x1 - x0 + 1, h = y1 - y0 + 1; if (w < 3 || h < 3) return null;
+  const mk = new Uint8Array(w * h);
+  for (let yy = 0; yy < h; yy++) for (let xx = 0; xx < w; xx++) {
+    const k = ((yy + y0) * W + xx + x0) * 4, R0 = d[k] / 255, G0 = d[k + 1] / 255, B0 = d[k + 2] / 255, m = (R0 + G0 + B0) / 3;
+    if (Math.max(R0, G0, B0) < 0.4) continue;
+    const v = [R0 - m, G0 - m, B0 - m], along = v[0] * cap.u[0] + v[1] * cap.u[1] + v[2] * cap.u[2];
+    if (along > cap.n * lo && Math.hypot(v[0] - along * cap.u[0], v[1] - along * cap.u[1], v[2] - along * cap.u[2]) < along * 0.7) mk[yy * w + xx] = 1;
+  }
+  let best = null; const st = [];
+  for (let q = 0; q < w * h; q++) if (mk[q] === 1) {
+    let n = 0, sx = 0, sy = 0; mk[q] = 2; st.push(q);
+    while (st.length) { const e = st.pop(), ex = e % w, ey = (e / w) | 0; n++; sx += ex; sy += ey;
+      for (const [a, b] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) { const nx = ex + a, ny = ey + b; if (nx >= 0 && ny >= 0 && nx < w && ny < h && mk[ny * w + nx] === 1) { mk[ny * w + nx] = 2; st.push(ny * w + nx); } } }
+    if (n < 4 || n > cap.size * big + 20) continue;
+    const bx = (sx / n + x0) / ms, by = (sy / n + y0) / ms, dd = Math.hypot(bx - x, by - y), sc = Math.sqrt(n) - dd / (Rt * 0.15);
+    if (!best || sc > best.sc) best = { x: bx, y: by, n, sc };
+  }
+  return best;
+}
+// Quick play tracking: when the picture tracker loses the bar (fast pull, blur in the catch) the
+// coloured end cap is looked for near where the bar should be, and the tracker is put back on it.
+// Quick play tracking: when the picture tracker loses the bar (fast pull, spinning plate, blur in the
+// catch) the round plate edge, or the coloured end cap, is looked for near where the bar should be,
+// and the tracker is put back on it. Same checks as the Analyse plate pass, done at once while playing.
+const RS = { n: 0, bad: 0 };
+function capRescue(r, t) {
+  if (lock.ref !== 'plate') return r;
+  // a sure-looking match is checked now and then too: the picture tracker can settle on the wall
+  // behind a fast bar and look sure about it. No round plate there twice in a row = search again.
+  const sure = r.q && r.c >= 0.5;
+  if (sure) return r; // (checking sure matches as well made it jump to the far plate in tests)
+  const vw = vid.videoWidth, vh = vid.videoHeight, ms = Math.min(1, 360 / Math.max(vw, vh)), k = lock.k, Rt = lock.Rt;
+  const R1 = Math.min(Rt, lock.R) * 0.78 * ms, R2 = Math.max(Rt, lock.R) * 1.22 * ms;
+  let d = null, g = null;
+  const img = () => { if (!d) { meas.width = Math.round(vw * ms); meas.height = Math.round(vh * ms); mctx.drawImage(vid, 0, 0, meas.width, meas.height); d = mctx.getImageData(0, 0, meas.width, meas.height).data; g = LG.toGray(d, meas.width, meas.height); } };
+  if (sure) {
+    img(); const m = LG.measurePlate(g, meas.width, meas.height, r.x / k * ms, r.y / k * ms, { rMin: R1, rMax: R2 });
+    if (m && m.support >= 0.6 && Math.hypot(m.cx / ms - r.x / k, m.cy / ms - r.y / k) < Rt * 0.35) { RS.bad = 0; return r; }
+    if (++RS.bad < 2) return r;
+    RS.bad = 0;
+  }
+  const lg = [...sess.S].reverse().find(s => s.q); if (!lg) return r;
+  const dt = Math.max(0.03, t - lg.t); if (dt > 0.6) return r;
+  // the bar goes mostly straight up and down: stay near the line it has been on (median of recent x)
+  const xs = []; for (let i = sess.S.length - 1; i >= 0 && xs.length < 15; i--) if (sess.S[i].q) xs.push(sess.S[i].x);
+  const xm = LG.median(xs);
+  const near = (x, y) => Math.abs(x - xm) <= Rt * 0.6 && Math.abs(x - lg.x) <= Rt * (0.3 + dt * 1.5) && Math.abs(y - lg.y) <= Rt * Math.min(3, 0.8 + dt * 10);
+  // where to look: the tracker's guess or prediction, else the last good point
+  const gx = r.q ? r.x / k : (r.px != null ? r.px / k : lg.x), gy = r.q ? r.y / k : (r.py != null ? r.py / k : lg.y);
+  img(); let hit = null;
+  // 1) the plate: round however it spins
+  let bs = -9;
+  // the near plate keeps moving the way it went (the far plate, lower and smaller, must not win)
+  const gs = sess.S.filter(s => s.q).slice(-4), v = gs.length > 1 ? (gs[gs.length - 1].y - gs[0].y) / Math.max(0.02, gs[gs.length - 1].t - gs[0].t) : 0;
+  const py = lg.y + v * Math.min(dt, 0.25);
+  const gOk = !sure && near(gx, gy), ax = gOk ? gx : xm, ay = gOk ? gy : py;
+  for (const [dx, dy] of [[0, 0], [0, -0.6], [0, 0.6], [0, -1.2], [0, 1.2], [0, -1.8]]) {
+    const m = LG.measurePlate(g, meas.width, meas.height, (ax + dx * Rt) * ms, (ay + dy * Rt) * ms, { rMin: R1, rMax: R2 });
+    if (!m || m.support < 0.65 || m.r / ms < lock.R * 0.85) continue; const x = m.cx / ms, y = m.cy / ms; if (!near(x, y)) continue;
+    const sc = m.support + (m.r / ms / lock.R - 1) * 1.5 - (Math.abs(x - xm) * 0.6 + Math.abs(y - py) * 0.3) / Rt; if (sc > bs) { bs = sc; hit = { x, y }; }
+  }
+  // 2) the coloured end cap, if there is one
+  if (!hit && lock.cap) {
+    let c = capBlob(d, meas.width, meas.height, gx, gy, ms, Rt * 1.6, lock.cap, true);
+    if (!c) c = capBlob(d, meas.width, meas.height, lg.x, lg.y, ms, Rt * 1.6, lock.cap, true);
+    if (c && near(c.x, c.y)) hit = c;
+  }
+  // nothing found: a guess far off the bar's line is something else (a plate on the wall, a leg)
+  if (!hit) {
+    if (!r.q || gOk || sure) return r;
+    // drop it, and let the tracker search again from the last good point
+    tracker.pos = [lg.x * k, py * k]; tracker.lastGood = [lg.x * k, lg.y * k]; tracker.vel = [0, v * (FR.dt || 0.033) * k];
+    return { x: NaN, y: NaN, q: 0, c: r.c, px: lg.x * k, py: py * k };
+  }
+  if (r.q && Math.hypot(hit.x - r.x / k, hit.y - r.y / k) < Rt * 0.35) return r; // the guess agrees
+  if (sure) { tracker.pos = [hit.x * k, hit.y * k]; tracker.vel = [0, 0]; tracker.lostN = 0; return { x: hit.x * k, y: hit.y * k, q: 1, c: r.c }; }
+  const f = Math.max(1, dt / (FR.dt || 0.033));
+  tracker.pos = [hit.x * k, hit.y * k]; tracker.vel = [(hit.x - lg.x) * k / f, (hit.y - lg.y) * k / f]; tracker.lostN = 0;
+  return { x: hit.x * k, y: hit.y * k, q: 1, c: r.c };
+}
 function colourName([r, g, b]) {
   const mx = Math.max(r, g, b), mn = Math.min(r, g, b), d = mx - mn || 1;
   let h = mx === r ? ((g - b) / d) % 6 : mx === g ? (b - r) / d + 2 : (r - g) / d + 4; h = (h * 60 + 360) % 360;
@@ -2051,27 +2136,7 @@ async function checkPass(run) {
   // It sits a little off the plate centre when the bar is high or low (the camera sees the sleeve at an
   // angle), so that offset is learned from frames where both are found.
   let cap = null, off = [0, 0], offN = 0;
-  const findCap = (d, W, H, x, y) => { // the clearest blob of the cap colour near (x, y), in video px
-    const r = Math.round(Rt * 1.1 * ms), cx = Math.round(x * ms), cy = Math.round(y * ms), x0 = Math.max(0, cx - r), y0 = Math.max(0, cy - r), x1 = Math.min(W - 1, cx + r), y1 = Math.min(H - 1, cy + r);
-    const w = x1 - x0 + 1, h = y1 - y0 + 1; if (w < 3 || h < 3) return null;
-    const mk = new Uint8Array(w * h);
-    for (let yy = 0; yy < h; yy++) for (let xx = 0; xx < w; xx++) {
-      const k = ((yy + y0) * W + xx + x0) * 4, R0 = d[k] / 255, G0 = d[k + 1] / 255, B0 = d[k + 2] / 255, m = (R0 + G0 + B0) / 3;
-      if (Math.max(R0, G0, B0) < 0.4) continue;
-      const v = [R0 - m, G0 - m, B0 - m], along = v[0] * cap.u[0] + v[1] * cap.u[1] + v[2] * cap.u[2];
-      if (along > cap.n * 0.5 && Math.hypot(v[0] - along * cap.u[0], v[1] - along * cap.u[1], v[2] - along * cap.u[2]) < along * 0.7) mk[yy * w + xx] = 1;
-    }
-    let best = null; const st = [];
-    for (let q = 0; q < w * h; q++) if (mk[q] === 1) {
-      let n = 0, sx = 0, sy = 0; mk[q] = 2; st.push(q);
-      while (st.length) { const e = st.pop(), ex = e % w, ey = (e / w) | 0; n++; sx += ex; sy += ey;
-        for (const [a, b] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) { const nx = ex + a, ny = ey + b; if (nx >= 0 && ny >= 0 && nx < w && ny < h && mk[ny * w + nx] === 1) { mk[ny * w + nx] = 2; st.push(ny * w + nx); } } }
-      if (n < 4 || n > cap.size * 4 + 20) continue;
-      const bx = (sx / n + x0) / ms, by = (sy / n + y0) / ms, dd = Math.hypot(bx - x, by - y), sc = Math.sqrt(n) - dd / (Rt * 0.15);
-      if (!best || sc > best.sc) best = { x: bx, y: by, n, sc };
-    }
-    return best;
-  };
+  const findCap = (d, W, H, x, y) => capBlob(d, W, H, x, y, ms, Rt, cap);
   await walkFrames(S[i0].t, S[S.length - 1].t + 0.001, run, async mt => {
     while (j < S.length && S[j].t < mt - 0.004) j++;
     if (j >= S.length || Math.abs(S[j].t - mt) > 0.004) return;

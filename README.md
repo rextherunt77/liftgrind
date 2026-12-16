@@ -73,3 +73,6 @@ Video stays on the phone. Nothing is uploaded.
 
 ### 0.16.1
 - Version choice is now a normal setting: pick it and Save. The app keeps opening that version until "back to latest".
+
+### 0.17.0
+- Quick tracking while playing: when the picture tracker loses the bar or only guesses (fast pull, spinning plate, blur in the catch), the round plate edge (or the coloured end cap) is searched along the bar line and the tracker is put back on it. Guesses far off the bar line are dropped. Analyse stays for exact numbers.
