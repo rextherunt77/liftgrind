@@ -511,6 +511,86 @@ const LG = (() => {
     }
     return 'Set-up';
   };
-  return { toGray, measurePlate, findCircles, snapEllipse, Tracker, Session, RW, median, nccAt };
+
+  // ---------- optical flow plate tracker (pyramidal Lucas-Kanade) ----------
+  // Many small corner points on the plate (logo, sleeve, collar, rim) are followed from frame to frame
+  // through an image pyramid, so a fast bar (50+ px per frame) is still found. Each point is checked by
+  // tracking it back again; the plate's move (shift + spin + size) is fitted to the points that agree,
+  // and the plate centre is moved with it. A spinning plate is fine: the fit includes rotation.
+  let seed = 12345; const rnd = () => ((seed = (seed * 1103515245 + 12345) & 0x7fffffff) / 0x7fffffff);
+  function pyr(g, w, h, L) { const P = [{ g, w, h }]; for (let l = 1; l < L; l++) { const p = P[l - 1], w2 = p.w >> 1, h2 = p.h >> 1, o = new Float32Array(w2 * h2);
+    for (let y = 0; y < h2; y++) for (let x = 0; x < w2; x++) { const i = 2 * y * p.w + 2 * x; o[y * w2 + x] = (p.g[i] + p.g[i + 1] + p.g[i + p.w] + p.g[i + p.w + 1]) * 0.25; } P.push({ g: o, w: w2, h: h2 }); } return P; }
+  function grad(p) { const { g, w, h } = p, gx = new Float32Array(w * h), gy = new Float32Array(w * h);
+    for (let y = 1; y < h - 1; y++) for (let x = 1; x < w - 1; x++) { const i = y * w + x; gx[i] = (g[i + 1] - g[i - 1]) * 0.5; gy[i] = (g[i + w] - g[i - w]) * 0.5; } p.gx = gx; p.gy = gy; }
+  function bilF(a, w, h, x, y) { const x0 = Math.floor(x), y0 = Math.floor(y); if (x0 < 0 || y0 < 0 || x0 >= w - 1 || y0 >= h - 1) return NaN; const fx = x - x0, fy = y - y0, i = y0 * w + x0;
+    return a[i] * (1 - fx) * (1 - fy) + a[i + 1] * fx * (1 - fy) + a[i + w] * (1 - fx) * fy + a[i + w + 1] * fx * fy; }
+  // track points pts (level-0 coords) from pyramid A to B; guess = initial displacement per point
+  function lk(A, B, pts, guess, win = 5, iters = 12) {
+    const L = A.length, out = [];
+    for (let k = 0; k < pts.length; k++) {
+      let [px, py] = pts[k]; let dx = guess ? guess[k][0] / (1 << (L - 1)) : 0, dy = guess ? guess[k][1] / (1 << (L - 1)) : 0, ok = true;
+      for (let l = L - 1; l >= 0; l--) {
+        const a = A[l], b = B[l], s = 1 / (1 << l), x = px * s, y = py * s;
+        let gxx = 0, gxy = 0, gyy = 0; const n = (2 * win + 1) ** 2, IA = new Float32Array(n), GX = new Float32Array(n), GY = new Float32Array(n); let j = 0;
+        for (let v = -win; v <= win; v++) for (let u = -win; u <= win; u++, j++) { const ix = bilF(a.g, a.w, a.h, x + u, y + v), gx = bilF(a.gx, a.w, a.h, x + u, y + v), gy = bilF(a.gy, a.w, a.h, x + u, y + v);
+          if (ix !== ix) { ok = false; break; } IA[j] = ix; GX[j] = gx; GY[j] = gy; gxx += gx * gx; gxy += gx * gy; gyy += gy * gy; }
+        if (!ok) break;
+        const det = gxx * gyy - gxy * gxy; if (det < 1e-3 * n * n) { ok = false; break; }
+        for (let it = 0; it < iters; it++) { let bx = 0, by = 0; j = 0;
+          for (let v = -win; v <= win; v++) for (let u = -win; u <= win; u++, j++) { const ib = bilF(b.g, b.w, b.h, x + u + dx, y + v + dy); if (ib !== ib) { ok = false; break; } const e = IA[j] - ib; bx += e * GX[j]; by += e * GY[j]; }
+          if (!ok) break; const ux = (gyy * bx - gxy * by) / det, uy = (gxx * by - gxy * bx) / det; dx += ux; dy += uy; if (ux * ux + uy * uy < 0.0009) break; }
+        if (!ok) break; if (l > 0) { dx *= 2; dy *= 2; }
+      }
+      out.push(ok ? [px + dx, py + dy] : null);
+    }
+    return out;
+  }
+  // good features (min eigenvalue) inside a disc
+  function corners(p, cx, cy, r, max, minD) {
+    const { w, h, gx, gy } = p, C = [];
+    for (let y = Math.max(3, Math.round(cy - r)); y < Math.min(h - 3, cy + r); y++) for (let x = Math.max(3, Math.round(cx - r)); x < Math.min(w - 3, cx + r); x++) {
+      if ((x - cx) ** 2 + (y - cy) ** 2 > r * r) continue; let a = 0, b = 0, c = 0;
+      for (let v = -2; v <= 2; v++) for (let u = -2; u <= 2; u++) { const i = (y + v) * w + x + u; a += gx[i] * gx[i]; b += gx[i] * gy[i]; c += gy[i] * gy[i]; }
+      const e = (a + c) / 2 - Math.sqrt(((a - c) / 2) ** 2 + b * b); C.push([x, y, e]);
+    }
+    C.sort((p, q) => q[2] - p[2]); const th = C.length ? C[0][2] * 0.03 : 0, out = [];
+    for (const q of C) { if (q[2] < th || out.length >= max) break; if (out.every(o => (o[0] - q[0]) ** 2 + (o[1] - q[1]) ** 2 >= minD * minD)) out.push([q[0], q[1]]); }
+    return out;
+  }
+  // similarity from point pairs with RANSAC: q = s*R*p + t
+  function simFit(P, Q) {
+    const n = P.length; if (n < 3) return null; let best = null;
+    const solve = (idx) => { let mpx = 0, mpy = 0, mqx = 0, mqy = 0; for (const i of idx) { mpx += P[i][0]; mpy += P[i][1]; mqx += Q[i][0]; mqy += Q[i][1]; } const m = idx.length; mpx /= m; mpy /= m; mqx /= m; mqy /= m;
+      let a = 0, b = 0, d = 0; for (const i of idx) { const x = P[i][0] - mpx, y = P[i][1] - mpy, u = Q[i][0] - mqx, v = Q[i][1] - mqy; a += x * u + y * v; b += x * v - y * u; d += x * x + y * y; }
+      if (d < 1e-6) return null; const A = a / d, B = b / d; return { A, B, tx: mqx - (A * mpx - B * mpy), ty: mqy - (B * mpx + A * mpy) }; };
+    const ap = (T, p) => [T.A * p[0] - T.B * p[1] + T.tx, T.B * p[0] + T.A * p[1] + T.ty];
+    for (let it = 0; it < 60; it++) { const i = rnd() * n | 0; let j = rnd() * n | 0; if (j === i) j = (j + 1) % n; const T = solve([i, j]); if (!T) continue;
+      const inl = []; for (let k = 0; k < n; k++) { const q = ap(T, P[k]); if ((q[0] - Q[k][0]) ** 2 + (q[1] - Q[k][1]) ** 2 < 2.25) inl.push(k); }
+      if (!best || inl.length > best.length) best = inl; }
+    if (!best || best.length < 3) return null; const T = solve(best); T.inl = best; T.ap = ap; return T;
+  }
+
+  function Flow() { this.P = null; this.pts = []; this.c = null; this.R = 0; this.vel = [0, 0]; this.ok = false; }
+  Flow.prototype.make = function (g, w, h) { const P = pyr(Float32Array.from(g), w, h, 4); P.forEach(grad); return P; }; // a copy: the caller may reuse its buffer
+  Flow.prototype.init = function (g, w, h, cx, cy, R) {
+    this.P = this.make(g, w, h); this.c = [cx, cy]; this.R = R; this.vel = [0, 0];
+    this.pts = corners(this.P[0], cx, cy, R * 1.05, 80, Math.max(2, R * 0.12)); this.ok = this.pts.length >= 8; return this.ok;
+  };
+  // returns {x, y, q, n}: q 2 = found, 0 = lost (too few points agree, or the plate left the picture)
+  Flow.prototype.step = function (g, w, h) {
+    const B = this.make(g, w, h), A = this.P; this.P = B;
+    if (!this.ok || !A || A[0].w !== w) { this.ok = false; return { x: NaN, y: NaN, q: 0, n: 0 }; }
+    const pts = this.pts, fw = lk(A, B, pts, pts.map(() => this.vel)), bk = lk(B, A, fw.map(p => p || [0, 0]), null), P = [], Q = [];
+    for (let k = 0; k < pts.length; k++) if (fw[k] && bk[k] && Math.hypot(bk[k][0] - pts[k][0], bk[k][1] - pts[k][1]) <= 1) { P.push(pts[k]); Q.push(fw[k]); }
+    const T = simFit(P, Q), sc = T ? Math.hypot(T.A, T.B) : 1;
+    if (!T || T.inl.length < Math.max(5, P.length * 0.4) || sc < 0.8 || sc > 1.25) { this.ok = false; return { x: NaN, y: NaN, q: 0, n: T ? T.inl.length : 0 }; }
+    const nc = T.ap(T, this.c);
+    if (nc[0] < this.R * 0.3 || nc[1] < this.R * 0.3 || nc[0] > w - this.R * 0.3 || nc[1] > h - this.R * 0.3) { this.ok = false; return { x: NaN, y: NaN, q: 0, n: 0 }; }
+    this.vel = [nc[0] - this.c[0], nc[1] - this.c[1]]; this.c = nc; this.R *= sc; this.pts = T.inl.map(k => Q[k]);
+    // top up the points from the plate as it is now
+    if (this.pts.length < 30) for (const p of corners(B[0], nc[0], nc[1], this.R * 1.05, 80, Math.max(2, this.R * 0.12))) if (this.pts.length < 80 && this.pts.every(o => Math.hypot(o[0] - p[0], o[1] - p[1]) > this.R * 0.1)) this.pts.push(p);
+    return { x: nc[0], y: nc[1], q: 2, n: T.inl.length };
+  };
+  return { toGray, Flow, measurePlate, findCircles, snapEllipse, Tracker, Session, RW, median, nccAt };
 })();
 if (typeof module !== 'undefined') module.exports = LG;

@@ -119,7 +119,7 @@ th{color:var(--mut);font-weight:600}
 </head>
 <body>
 <header>
-  <div class="logo">LIFT<b>Grind</b> <small id="ver" title="App version">v0.17.0</small></div>
+  <div class="logo">LIFT<b>Grind</b> <small id="ver" title="App version">v0.18.0</small></div>
   <select id="lift" aria-label="Lift">
     <option value="clean">Clean</option><option value="pclean">Power clean</option><option value="hclean">Hang clean</option>
     <option value="snatch">Snatch</option><option value="psnatch">Power snatch</option><option value="hsnatch">Hang snatch</option>
@@ -247,7 +247,7 @@ th{color:var(--mut);font-weight:600}
   <label>Show earlier reps<select id="sOld"><option value="1">Faded</option><option value="0">Hidden</option></select></label>
   <button id="sLc" type="button">LIFTcode: share reps with a coach</button>
   <button id="sTour" type="button">Show intro tour</button>
-  <label>App version (an older one stays until you tap "back to latest")<select id="sVer"><option value="">Latest (v0.17.0)</option></select></label>
+  <label>App version (an older one stays until you tap "back to latest")<select id="sVer"><option value="">Latest (v0.18.0)</option></select></label>
   <div class="row"><button id="sCancel">Cancel</button><button class="pri" id="sSave">Save</button></div>
 </div></div>
 
@@ -780,7 +780,87 @@ const LG = (() => {
     }
     return 'Set-up';
   };
-  return { toGray, measurePlate, findCircles, snapEllipse, Tracker, Session, RW, median, nccAt };
+
+  // ---------- optical flow plate tracker (pyramidal Lucas-Kanade) ----------
+  // Many small corner points on the plate (logo, sleeve, collar, rim) are followed from frame to frame
+  // through an image pyramid, so a fast bar (50+ px per frame) is still found. Each point is checked by
+  // tracking it back again; the plate's move (shift + spin + size) is fitted to the points that agree,
+  // and the plate centre is moved with it. A spinning plate is fine: the fit includes rotation.
+  let seed = 12345; const rnd = () => ((seed = (seed * 1103515245 + 12345) & 0x7fffffff) / 0x7fffffff);
+  function pyr(g, w, h, L) { const P = [{ g, w, h }]; for (let l = 1; l < L; l++) { const p = P[l - 1], w2 = p.w >> 1, h2 = p.h >> 1, o = new Float32Array(w2 * h2);
+    for (let y = 0; y < h2; y++) for (let x = 0; x < w2; x++) { const i = 2 * y * p.w + 2 * x; o[y * w2 + x] = (p.g[i] + p.g[i + 1] + p.g[i + p.w] + p.g[i + p.w + 1]) * 0.25; } P.push({ g: o, w: w2, h: h2 }); } return P; }
+  function grad(p) { const { g, w, h } = p, gx = new Float32Array(w * h), gy = new Float32Array(w * h);
+    for (let y = 1; y < h - 1; y++) for (let x = 1; x < w - 1; x++) { const i = y * w + x; gx[i] = (g[i + 1] - g[i - 1]) * 0.5; gy[i] = (g[i + w] - g[i - w]) * 0.5; } p.gx = gx; p.gy = gy; }
+  function bilF(a, w, h, x, y) { const x0 = Math.floor(x), y0 = Math.floor(y); if (x0 < 0 || y0 < 0 || x0 >= w - 1 || y0 >= h - 1) return NaN; const fx = x - x0, fy = y - y0, i = y0 * w + x0;
+    return a[i] * (1 - fx) * (1 - fy) + a[i + 1] * fx * (1 - fy) + a[i + w] * (1 - fx) * fy + a[i + w + 1] * fx * fy; }
+  // track points pts (level-0 coords) from pyramid A to B; guess = initial displacement per point
+  function lk(A, B, pts, guess, win = 5, iters = 12) {
+    const L = A.length, out = [];
+    for (let k = 0; k < pts.length; k++) {
+      let [px, py] = pts[k]; let dx = guess ? guess[k][0] / (1 << (L - 1)) : 0, dy = guess ? guess[k][1] / (1 << (L - 1)) : 0, ok = true;
+      for (let l = L - 1; l >= 0; l--) {
+        const a = A[l], b = B[l], s = 1 / (1 << l), x = px * s, y = py * s;
+        let gxx = 0, gxy = 0, gyy = 0; const n = (2 * win + 1) ** 2, IA = new Float32Array(n), GX = new Float32Array(n), GY = new Float32Array(n); let j = 0;
+        for (let v = -win; v <= win; v++) for (let u = -win; u <= win; u++, j++) { const ix = bilF(a.g, a.w, a.h, x + u, y + v), gx = bilF(a.gx, a.w, a.h, x + u, y + v), gy = bilF(a.gy, a.w, a.h, x + u, y + v);
+          if (ix !== ix) { ok = false; break; } IA[j] = ix; GX[j] = gx; GY[j] = gy; gxx += gx * gx; gxy += gx * gy; gyy += gy * gy; }
+        if (!ok) break;
+        const det = gxx * gyy - gxy * gxy; if (det < 1e-3 * n * n) { ok = false; break; }
+        for (let it = 0; it < iters; it++) { let bx = 0, by = 0; j = 0;
+          for (let v = -win; v <= win; v++) for (let u = -win; u <= win; u++, j++) { const ib = bilF(b.g, b.w, b.h, x + u + dx, y + v + dy); if (ib !== ib) { ok = false; break; } const e = IA[j] - ib; bx += e * GX[j]; by += e * GY[j]; }
+          if (!ok) break; const ux = (gyy * bx - gxy * by) / det, uy = (gxx * by - gxy * bx) / det; dx += ux; dy += uy; if (ux * ux + uy * uy < 0.0009) break; }
+        if (!ok) break; if (l > 0) { dx *= 2; dy *= 2; }
+      }
+      out.push(ok ? [px + dx, py + dy] : null);
+    }
+    return out;
+  }
+  // good features (min eigenvalue) inside a disc
+  function corners(p, cx, cy, r, max, minD) {
+    const { w, h, gx, gy } = p, C = [];
+    for (let y = Math.max(3, Math.round(cy - r)); y < Math.min(h - 3, cy + r); y++) for (let x = Math.max(3, Math.round(cx - r)); x < Math.min(w - 3, cx + r); x++) {
+      if ((x - cx) ** 2 + (y - cy) ** 2 > r * r) continue; let a = 0, b = 0, c = 0;
+      for (let v = -2; v <= 2; v++) for (let u = -2; u <= 2; u++) { const i = (y + v) * w + x + u; a += gx[i] * gx[i]; b += gx[i] * gy[i]; c += gy[i] * gy[i]; }
+      const e = (a + c) / 2 - Math.sqrt(((a - c) / 2) ** 2 + b * b); C.push([x, y, e]);
+    }
+    C.sort((p, q) => q[2] - p[2]); const th = C.length ? C[0][2] * 0.03 : 0, out = [];
+    for (const q of C) { if (q[2] < th || out.length >= max) break; if (out.every(o => (o[0] - q[0]) ** 2 + (o[1] - q[1]) ** 2 >= minD * minD)) out.push([q[0], q[1]]); }
+    return out;
+  }
+  // similarity from point pairs with RANSAC: q = s*R*p + t
+  function simFit(P, Q) {
+    const n = P.length; if (n < 3) return null; let best = null;
+    const solve = (idx) => { let mpx = 0, mpy = 0, mqx = 0, mqy = 0; for (const i of idx) { mpx += P[i][0]; mpy += P[i][1]; mqx += Q[i][0]; mqy += Q[i][1]; } const m = idx.length; mpx /= m; mpy /= m; mqx /= m; mqy /= m;
+      let a = 0, b = 0, d = 0; for (const i of idx) { const x = P[i][0] - mpx, y = P[i][1] - mpy, u = Q[i][0] - mqx, v = Q[i][1] - mqy; a += x * u + y * v; b += x * v - y * u; d += x * x + y * y; }
+      if (d < 1e-6) return null; const A = a / d, B = b / d; return { A, B, tx: mqx - (A * mpx - B * mpy), ty: mqy - (B * mpx + A * mpy) }; };
+    const ap = (T, p) => [T.A * p[0] - T.B * p[1] + T.tx, T.B * p[0] + T.A * p[1] + T.ty];
+    for (let it = 0; it < 60; it++) { const i = rnd() * n | 0; let j = rnd() * n | 0; if (j === i) j = (j + 1) % n; const T = solve([i, j]); if (!T) continue;
+      const inl = []; for (let k = 0; k < n; k++) { const q = ap(T, P[k]); if ((q[0] - Q[k][0]) ** 2 + (q[1] - Q[k][1]) ** 2 < 2.25) inl.push(k); }
+      if (!best || inl.length > best.length) best = inl; }
+    if (!best || best.length < 3) return null; const T = solve(best); T.inl = best; T.ap = ap; return T;
+  }
+
+  function Flow() { this.P = null; this.pts = []; this.c = null; this.R = 0; this.vel = [0, 0]; this.ok = false; }
+  Flow.prototype.make = function (g, w, h) { const P = pyr(Float32Array.from(g), w, h, 4); P.forEach(grad); return P; }; // a copy: the caller may reuse its buffer
+  Flow.prototype.init = function (g, w, h, cx, cy, R) {
+    this.P = this.make(g, w, h); this.c = [cx, cy]; this.R = R; this.vel = [0, 0];
+    this.pts = corners(this.P[0], cx, cy, R * 1.05, 80, Math.max(2, R * 0.12)); this.ok = this.pts.length >= 8; return this.ok;
+  };
+  // returns {x, y, q, n}: q 2 = found, 0 = lost (too few points agree, or the plate left the picture)
+  Flow.prototype.step = function (g, w, h) {
+    const B = this.make(g, w, h), A = this.P; this.P = B;
+    if (!this.ok || !A || A[0].w !== w) { this.ok = false; return { x: NaN, y: NaN, q: 0, n: 0 }; }
+    const pts = this.pts, fw = lk(A, B, pts, pts.map(() => this.vel)), bk = lk(B, A, fw.map(p => p || [0, 0]), null), P = [], Q = [];
+    for (let k = 0; k < pts.length; k++) if (fw[k] && bk[k] && Math.hypot(bk[k][0] - pts[k][0], bk[k][1] - pts[k][1]) <= 1) { P.push(pts[k]); Q.push(fw[k]); }
+    const T = simFit(P, Q), sc = T ? Math.hypot(T.A, T.B) : 1;
+    if (!T || T.inl.length < Math.max(5, P.length * 0.4) || sc < 0.8 || sc > 1.25) { this.ok = false; return { x: NaN, y: NaN, q: 0, n: T ? T.inl.length : 0 }; }
+    const nc = T.ap(T, this.c);
+    if (nc[0] < this.R * 0.3 || nc[1] < this.R * 0.3 || nc[0] > w - this.R * 0.3 || nc[1] > h - this.R * 0.3) { this.ok = false; return { x: NaN, y: NaN, q: 0, n: 0 }; }
+    this.vel = [nc[0] - this.c[0], nc[1] - this.c[1]]; this.c = nc; this.R *= sc; this.pts = T.inl.map(k => Q[k]);
+    // top up the points from the plate as it is now
+    if (this.pts.length < 30) for (const p of corners(B[0], nc[0], nc[1], this.R * 1.05, 80, Math.max(2, this.R * 0.12))) if (this.pts.length < 80 && this.pts.every(o => Math.hypot(o[0] - p[0], o[1] - p[1]) > this.R * 0.1)) this.pts.push(p);
+    return { x: nc[0], y: nc[1], q: 2, n: T.inl.length };
+  };
+  return { toGray, Flow, measurePlate, findCircles, snapEllipse, Tracker, Session, RW, median, nccAt };
 })();
 if (typeof module !== 'undefined') module.exports = LG;
 
@@ -791,9 +871,9 @@ const $ = id => document.getElementById(id);
 const vid = $('vid'), ov = $('ov'), stage = $('stage');
 const COLS = ['#ff8c00', '#3fb6ff', '#3ccf7a', '#ffc53d', '#ff6b9a', '#b388ff'];
 const LIFTS = { clean: 'Clean', pclean: 'Power clean', hclean: 'Hang clean', snatch: 'Snatch', psnatch: 'Power snatch', hsnatch: 'Hang snatch' };
-const DEF = { plate: 450, height: '', green: 5, amber: 10, face: 'auto', rate: 0.5, old: 1, lift: 'clean', cam: 'environment', name: '', ref: 'plate', pose: 'lite', autoLock: '0', autoBar: '1', liveBody: '0', bar: '20' };
+const DEF = { plate: 450, height: '', green: 5, amber: 10, face: 'auto', rate: 1, old: 1, lift: 'clean', cam: 'environment', name: '', ref: 'plate', pose: 'lite', autoLock: '0', autoBar: '1', liveBody: '0', bar: '20' };
 let cfg = Object.assign({}, DEF);
-try { Object.assign(cfg, JSON.parse(localStorage.getItem('liftgrind.v1') || '{}')); } catch (e) {}
+try { Object.assign(cfg, JSON.parse(localStorage.getItem('liftgrind.v1') || '{}')); if (!localStorage.getItem('liftgrind.rt1')) { cfg.rate = 1; localStorage.setItem('liftgrind.rt1', '1'); localStorage.setItem('liftgrind.v1', JSON.stringify(cfg)); } } catch (e) {} // 0.18: videos play at normal speed
 const save = () => { try { localStorage.setItem('liftgrind.v1', JSON.stringify(cfg)); } catch (e) {} };
 $('lift').value = cfg.lift;
 $('lift').onchange = e => { cfg.lift = e.target.value; save(); if (sess) sess.cfg = sessCfg(); };
@@ -803,6 +883,9 @@ let mode = null;            // 'cam' | 'file'
 let stream = null, tracker = null, sess = null, lock = null; // lock: {R, k, ww, wh, adj}
 let work = document.createElement('canvas'), wctx = work.getContext('2d', { willReadFrequently: true });
 let workP = document.createElement('canvas'), wpctx = workP.getContext('2d', { willReadFrequently: true }), grayP = null, ptrk = null;
+// optical flow tracker (plate mode): its own picture, sized so the plate is ~40 px across the radius
+let workF = document.createElement('canvas'), wfctx = workF.getContext('2d', { willReadFrequently: true }), grayF = null, flow = null;
+const FL = { kf: 1, n: 0 };
 let meas = document.createElement('canvas'), mctx = meas.getContext('2d', { willReadFrequently: true });
 let gray = null, lastT = -1, cardTimer = 0, tilt = null, msgs = {};
 const sessCfg = () => ({ face: cfg.face, green: +cfg.green, amber: +cfg.amber, hang: /^h/.test(cfg.lift), bodyH: +cfg.height || 175 });
@@ -1449,6 +1532,41 @@ function doLock(x, y, rHint) {
   if (!p) { setMsg('aim', 'Could not find the plate edge there. Tap the centre of the bar end again, or move closer.', 'b'); return; }
   lockTrack(p.cx, p.cy, p.Rt || p.R, p.R, p.cy, p.ell, 'plate', null, p.yaw);
 }
+function workGray() { wctx.drawImage(vid, 0, 0, work.width, work.height); gray = LG.toGray(wctx.getImageData(0, 0, work.width, work.height).data, work.width, work.height, gray); }
+function flowGray() {
+  wfctx.drawImage(vid, 0, 0, workF.width, workF.height);
+  return (grayF = LG.toGray(wfctx.getImageData(0, 0, workF.width, workF.height).data, workF.width, workF.height, grayF));
+}
+function flowInit(cx, cy, R) {
+  if (cx == null) { flow = null; return; }
+  const vw = vid.videoWidth, vh = vid.videoHeight; FL.kf = Math.min(1, 40 / R);
+  workF.width = Math.max(8, Math.round(vw * FL.kf)); workF.height = Math.max(8, Math.round(vh * FL.kf));
+  flow = new LG.Flow(); flow.init(flowGray(), workF.width, workF.height, cx * FL.kf, cy * FL.kf, R * FL.kf); FL.n = 0;
+}
+// put the flow tracker back on (x, y) in video px, on the picture of this frame
+function flowAt(x, y) { if (flow && grayF) flow.init(grayF, workF.width, workF.height, x * FL.kf, y * FL.kf, lock.Rt * FL.kf); }
+// one frame in plate mode: optical flow first (fast, copes with fast bars and a spinning plate);
+// the picture tracker takes over when the flow loses the plate and hands it back once it is sure.
+function trackStep(fk) {
+  const k = lock.k;
+  if (!flow) return tracker.step(gray, work.width, work.height, fk);
+  const gF = flowGray(), w = workF.width, h = workF.height, kf = FL.kf;
+  const f = flow.ok ? flow.step(gF, w, h) : (flow.step(gF, w, h), null);
+  if (f && f.q) {
+    // every 8th frame: if the round plate edge is clear right there, take its centre (no slow drift)
+    if (++FL.n % 8 === 0) {
+      const m = LG.measurePlate(gF, w, h, f.x, f.y, { rMin: flow.R * 0.85, rMax: flow.R * 1.15 });
+      if (m && m.support >= 0.7 && Math.hypot(m.cx - f.x, m.cy - f.y) < flow.R * 0.45) { flow.c = [m.cx, m.cy]; f.x = m.cx; f.y = m.cy; }
+    }
+    const x = f.x / kf * k, y = f.y / kf * k;
+    tracker.vel = [flow.vel[0] / kf * k, flow.vel[1] / kf * k]; tracker.pos = [x, y]; tracker.lastGood = [x, y]; tracker.lostN = 0;
+    return { x, y, q: 2, c: 0.9 };
+  }
+  if (f) workGray(); // the flow was running, so onFrame did not make the picture tracker's image
+  const r = tracker.step(gray, work.width, work.height, fk);
+  if (r.q === 2 && r.c >= 0.6) flow.init(gF, w, h, r.x / k * kf, r.y / k * kf, lock.Rt * kf);
+  return r;
+}
 function lockTrack(cx, cy, Rt, R, floorFromY, ell, ref, plate, yaw) {
   const vw = vid.videoWidth, vh = vid.videoHeight, k = Math.min(1, LG.RW / Rt);
   work.width = Math.max(8, Math.round(vw * k)); work.height = Math.max(8, Math.round(vh * k));
@@ -1458,6 +1576,7 @@ function lockTrack(cx, cy, Rt, R, floorFromY, ell, ref, plate, yaw) {
   if (!tracker.lock(gray, work.width, work.height, cx * k, cy * k, Rt * k)) { setMsg('aim', 'Too close to the edge of the frame. Move the phone so the bar end is well inside the picture.', 'b'); tracker = null; return; }
   const adj = lock && lock.ref === ref ? lock.adj : 1, old = lock;
   yaw = yaw || 0;
+  flowInit(ref === 'plate' ? cx : null, cy, Rt);
   lock = { R, Rt, k, adj, ell, ref, yaw, cos: Math.cos(yaw * Math.PI / 180), nud: [0, 0] };
   // sleeve end: the plate is tracked too (big and robust); the tip is searched next to it
   if (ref !== 'sleeve') ptrk = null;
@@ -1546,7 +1665,7 @@ function onFrame(t, force) {
   // test video: if this phone can't keep up, play slower so no frames are skipped
   if (mode === 'file' && !vid.paused && tracker && lastT > 0 && t - lastT > 0.06 && t > lastT) {
     onFrame.miss = (onFrame.miss || 0) + 1;
-    if (onFrame.miss > 4 && vid.playbackRate > 0.126) { vid.playbackRate /= 2; onFrame.miss = 0; setMsg('slow', `Playing at ${vid.playbackRate}× so every frame is analysed.`); setTimeout(() => setMsg('slow', null), 4000); }
+    // (no automatic slow-down any more: the flow tracker copes with skipped frames, so the path is drawn in real time)
   }
   lastT = t;
   const fileOk = force || mode !== 'file' || ((!vid.paused || stepNext) && t > anaT + 0.001);
@@ -1557,8 +1676,8 @@ function onFrame(t, force) {
     const lt = sess.S.length ? sess.S[sess.S.length - 1].t : null, dtt = lt != null ? t - lt : 0;
     if (dtt > 0 && dtt < 0.5) FR.dt = FR.dt ? Math.min(FR.dt * 1.02, Math.max(FR.dt * 0.98, Math.min(FR.dt, dtt) * 0.1 + FR.dt * 0.9)) : dtt;
     const fk = dtt > 0 && FR.dt ? dtt / FR.dt : 1;
-    wctx.drawImage(vid, 0, 0, work.width, work.height);
-    gray = LG.toGray(wctx.getImageData(0, 0, work.width, work.height).data, work.width, work.height, gray);
+    // the picture tracker's small image is only made when it is needed (the flow tracker has its own)
+    if (!(flow && flow.ok && lock.ref === 'plate' && !(ptrk && lock.off))) workGray();
     const k = lock.k; let r;
     if (ptrk && lock.off) {
       wpctx.drawImage(vid, 0, 0, workP.width, workP.height);
@@ -1573,8 +1692,8 @@ function onFrame(t, force) {
           lock.off = [lock.off[0] * 0.8 + ox * 0.2, lock.off[1] * 0.8 + oy * 0.2];
         } else { r = { x: px * k, y: py * k, q: 1, c: rt.c }; tracker.pos = [px * k, py * k]; }
       } else r = tracker.step(gray, work.width, work.height, fk);
-    } else r = tracker.step(gray, work.width, work.height, fk);
-    if (!ANA.on) r = capRescue(r, t);
+    } else r = trackStep(fk);
+    r = capRescue(r, t);
     if (lock.ref === 'bar') r = barStep(r, fk);
     const last = sess.S[sess.S.length - 1];
     if (!last || t > last.t) { sess.add(t, r.x / k + lock.nud[0], r.y / k + lock.nud[1], r.q, vid.videoHeight); if (!ANA.on) poseFrame(t, sess.S[sess.S.length - 1]); events(); grab(sess.S.length - 1); }
@@ -2359,7 +2478,7 @@ let verList = null;
 async function loadVersions() {
   if (verList) return;
   try { verList = await (await fetch('v/versions.json', { cache: 'no-store' })).json(); } catch (e) { return; }
-  $('sVer').innerHTML = '<option value="">Latest (v0.17.0)</option>' + verList.map(o => `<option value="${o.v}">${o.v} · ${o.date.slice(5)} · ${o.note.replace(/[<>&"]/g, '').slice(0, 60)}</option>`).join('');
+  $('sVer').innerHTML = '<option value="">Latest (v0.18.0)</option>' + verList.map(o => `<option value="${o.v}">${o.v} · ${o.date.slice(5)} · ${o.note.replace(/[<>&"]/g, '').slice(0, 60)}</option>`).join('');
 }
 function switchVersion() { const v = $('sVer').value; if (!v) return false; localStorage.setItem('liftgrind.ver', v); location.href = 'v/' + v + '/'; return true; }
 $('sLc').onclick = () => { $('dlg').style.display = 'none'; if (!mode) { setMsg('cam', 'Start the camera or open a video first, then share with LIFTcode from Settings.', 'w'); return; } $('lcBtn').onclick(); };
@@ -2612,7 +2731,12 @@ function capRescue(r, t) {
   if (!hit && lock.cap) {
     let c = capBlob(d, meas.width, meas.height, gx, gy, ms, Rt * 1.6, lock.cap, true);
     if (!c) c = capBlob(d, meas.width, meas.height, lg.x, lg.y, ms, Rt * 1.6, lock.cap, true);
-    if (c && near(c.x, c.y)) hit = c;
+    if (c && near(c.x, c.y)) {
+      hit = c;
+      // the cap sits off the plate centre when seen at an angle: take the plate edge around it if it is there
+      const m = LG.measurePlate(g, meas.width, meas.height, c.x * ms, c.y * ms, { rMin: R1, rMax: R2 });
+      if (m && m.support >= 0.55 && Math.hypot(m.cx / ms - c.x, m.cy / ms - c.y) < Rt * 0.6) hit = { x: m.cx / ms, y: m.cy / ms };
+    }
   }
   // nothing found: a guess far off the bar's line is something else (a plate on the wall, a leg)
   if (!hit) {
@@ -2622,9 +2746,10 @@ function capRescue(r, t) {
     return { x: NaN, y: NaN, q: 0, c: r.c, px: lg.x * k, py: py * k };
   }
   if (r.q && Math.hypot(hit.x - r.x / k, hit.y - r.y / k) < Rt * 0.35) return r; // the guess agrees
-  if (sure) { tracker.pos = [hit.x * k, hit.y * k]; tracker.vel = [0, 0]; tracker.lostN = 0; return { x: hit.x * k, y: hit.y * k, q: 1, c: r.c }; }
+
   const f = Math.max(1, dt / (FR.dt || 0.033));
   tracker.pos = [hit.x * k, hit.y * k]; tracker.vel = [(hit.x - lg.x) * k / f, (hit.y - lg.y) * k / f]; tracker.lostN = 0;
+  flowAt(hit.x, hit.y);
   return { x: hit.x * k, y: hit.y * k, q: 1, c: r.c };
 }
 function colourName([r, g, b]) {
@@ -2793,7 +2918,7 @@ $('anaStop').onclick = () => { ANA.stop = true; ANA.run++; ANA.on = false; PL.bu
 // ---------- new version notice ----------
 // Checks version.json (never cached) on start, when the app comes back to the screen, and every 10 min.
 // A newer number shows a bar with Reload: it updates the offline copy and reloads once.
-const APP_VERSION = '0.17.0';
+const APP_VERSION = '0.18.0';
 const newer = (a, b) => { const x = a.split('.').map(Number), y = b.split('.').map(Number); for (let i = 0; i < 3; i++) if ((x[i] || 0) !== (y[i] || 0)) return (x[i] || 0) > (y[i] || 0); return false; };
 let verSeen = '';
 async function checkVersion() {

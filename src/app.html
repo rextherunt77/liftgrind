@@ -275,9 +275,9 @@ const $ = id => document.getElementById(id);
 const vid = $('vid'), ov = $('ov'), stage = $('stage');
 const COLS = ['#ff8c00', '#3fb6ff', '#3ccf7a', '#ffc53d', '#ff6b9a', '#b388ff'];
 const LIFTS = { clean: 'Clean', pclean: 'Power clean', hclean: 'Hang clean', snatch: 'Snatch', psnatch: 'Power snatch', hsnatch: 'Hang snatch' };
-const DEF = { plate: 450, height: '', green: 5, amber: 10, face: 'auto', rate: 0.5, old: 1, lift: 'clean', cam: 'environment', name: '', ref: 'plate', pose: 'lite', autoLock: '0', autoBar: '1', liveBody: '0', bar: '20' };
+const DEF = { plate: 450, height: '', green: 5, amber: 10, face: 'auto', rate: 1, old: 1, lift: 'clean', cam: 'environment', name: '', ref: 'plate', pose: 'lite', autoLock: '0', autoBar: '1', liveBody: '0', bar: '20' };
 let cfg = Object.assign({}, DEF);
-try { Object.assign(cfg, JSON.parse(localStorage.getItem('liftgrind.v1') || '{}')); } catch (e) {}
+try { Object.assign(cfg, JSON.parse(localStorage.getItem('liftgrind.v1') || '{}')); if (!localStorage.getItem('liftgrind.rt1')) { cfg.rate = 1; localStorage.setItem('liftgrind.rt1', '1'); localStorage.setItem('liftgrind.v1', JSON.stringify(cfg)); } } catch (e) {} // 0.18: videos play at normal speed
 const save = () => { try { localStorage.setItem('liftgrind.v1', JSON.stringify(cfg)); } catch (e) {} };
 $('lift').value = cfg.lift;
 $('lift').onchange = e => { cfg.lift = e.target.value; save(); if (sess) sess.cfg = sessCfg(); };
@@ -287,6 +287,9 @@ let mode = null;            // 'cam' | 'file'
 let stream = null, tracker = null, sess = null, lock = null; // lock: {R, k, ww, wh, adj}
 let work = document.createElement('canvas'), wctx = work.getContext('2d', { willReadFrequently: true });
 let workP = document.createElement('canvas'), wpctx = workP.getContext('2d', { willReadFrequently: true }), grayP = null, ptrk = null;
+// optical flow tracker (plate mode): its own picture, sized so the plate is ~40 px across the radius
+let workF = document.createElement('canvas'), wfctx = workF.getContext('2d', { willReadFrequently: true }), grayF = null, flow = null;
+const FL = { kf: 1, n: 0 };
 let meas = document.createElement('canvas'), mctx = meas.getContext('2d', { willReadFrequently: true });
 let gray = null, lastT = -1, cardTimer = 0, tilt = null, msgs = {};
 const sessCfg = () => ({ face: cfg.face, green: +cfg.green, amber: +cfg.amber, hang: /^h/.test(cfg.lift), bodyH: +cfg.height || 175 });
@@ -933,6 +936,41 @@ function doLock(x, y, rHint) {
   if (!p) { setMsg('aim', 'Could not find the plate edge there. Tap the centre of the bar end again, or move closer.', 'b'); return; }
   lockTrack(p.cx, p.cy, p.Rt || p.R, p.R, p.cy, p.ell, 'plate', null, p.yaw);
 }
+function workGray() { wctx.drawImage(vid, 0, 0, work.width, work.height); gray = LG.toGray(wctx.getImageData(0, 0, work.width, work.height).data, work.width, work.height, gray); }
+function flowGray() {
+  wfctx.drawImage(vid, 0, 0, workF.width, workF.height);
+  return (grayF = LG.toGray(wfctx.getImageData(0, 0, workF.width, workF.height).data, workF.width, workF.height, grayF));
+}
+function flowInit(cx, cy, R) {
+  if (cx == null) { flow = null; return; }
+  const vw = vid.videoWidth, vh = vid.videoHeight; FL.kf = Math.min(1, 40 / R);
+  workF.width = Math.max(8, Math.round(vw * FL.kf)); workF.height = Math.max(8, Math.round(vh * FL.kf));
+  flow = new LG.Flow(); flow.init(flowGray(), workF.width, workF.height, cx * FL.kf, cy * FL.kf, R * FL.kf); FL.n = 0;
+}
+// put the flow tracker back on (x, y) in video px, on the picture of this frame
+function flowAt(x, y) { if (flow && grayF) flow.init(grayF, workF.width, workF.height, x * FL.kf, y * FL.kf, lock.Rt * FL.kf); }
+// one frame in plate mode: optical flow first (fast, copes with fast bars and a spinning plate);
+// the picture tracker takes over when the flow loses the plate and hands it back once it is sure.
+function trackStep(fk) {
+  const k = lock.k;
+  if (!flow) return tracker.step(gray, work.width, work.height, fk);
+  const gF = flowGray(), w = workF.width, h = workF.height, kf = FL.kf;
+  const f = flow.ok ? flow.step(gF, w, h) : (flow.step(gF, w, h), null);
+  if (f && f.q) {
+    // every 8th frame: if the round plate edge is clear right there, take its centre (no slow drift)
+    if (++FL.n % 8 === 0) {
+      const m = LG.measurePlate(gF, w, h, f.x, f.y, { rMin: flow.R * 0.85, rMax: flow.R * 1.15 });
+      if (m && m.support >= 0.7 && Math.hypot(m.cx - f.x, m.cy - f.y) < flow.R * 0.45) { flow.c = [m.cx, m.cy]; f.x = m.cx; f.y = m.cy; }
+    }
+    const x = f.x / kf * k, y = f.y / kf * k;
+    tracker.vel = [flow.vel[0] / kf * k, flow.vel[1] / kf * k]; tracker.pos = [x, y]; tracker.lastGood = [x, y]; tracker.lostN = 0;
+    return { x, y, q: 2, c: 0.9 };
+  }
+  if (f) workGray(); // the flow was running, so onFrame did not make the picture tracker's image
+  const r = tracker.step(gray, work.width, work.height, fk);
+  if (r.q === 2 && r.c >= 0.6) flow.init(gF, w, h, r.x / k * kf, r.y / k * kf, lock.Rt * kf);
+  return r;
+}
 function lockTrack(cx, cy, Rt, R, floorFromY, ell, ref, plate, yaw) {
   const vw = vid.videoWidth, vh = vid.videoHeight, k = Math.min(1, LG.RW / Rt);
   work.width = Math.max(8, Math.round(vw * k)); work.height = Math.max(8, Math.round(vh * k));
@@ -942,6 +980,7 @@ function lockTrack(cx, cy, Rt, R, floorFromY, ell, ref, plate, yaw) {
   if (!tracker.lock(gray, work.width, work.height, cx * k, cy * k, Rt * k)) { setMsg('aim', 'Too close to the edge of the frame. Move the phone so the bar end is well inside the picture.', 'b'); tracker = null; return; }
   const adj = lock && lock.ref === ref ? lock.adj : 1, old = lock;
   yaw = yaw || 0;
+  flowInit(ref === 'plate' ? cx : null, cy, Rt);
   lock = { R, Rt, k, adj, ell, ref, yaw, cos: Math.cos(yaw * Math.PI / 180), nud: [0, 0] };
   // sleeve end: the plate is tracked too (big and robust); the tip is searched next to it
   if (ref !== 'sleeve') ptrk = null;
@@ -1030,7 +1069,7 @@ function onFrame(t, force) {
   // test video: if this phone can't keep up, play slower so no frames are skipped
   if (mode === 'file' && !vid.paused && tracker && lastT > 0 && t - lastT > 0.06 && t > lastT) {
     onFrame.miss = (onFrame.miss || 0) + 1;
-    if (onFrame.miss > 4 && vid.playbackRate > 0.126) { vid.playbackRate /= 2; onFrame.miss = 0; setMsg('slow', `Playing at ${vid.playbackRate}× so every frame is analysed.`); setTimeout(() => setMsg('slow', null), 4000); }
+    // (no automatic slow-down any more: the flow tracker copes with skipped frames, so the path is drawn in real time)
   }
   lastT = t;
   const fileOk = force || mode !== 'file' || ((!vid.paused || stepNext) && t > anaT + 0.001);
@@ -1041,8 +1080,8 @@ function onFrame(t, force) {
     const lt = sess.S.length ? sess.S[sess.S.length - 1].t : null, dtt = lt != null ? t - lt : 0;
     if (dtt > 0 && dtt < 0.5) FR.dt = FR.dt ? Math.min(FR.dt * 1.02, Math.max(FR.dt * 0.98, Math.min(FR.dt, dtt) * 0.1 + FR.dt * 0.9)) : dtt;
     const fk = dtt > 0 && FR.dt ? dtt / FR.dt : 1;
-    wctx.drawImage(vid, 0, 0, work.width, work.height);
-    gray = LG.toGray(wctx.getImageData(0, 0, work.width, work.height).data, work.width, work.height, gray);
+    // the picture tracker's small image is only made when it is needed (the flow tracker has its own)
+    if (!(flow && flow.ok && lock.ref === 'plate' && !(ptrk && lock.off))) workGray();
     const k = lock.k; let r;
     if (ptrk && lock.off) {
       wpctx.drawImage(vid, 0, 0, workP.width, workP.height);
@@ -1057,8 +1096,8 @@ function onFrame(t, force) {
           lock.off = [lock.off[0] * 0.8 + ox * 0.2, lock.off[1] * 0.8 + oy * 0.2];
         } else { r = { x: px * k, y: py * k, q: 1, c: rt.c }; tracker.pos = [px * k, py * k]; }
       } else r = tracker.step(gray, work.width, work.height, fk);
-    } else r = tracker.step(gray, work.width, work.height, fk);
-    if (!ANA.on) r = capRescue(r, t);
+    } else r = trackStep(fk);
+    r = capRescue(r, t);
     if (lock.ref === 'bar') r = barStep(r, fk);
     const last = sess.S[sess.S.length - 1];
     if (!last || t > last.t) { sess.add(t, r.x / k + lock.nud[0], r.y / k + lock.nud[1], r.q, vid.videoHeight); if (!ANA.on) poseFrame(t, sess.S[sess.S.length - 1]); events(); grab(sess.S.length - 1); }
@@ -2096,7 +2135,12 @@ function capRescue(r, t) {
   if (!hit && lock.cap) {
     let c = capBlob(d, meas.width, meas.height, gx, gy, ms, Rt * 1.6, lock.cap, true);
     if (!c) c = capBlob(d, meas.width, meas.height, lg.x, lg.y, ms, Rt * 1.6, lock.cap, true);
-    if (c && near(c.x, c.y)) hit = c;
+    if (c && near(c.x, c.y)) {
+      hit = c;
+      // the cap sits off the plate centre when seen at an angle: take the plate edge around it if it is there
+      const m = LG.measurePlate(g, meas.width, meas.height, c.x * ms, c.y * ms, { rMin: R1, rMax: R2 });
+      if (m && m.support >= 0.55 && Math.hypot(m.cx / ms - c.x, m.cy / ms - c.y) < Rt * 0.6) hit = { x: m.cx / ms, y: m.cy / ms };
+    }
   }
   // nothing found: a guess far off the bar's line is something else (a plate on the wall, a leg)
   if (!hit) {
@@ -2106,9 +2150,10 @@ function capRescue(r, t) {
     return { x: NaN, y: NaN, q: 0, c: r.c, px: lg.x * k, py: py * k };
   }
   if (r.q && Math.hypot(hit.x - r.x / k, hit.y - r.y / k) < Rt * 0.35) return r; // the guess agrees
-  if (sure) { tracker.pos = [hit.x * k, hit.y * k]; tracker.vel = [0, 0]; tracker.lostN = 0; return { x: hit.x * k, y: hit.y * k, q: 1, c: r.c }; }
+
   const f = Math.max(1, dt / (FR.dt || 0.033));
   tracker.pos = [hit.x * k, hit.y * k]; tracker.vel = [(hit.x - lg.x) * k / f, (hit.y - lg.y) * k / f]; tracker.lostN = 0;
+  flowAt(hit.x, hit.y);
   return { x: hit.x * k, y: hit.y * k, q: 1, c: r.c };
 }
 function colourName([r, g, b]) {

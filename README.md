@@ -76,3 +76,7 @@ Video stays on the phone. Nothing is uploaded.
 
 ### 0.17.0
 - Quick tracking while playing: when the picture tracker loses the bar or only guesses (fast pull, spinning plate, blur in the catch), the round plate edge (or the coloured end cap) is searched along the bar line and the tracker is put back on it. Guesses far off the bar line are dropped. Analyse stays for exact numbers.
+
+### 0.18.0
+- New tracking engine in plate mode: pyramidal Lucas-Kanade optical flow on ~80 corner points of the plate, checked forward and back, plate move fitted as shift + spin + size (RANSAC), plate edge re-centres it every 8 frames. The picture tracker and the plate/cap search take over only when the flow loses the plate.
+- Videos play at normal speed (no automatic slow-down), so the path is drawn in real time.
