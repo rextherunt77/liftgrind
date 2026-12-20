@@ -1,5 +1,10 @@
 [
  {
+  "v": "0.18.0",
+  "date": "2026-12-20",
+  "note": "Optical flow tracking engine for the plate; videos play in real time"
+ },
+ {
   "v": "0.17.0",
   "date": "2026-12-16",
   "note": "Quick play tracking finds the plate again by its round edge or cap after losing it in the clean"

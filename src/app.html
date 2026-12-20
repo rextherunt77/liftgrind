@@ -1964,10 +1964,10 @@ function seekFrame(t) {
 // is played instead, paused on each frame while it is worked on, then played on. Without the frame
 // callback (old browsers) it falls back to seeking frame by frame.
 let noRVFC = false; // set when this phone's frame callback turns out not to fire
-async function walkFrames(t0, t1, run, fn) {
+async function walkFrames(t0, t1, run, fn, hold) {
   const live = () => !ANA.stop && run === ANA.run;
   if (!hasRVFC || noRVFC) return seekWalk(t0, t1, run, fn, -1);
-  const lastDone = await playWalk(t0, t1, run, fn);
+  const lastDone = await playWalk(t0, t1, run, fn, hold);
   if (lastDone !== true && live()) { noRVFC = true; return seekWalk(Math.max(t0, lastDone), t1, run, fn, lastDone); }
 }
 async function seekWalk(t0, t1, run, fn, last) {
@@ -1984,7 +1984,10 @@ async function seekWalk(t0, t1, run, fn, last) {
   }
 }
 // returns true when done, or the last frame time when the frame callback stopped coming
-async function playWalk(t0, t1, run, fn) {
+// hold = pause on each frame until fn is done (body pass: every frame needed). Otherwise the video just
+// plays at half speed and frames that come while one is being worked on are skipped: pausing and
+// playing again on every frame froze some Android phones (0.18 on Harri's phone).
+async function playWalk(t0, t1, run, fn, hold) {
   const live = () => !ANA.stop && run === ANA.run;
   if (t0 > 0.001) await seekFrame(t0); else { await seekFrame(0.001); }
   if (!live()) return true;
@@ -1992,15 +1995,16 @@ async function playWalk(t0, t1, run, fn) {
   return await new Promise(res => {
     let last = -1, done = false, seen = performance.now(), nudges = 0;
     const finish = (ok = true) => { if (done) return; done = true; clearInterval(wd); vid.removeEventListener('ended', onEnd); vid.pause(); vid.playbackRate = 1; vid.muted = wasMuted; res(ok === true ? true : last); };
-    const onEnd = () => finish(last >= t1 - 0.25 ? true : false);
+    const onEnd = () => finish(last >= t1 - 0.5 ? true : false);
     const cb = async (now, meta) => {
       if (done) return; if (!live()) return finish();
-      vid.pause(); seen = performance.now(); nudges = 0;
+      if (hold) vid.pause();
+      seen = performance.now(); nudges = 0;
       const mt = meta.mediaTime;
       if (mt > last + 0.001) { last = mt; try { await fn(mt); } catch (e) { console.warn('frame', e); } }
       if (!live()) return finish();
       if (mt >= t1 - 0.001 || vid.ended) return finish();
-      seen = performance.now(); vid.requestVideoFrameCallback(cb); vid.play().catch(() => {});
+      seen = performance.now(); vid.requestVideoFrameCallback(cb); if (hold || vid.paused) vid.play().catch(() => {});
     };
     vid.addEventListener('ended', onEnd);
     // watchdog: no new frame for 3 s -> nudge play again; at the end -> done
@@ -2290,7 +2294,7 @@ async function bodyPass() {
     $('anaT').textContent = `Body… ${Math.round(f * 100)}%`;
     $('anaS').textContent = `${k} / ${idx.length} frames` + (f > 0.05 ? ` · about ${Math.max(1, Math.round(el / f - el))} s left` : '');
     if (k % 10 === 0) draw();
-  });
+  }, true);
   if (run !== ANA.run) return;
   ANA.on = false; $('anaBtn').disabled = false; $('playBtn').disabled = false;
   if (fails >= 3) setMsg('pose', 'Body model is not answering on this phone: results have the bar only.', 'w');

@@ -80,3 +80,6 @@ Video stays on the phone. Nothing is uploaded.
 ### 0.18.0
 - New tracking engine in plate mode: pyramidal Lucas-Kanade optical flow on ~80 corner points of the plate, checked forward and back, plate move fitted as shift + spin + size (RANSAC), plate edge re-centres it every 8 frames. The picture tracker and the plate/cap search take over only when the flow loses the plate.
 - Videos play at normal speed (no automatic slow-down), so the path is drawn in real time.
+
+### 0.18.1
+- Analyse plays straight through at half speed (skipping frames that come while one is being worked on) instead of pausing and restarting the video on every frame, which froze some Android phones. The body pass still pauses on each frame.
