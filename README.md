@@ -116,3 +116,8 @@ Video stays on the phone. Nothing is uploaded.
 - Picture view fills the screen: title and Close on top, the picture, the numbers in tiles, then Previous / Next. Each part keeps its place. A sideways swipe also changes the picture.
 - Sharp pictures: the large view fetches the frame again from the set's video in full size (`sharpen`), and only uses it when a patch around the bar matches the small picture.
 - On a key moment the results name that moment ("Max height"), not the phase that starts there ("Catch").
+
+### 0.21.1
+- Automatic find also looks for oval plates (camera turned away), and takes the bigger near plate over the round, small one on the far end when both can be the two ends of one bar (`nearEnd` in core.js: size, height difference and bar length).
+- An oval plate is locked with its own outline, also when tapped. Before, a tap on such a plate could measure a much too big circle, and a tap on the sleeve end locked on the end cap.
+- Arm bend before hip contact is not judged when the near plate is locked: it hides the hands, and the guess gave false warnings.

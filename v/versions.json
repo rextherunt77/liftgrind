@@ -1,5 +1,10 @@
 [
  {
+  "v": "0.21.0",
+  "date": "2026-12-22",
+  "note": "Sharp pictures: compare frames made small the same way, so the match is exact"
+ },
+ {
   "v": "0.20.1",
   "date": "2026-12-22",
   "note": "v0.20.1: intro tour for the new lift screen and tracking"

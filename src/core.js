@@ -826,9 +826,43 @@ const LG = (() => {
   // Made for the start of a lift: circles high up in the picture count less.
   // Returns the candidates, best first: {cx, cy, r, sc, sup, even, edge, hub}. sc >= 0.5 is a safe find.
   function findPlate(g, w, h, opt) {
-    opt = opt || {}; const mn = Math.min(w, h), P = pyramid(null, g, w, h, 0, 0), out = [];
+    opt = opt || {}; const mn = Math.min(w, h), out = plates(g, w, h, opt.rMin), ov = ovals(g, w, h, Math.max(opt.rMin || 0, mn * 0.12));
+    // an oval drawn loosely around a round plate counts less than that plate
+    for (const o of ov) if (out.some(c => c.sc > o.sc && c.r < o.r && Math.hypot(c.cx - o.cx, c.cy - o.cy) < c.r * 0.7)) o.rank -= 0.15;
+    out.push(...ov);
+    out.sort((p, q) => q.rank - p.rank);
+    const first = (b, sc) => { b.sc = sc; out.splice(out.indexOf(b), 1); out.unshift(b); };
+    // a ring inside a plate (raised edge, thick rim seen at an angle): the plate around it, of the same shape, is meant
+    let a = out[0], b = a && out.filter(o => o.r > a.r * 1.1 && o.r < a.r * 1.5 && Math.hypot(o.cx - a.cx, o.cy - a.cy) < a.r * 0.4 && o.sup >= 0.8 && o.edge > a.edge && o.sc > a.sc - 0.2 && Math.abs(o.rx / o.r - a.rx / a.r) < 0.15).sort((p, q) => q.sc - p.sc)[0];
+    if (b) first(b, Math.max(b.sc, a.sc));
+    // A big plate turned away from the camera scores lower than the round, small one on the far end:
+    // take the bigger one when it can be the other end of the same bar.
+    a = out[0]; b = a && !opt.rMin && nearEnd(a, out.filter(o => o.sc > a.sc - 0.3 || o.sc >= 0.6)); if (b) first(b, b.sc + 0.15);
+    return out;
+  }
+  // the picture made wider, so that ovals become round
+  function ovals(g, w, h, rMin) {
+    const F = 1.35, W = Math.round(w * F), G = new Float32Array(W * h);
+    for (let x = 0; x < W; x++) { const u = Math.max(0, Math.min(w - 1.001, (x + 0.5) / F - 0.5)), i = u | 0, t = u - i; for (let y = 0; y < h; y++) G[y * W + x] = g[y * w + i] * (1 - t) + g[y * w + i + 1] * t; }
+    return plates(G, W, h, rMin, Math.min(w, h)).map(o => Object.assign(o, { cx: o.cx / F, rx: o.rx / F }));
+  }
+  // From the candidates the near end of the bar whose far end is a, or null. Both ends are at the same real
+  // height, so for a camera between the floor and head height the bigger one is lower by a limited amount;
+  // and they are no further apart than a bar is long (plates taken as 450 mm).
+  function nearEnd(a, C) {
+    let b = null;
+    for (const o of C) {
+      const dr = o.r - a.r, dx = Math.abs(o.cx - a.cx), dy = o.cy - a.cy;
+      if (o.sc < 0.4 || o.sup < 0.75 || o.even < 0.35 || o.r < a.r * 1.25 || o.r > a.r * 3 || dx < o.rx || dy < -dr * 1.2 || dy > dr * 5) continue;
+      if (dx * 225 * (1 / o.r + 1 / a.r) / 2 > 1380 * 1.1) continue;
+      if (!b || o.sc > b.sc) b = o;
+    }
+    return b;
+  }
+  function plates(g, w, h, rMin, short) {
+    const mn = short || Math.min(w, h), P = pyramid(null, g, w, h, 0, 0), out = [];
     const nz = []; for (let i = 3; i < w * h - 3; i += 97) nz.push(Math.abs(g[i] - g[i + 3])); nz.sort((a, b) => a - b); const noise = nz[nz.length * 0.3 | 0]; // grain of the picture
-    for (let r0 = opt.rMin || mn * 0.07; r0 < mn * 0.36; r0 *= 1.18) { // each band covers 0.88-1.13 x r0
+    for (let r0 = rMin || mn * 0.07; r0 < mn * 0.36; r0 *= 1.18) { // each band covers 0.88-1.13 x r0
       const r = r0; let l = 0; while (r / (1 << l) > 26 && l < 2) l++; // search where the plate is ~13-26 px
       const V = { ox: 0, oy: 0, l: P.l.slice(l) }; if (V.l.length < 2) continue;
       const q0 = r / (1 << l);
@@ -843,9 +877,6 @@ const LG = (() => {
     // near plate = the biggest of the good ones (its own inner rings score well too)
     for (const o of out) o.rank = o.sc + 0.25 * Math.log(o.r / (mn * 0.12));
     out.sort((a, b) => b.rank - a.rank);
-    // a ring inside a plate (raised edge, thick rim seen at an angle): the plate around it is meant
-    const a = out[0], b = a && out.filter(o => o.r > a.r * 1.1 && o.r < a.r * 1.5 && Math.hypot(o.cx - a.cx, o.cy - a.cy) < a.r * 0.4 && o.sup >= 0.8 && o.edge > a.edge && o.sc > a.sc - 0.2).sort((p, q) => q.sc - p.sc)[0];
-    if (b) { b.sc = Math.max(b.sc, a.sc); out.splice(out.indexOf(b), 1); out.unshift(b); }
     return out;
   }
   function plateLook(L, cx, cy, rx, ry, noise) {
@@ -898,6 +929,6 @@ const LG = (() => {
     p.lg = [x * kn, y * kn]; p.lt = Math.max(p.lt, t - 0.1); p.v = f.p.v.map(v => v / f.k * this.gain * kn); // the near plate is looked for there
     return { x, y, q: 1, c: 0.5, far: true, vis: 0, fx: s.x, fy: s.y };
   };
-  return { toGray, Plate, Ends, findPlate, measurePlate, findCircles, snapEllipse, Tracker, Session, RW, median, nccAt };
+  return { toGray, Plate, Ends, findPlate, nearEnd, measurePlate, findCircles, snapEllipse, Tracker, Session, RW, median, nccAt };
 })();
 if (typeof module !== 'undefined') module.exports = LG;

@@ -486,13 +486,13 @@ function autoFind() {
   meas.width = Math.round(vw * ms); meas.height = Math.round(vh * ms); mctx.drawImage(vid, 0, 0, meas.width, meas.height);
   const c = LG.findPlate(LG.toGray(mctx.getImageData(0, 0, meas.width, meas.height).data, meas.width, meas.height), meas.width, meas.height)[0];
   if (!c || c.sc < 0.35) { AUTO.prev = AUTO.cand = null; AUTO.hits = 0; setMsg('auto', mode === 'file' ? null : 'Looking for the plate… (or tap the bar end)'); draw(); return; }
-  const b = { x: c.cx / ms, y: c.cy / ms, r: c.r / ms }, p = AUTO.prev, safe = c.sc >= 0.5;
+  const b = { x: c.cx / ms, y: c.cy / ms, r: c.r / ms, rx: c.rx / ms }, p = AUTO.prev, safe = c.sc >= 0.5;
   const same = p && Math.hypot(b.x - p.x, b.y - p.y) < b.r * 0.12 && Math.abs(b.r / p.r - 1) < 0.12;
   AUTO.hits = safe ? (same ? AUTO.hits + 1 : 1) : 0; AUTO.prev = AUTO.cand = b;
   if (!safe) { setMsg('auto', 'Is the dashed ring on the plate? Tap its centre to lock on.'); draw(); return; }
   if (mode !== 'file' && AUTO.hits < 3) { setMsg('auto', 'Plate found, checking…'); draw(); return; }
   AUTO.prev = AUTO.cand = null; AUTO.hits = 0; setMsg('auto', null);
-  doLock(b.x, b.y, b.r);
+  doLock(b.x, b.y, b.r, b);
   if (tracker) setMsg('aim', 'Plate found and locked. If the crosshair is not on the bar end, tap the right place.' + (mode === 'file' ? ' Then press Analyse or play.' : ''), 'g');
 }
 setInterval(autoTick, 250);
@@ -958,7 +958,21 @@ function measureAt(x, y, rHint) {
   const yaw = ratio > 0.97 ? 0 : Math.acos(Math.max(0.5, ratio)) * 180 / Math.PI;
   return { R: (ok ? e.a : p.r) / ms, cx: p.cx / ms, cy: p.cy / ms, yaw, ell: 1 / ratio };
 }
-function doLock(x, y, rHint) {
+// A plate clearly turned away from the camera, as LG.findPlate outlined it. measureAt (its result: m) expects
+// a round one, and can pick a wrong circle on an oval plate or on the end cap that sticks out in front of it.
+function ovalAt(x, y, m, found) {
+  let f = found;
+  if (!f) {
+    const ms = meas.width / vid.videoWidth, C = LG.findPlate(LG.toGray(mctx.getImageData(0, 0, meas.width, meas.height).data, meas.width, meas.height), meas.width, meas.height)
+      .filter(o => o.sc >= 0.6).map(o => ({ x: o.cx / ms, y: o.cy / ms, r: o.r / ms, rx: o.rx / ms, sc: o.sc }));
+    f = C.find(o => Math.hypot((x - o.x) / o.rx, (y - o.y) / o.r) < 0.6 || m && m.R < o.r * 0.5 && Math.abs(x - o.x) < o.rx * 1.6 && Math.abs(y - o.y) < o.r * 0.35);
+    // measured well as a round plate: keep that
+    if (f && m && C.some(o => o.rx / o.r > 0.88 && o.sc >= f.sc && Math.abs(o.r / m.R - 1) < 0.15 && Math.hypot(o.x - m.cx, o.y - m.cy) < o.r * 0.3)) return null;
+  }
+  const q = f && f.rx / f.r; if (!q || q > 0.88) return null;
+  return { cx: f.x, cy: f.y, R: f.r, Rt: f.rx, ell: 1 / q, yaw: Math.acos(Math.max(0.5, q)) * 180 / Math.PI };
+}
+function doLock(x, y, rHint, found) {
   if (cfg.ref === 'bar') return barTap(x, y, rHint);
   if (cfg.ref === 'sleeve') {
     const sc = lock && lock.ref === 'sleeve' ? { R: lock.R, cy: null, ell: lock.ell, yaw: lock.yaw, keep: true } : scaleTap;
@@ -972,7 +986,7 @@ function doLock(x, y, rHint) {
     lockTrack(x, y, sc.R * 0.24, sc.R, sc.cy == null ? null : y, sc.ell, 'sleeve', sc.keep ? null : sc, sc.yaw);
     return;
   }
-  const p = measureAt(x, y, rHint);
+  const m = measureAt(x, y, rHint), p = ovalAt(x, y, m, found) || m;
   if (!p) { setMsg('aim', 'Could not find the plate edge there. Tap the centre of the bar end again, or move closer.', 'b'); return; }
   lockTrack(p.cx, p.cy, p.Rt || p.R, p.R, p.cy, p.ell, 'plate', null, p.yaw);
 }
@@ -1015,9 +1029,8 @@ function trackStep(t) {
 function nearerPlate(n) {
   const vw = vid.videoWidth, vh = vid.videoHeight, ms = Math.min(1, 640 / Math.max(vw, vh));
   meas.width = Math.round(vw * ms); meas.height = Math.round(vh * ms); mctx.drawImage(vid, 0, 0, meas.width, meas.height);
-  const c = LG.findPlate(LG.toGray(mctx.getImageData(0, 0, meas.width, meas.height).data, meas.width, meas.height), meas.width, meas.height, { rMin: n.R * 1.2 * ms })
-    .map(o => ({ cx: o.cx / ms, cy: o.cy / ms, R: o.r / ms, sc: o.sc })).find(o => o.sc >= 0.5 && o.R > n.R * 1.25 && o.R < n.R * 3 && Math.hypot(o.cx - n.cx, o.cy - n.cy) > o.R && Math.abs(o.cy - n.cy) < o.R * 0.7);
-  return c || null;
+  const c = LG.nearEnd({ cx: n.cx * ms, cy: n.cy * ms, r: n.R * ms }, LG.findPlate(LG.toGray(mctx.getImageData(0, 0, meas.width, meas.height).data, meas.width, meas.height), meas.width, meas.height, { rMin: n.R * 1.2 * ms }).filter(o => o.sc >= 0.5));
+  return c && { cx: c.cx / ms, cy: c.cy / ms, R: c.r / ms };
 }
 function lockTrack(cx, cy, Rt, R, floorFromY, ell, ref, plate, yaw, far) {
   const vw = vid.videoWidth, vh = vid.videoHeight, k = Math.min(1, LG.RW / Rt);
@@ -1508,10 +1521,11 @@ function poseMetrics(r) {
   if (aL) out.torso0 = aL.torso;
   if (aL && aM) out.hipsUp = aM.torso - aL.torso; // + = chest went down / hips came up faster
   // early arm bend: elbows bent before hip contact
-  // (several frames with the elbow and the hand clear of the near plate; side-on the plate hides the hands)
+  // The hands hold the bar right behind the near plate, so with that plate locked they are never seen in the
+  // pull and the model only guesses them (it gave 68-124 degrees for straight arms). Not judged then.
   if (r.hipIdx != null) {
-    const el = []; for (let i = Math.max(0, r.hipIdx - 6); i < r.hipIdx; i++) { const q = S[i], b = ang(i); if (b && b.elb != null && q.q && (lock && lock.nearer || Math.hypot(q.P[4] - q.x, q.P[5] - q.y) > (lock ? lock.R : 0) * 0.9)) el.push(b.elb); }
-    if (armSeen && el.length >= 3) out.elbHip = LG.median(el);
+    const el = []; if (!lock || lock.ref !== 'plate' || lock.nearer) for (let i = Math.max(0, r.hipIdx - 6); i < r.hipIdx; i++) { const b = ang(i); if (b && b.elb != null) el.push(b.elb); }
+    if (armSeen && el.length >= 3) out.elbHip = LG.median(el); else if (armSeen) out.hidden.push('arm bend');
   }
   if (out.catchPos === 'Squat' && /^p/.test(cfg.lift)) out.liftWarn = 'Power lift caught in a full squat';
   if (out.catchPos === 'Power' && /^(clean|snatch)$/.test(cfg.lift)) out.liftWarn = 'Caught high (power position)';
@@ -1543,7 +1557,7 @@ function feedback(m, lift, best, green, amber) {
   const C = [], add = (c, t, w, k) => C.push({ c, t, k, w: w || (c === 'r' ? 3 : c === 'a' ? 2 : 1) });
   const clean = /clean/.test(lift), cm = v => Math.round(v) + ' cm';
   // filmed too much from the front or back: sideways movement in the picture is not the bar's drift
-  const side = !(m.yaw > 25), hidden = (m.hidden || []).concat(side ? [] : [`arm bend and sideways movement (camera ${m.yaw}° from side-on)`]);
+  const side = !(m.yaw > 25), hidden = (m.hidden || []).filter(h => !(m.yaw > 25) || h !== 'arm bend').concat(side ? [] : [`arm bend and sideways movement (camera ${m.yaw}° from side-on)`]);
   if (side && m.dev === m.dev && m.dev != null) {
     if (m.dev > amber) add('r', `Bar drifted ${cm(m.dev)} from its start line. Keep it closer to you all the way up.`, 0, 'dev');
     else if (m.dev > green) add('a', `Bar drifted ${cm(m.dev)}. Aim for under ${green} cm: keep it close at the hips.`, 0, 'dev');
