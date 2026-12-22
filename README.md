@@ -121,3 +121,8 @@ Video stays on the phone. Nothing is uploaded.
 - Automatic find also looks for oval plates (camera turned away), and takes the bigger near plate over the round, small one on the far end when both can be the two ends of one bar (`nearEnd` in core.js: size, height difference and bar length).
 - An oval plate is locked with its own outline, also when tapped. Before, a tap on such a plate could measure a much too big circle, and a tap on the sleeve end locked on the end cap.
 - Arm bend before hip contact is not judged when the near plate is locked: it hides the hands, and the guess gave false warnings.
+
+### 0.22.0
+- Results: "What to improve" is a section of its own under the graph and its buttons. Each yellow or red cue has a card with a slow loop (quarter speed, 4:5, cropped to the lifter) from the set's own video. The loop stops on the moment and points at the fault: red or yellow = now, dashed green = aim. Tap to pause. Several cues in a rep: swipe sideways.
+- `fixSpot` says which frame and what to draw per cue key, `fixCut` cuts the frames (only for cards on the screen, the last 3 clips stay in memory), `fixSnap` falls back to the phase picture when there is no video.
+- Torso is not read from shoulders or hips behind the near plate, and a high catch is only claimed when the legs were seen at the bottom and the hips were more than 3 cm above the knees.
