@@ -1,5 +1,10 @@
 [
  {
+  "v": "0.20.1",
+  "date": "2026-12-22",
+  "note": "v0.20.1: intro tour for the new lift screen and tracking"
+ },
+ {
   "v": "0.20.0",
   "date": "2026-12-22",
   "note": "Icons on the buttons"
