@@ -69,7 +69,28 @@ header select{max-width:46vw}
 .tool button{padding:0 11px}.tool .ic{flex:1 1 34px;padding:0}.tool .sp{flex:1}
 #btBar{flex-wrap:wrap}#btBar .sp{display:none}#btBar button{flex:1 1 auto;padding:0 8px;font-size:14px;white-space:nowrap}#btSel{flex:1 0 104px!important}
 #more{position:absolute;right:8px;left:8px;bottom:calc(100% + 4px);z-index:5;display:grid;grid-template-columns:1fr 1fr;gap:6px;padding:8px;background:var(--card);border:1px solid var(--line);border-radius:16px;box-shadow:0 8px 28px rgba(0,0,0,.6)}
-#more button{display:flex;align-items:center;gap:10px;background:var(--bg);padding:0 12px;min-height:48px;font-size:14px;text-align:left;line-height:1.2}#more svg,#more .gl{flex:none;width:24px;text-align:center}
+#more button{display:flex;justify-content:flex-start;align-items:center;gap:10px;background:var(--bg);padding:0 12px;min-height:48px;font-size:14px;text-align:left;line-height:1.2}#more svg,#more .gl{flex:none;width:24px;text-align:center}
+/* button icons: a mask in the text colour, so code can change a button's text without touching its icon */
+[data-i]{display:inline-flex;align-items:center;justify-content:center;gap:7px}
+[data-i]::before{content:"";flex:none;width:19px;height:19px;background:currentColor;-webkit-mask:var(--i) center/contain no-repeat;mask:var(--i) center/contain no-repeat}
+[data-i=graph]{--i:url("data:image/svg+xml,%3Csvg xmlns=%22http://www.w3.org/2000/svg%22 viewBox=%220 0 24 24%22 fill=%22none%22 stroke=%22%23000%22 stroke-width=%222.2%22 stroke-linecap=%22round%22 stroke-linejoin=%22round%22%3E%3Cpath d=%22M3 20h18M5 16l4-6 4 3 6-9%22/%3E%3C/svg%3E")}
+[data-i=flag]{--i:url("data:image/svg+xml,%3Csvg xmlns=%22http://www.w3.org/2000/svg%22 viewBox=%220 0 24 24%22 fill=%22none%22 stroke=%22%23000%22 stroke-width=%222.2%22 stroke-linecap=%22round%22 stroke-linejoin=%22round%22%3E%3Cpath d=%22M5 22V3M5 4h13l-3 4.5L18 13H5%22/%3E%3C/svg%3E")}
+[data-i=more]{--i:url("data:image/svg+xml,%3Csvg xmlns=%22http://www.w3.org/2000/svg%22 viewBox=%220 0 24 24%22 fill=%22none%22 stroke=%22%23000%22 stroke-width=%222.2%22 stroke-linecap=%22round%22 stroke-linejoin=%22round%22%3E%3Cg fill=%22%23000%22%3E%3Ccircle cx=%225%22 cy=%2212%22 r=%221.6%22/%3E%3Ccircle cx=%2212%22 cy=%2212%22 r=%221.6%22/%3E%3Ccircle cx=%2219%22 cy=%2212%22 r=%221.6%22/%3E%3C/g%3E%3C/svg%3E")}
+[data-i=check]{--i:url("data:image/svg+xml,%3Csvg xmlns=%22http://www.w3.org/2000/svg%22 viewBox=%220 0 24 24%22 fill=%22none%22 stroke=%22%23000%22 stroke-width=%222.2%22 stroke-linecap=%22round%22 stroke-linejoin=%22round%22%3E%3Cpath d=%22M4 13l5 5L20 6%22/%3E%3C/svg%3E")}
+[data-i=x]{--i:url("data:image/svg+xml,%3Csvg xmlns=%22http://www.w3.org/2000/svg%22 viewBox=%220 0 24 24%22 fill=%22none%22 stroke=%22%23000%22 stroke-width=%222.2%22 stroke-linecap=%22round%22 stroke-linejoin=%22round%22%3E%3Cpath d=%22M6 6l12 12M18 6L6 18%22/%3E%3C/svg%3E")}
+[data-i=snap]{--i:url("data:image/svg+xml,%3Csvg xmlns=%22http://www.w3.org/2000/svg%22 viewBox=%220 0 24 24%22 fill=%22none%22 stroke=%22%23000%22 stroke-width=%222.2%22 stroke-linecap=%22round%22 stroke-linejoin=%22round%22%3E%3Cpath d=%22M6 3v9a6 6 0 0 0 12 0V3M3 7h6M15 7h6%22/%3E%3C/svg%3E")}
+[data-i=find]{--i:url("data:image/svg+xml,%3Csvg xmlns=%22http://www.w3.org/2000/svg%22 viewBox=%220 0 24 24%22 fill=%22none%22 stroke=%22%23000%22 stroke-width=%222.2%22 stroke-linecap=%22round%22 stroke-linejoin=%22round%22%3E%3Ccircle cx=%2210.5%22 cy=%2210.5%22 r=%226.5%22/%3E%3Cpath d=%22M15.5 15.5L21 21%22/%3E%3C/svg%3E")}
+[data-i=swap]{--i:url("data:image/svg+xml,%3Csvg xmlns=%22http://www.w3.org/2000/svg%22 viewBox=%220 0 24 24%22 fill=%22none%22 stroke=%22%23000%22 stroke-width=%222.2%22 stroke-linecap=%22round%22 stroke-linejoin=%22round%22%3E%3Cpath d=%22M4 8h15l-4-4M20 16H5l4 4%22/%3E%3C/svg%3E")}
+[data-i=cam]{--i:url("data:image/svg+xml,%3Csvg xmlns=%22http://www.w3.org/2000/svg%22 viewBox=%220 0 24 24%22 fill=%22none%22 stroke=%22%23000%22 stroke-width=%222.2%22 stroke-linecap=%22round%22 stroke-linejoin=%22round%22%3E%3Cpath d=%22M3 7h3l2-3h8l2 3h3v12H3z%22/%3E%3Ccircle cx=%2212%22 cy=%2213%22 r=%224%22/%3E%3C/svg%3E")}
+[data-i=video]{--i:url("data:image/svg+xml,%3Csvg xmlns=%22http://www.w3.org/2000/svg%22 viewBox=%220 0 24 24%22 fill=%22none%22 stroke=%22%23000%22 stroke-width=%222.2%22 stroke-linecap=%22round%22 stroke-linejoin=%22round%22%3E%3Crect x=%223%22 y=%225%22 width=%2213%22 height=%2214%22 rx=%222%22/%3E%3Cpath d=%22M16 10l5-3v10l-5-3z%22/%3E%3C/svg%3E")}
+[data-i=share]{--i:url("data:image/svg+xml,%3Csvg xmlns=%22http://www.w3.org/2000/svg%22 viewBox=%220 0 24 24%22 fill=%22none%22 stroke=%22%23000%22 stroke-width=%222.2%22 stroke-linecap=%22round%22 stroke-linejoin=%22round%22%3E%3Ccircle cx=%226%22 cy=%2212%22 r=%222.5%22/%3E%3Ccircle cx=%2218%22 cy=%225%22 r=%222.5%22/%3E%3Ccircle cx=%2218%22 cy=%2219%22 r=%222.5%22/%3E%3Cpath d=%22M8.3 10.8l7.4-4.4M8.3 13.2l7.4 4.4%22/%3E%3C/svg%3E")}
+[data-i=help]{--i:url("data:image/svg+xml,%3Csvg xmlns=%22http://www.w3.org/2000/svg%22 viewBox=%220 0 24 24%22 fill=%22none%22 stroke=%22%23000%22 stroke-width=%222.2%22 stroke-linecap=%22round%22 stroke-linejoin=%22round%22%3E%3Ccircle cx=%2212%22 cy=%2212%22 r=%229%22/%3E%3Cpath d=%22M9.5 9.5a2.5 2.5 0 1 1 3.5 2.3c-.7.3-1 .8-1 1.7M12 16.8v.2%22/%3E%3C/svg%3E")}
+[data-i=replay]{--i:url("data:image/svg+xml,%3Csvg xmlns=%22http://www.w3.org/2000/svg%22 viewBox=%220 0 24 24%22 fill=%22none%22 stroke=%22%23000%22 stroke-width=%222.2%22 stroke-linecap=%22round%22 stroke-linejoin=%22round%22%3E%3Cpath d=%22M4 4v6h6M4.5 10a8 8 0 1 1-.4 4%22/%3E%3C/svg%3E")}
+[data-i=back]{--i:url("data:image/svg+xml,%3Csvg xmlns=%22http://www.w3.org/2000/svg%22 viewBox=%220 0 24 24%22 fill=%22none%22 stroke=%22%23000%22 stroke-width=%222.2%22 stroke-linecap=%22round%22 stroke-linejoin=%22round%22%3E%3Cpath d=%22M11 5l-7 7 7 7M4 12h16%22/%3E%3C/svg%3E")}
+[data-i=body]{--i:url("data:image/svg+xml,%3Csvg xmlns=%22http://www.w3.org/2000/svg%22 viewBox=%220 0 24 24%22 fill=%22none%22 stroke=%22%23000%22 stroke-width=%222.2%22 stroke-linecap=%22round%22 stroke-linejoin=%22round%22%3E%3Ccircle cx=%2212%22 cy=%225%22 r=%222.5%22/%3E%3Cpath d=%22M5 10h14M12 8v7M12 15l-4 7M12 15l4 7%22/%3E%3C/svg%3E")}
+[data-i=down]{--i:url("data:image/svg+xml,%3Csvg xmlns=%22http://www.w3.org/2000/svg%22 viewBox=%220 0 24 24%22 fill=%22none%22 stroke=%22%23000%22 stroke-width=%222.2%22 stroke-linecap=%22round%22 stroke-linejoin=%22round%22%3E%3Cpath d=%22M12 3v12M7 10l5 5 5-5M4 21h16%22/%3E%3C/svg%3E")}
+[data-i=fwd]{--i:url("data:image/svg+xml,%3Csvg xmlns=%22http://www.w3.org/2000/svg%22 viewBox=%220 0 24 24%22 fill=%22none%22 stroke=%22%23000%22 stroke-width=%222.2%22 stroke-linecap=%22round%22 stroke-linejoin=%22round%22%3E%3Cpath d=%22M13 5l7 7-7 7M20 12H4%22/%3E%3C/svg%3E")}
+#controls [data-i],.tool [data-i]{flex-direction:column;gap:2px;font-size:12px!important;line-height:1.2}#controls button,.tool button{min-height:52px}
 #gwrap{padding:0 10px}
 #graph{width:100%;height:clamp(110px,20vh,180px);display:block;background:var(--card);border-radius:12px}
 .leg{display:flex;gap:14px;font-size:13px;color:var(--mut);padding:4px 2px}.leg i{display:inline-block;width:14px;height:3px;border-radius:2px;margin-right:5px;vertical-align:3px}
@@ -154,14 +175,14 @@ th{color:var(--mut);font-weight:600}
     <div id="start">
       <h1>LIFT<b>Grind</b></h1>
       <p>Live bar path, speed and reps from the end of the barbell.</p>
-      <div class="row"><button class="pri" id="camBtn">Start camera</button><button id="fileBtn">Test with a video</button><button id="joinBtn">Coach: join LIFTcode</button></div>
+      <div class="row"><button class="pri" id="camBtn" data-i="cam">Start camera</button><button id="fileBtn" data-i="video">Test with a video</button><button id="joinBtn" data-i="share">Coach: join LIFTcode</button></div>
       <ul>
         <li>Phone on a tripod, side-on, lens at hip height and level.</li>
         <li>Step back 3–4 m so the bar stays in frame overhead.</li>
         <li>With the bar on the floor, tap the centre of the near end cap. Filming at an angle? Switch the track point to the sleeve end.</li>
       </ul>
-      <p class="note">Video stays on this phone. Nothing is uploaded. <button id="tourOpen" style="min-height:32px;padding:0 10px;margin-left:4px">Take the tour</button></p>
-      <div class="row"><button id="instBtn" class="hide">Install app</button><p class="note hide" id="iosHint">To install: Share, then Add to Home Screen.</p></div>
+      <p class="note">Video stays on this phone. Nothing is uploaded. <button id="tourOpen" data-i="help" style="min-height:32px;padding:0 10px;margin-left:4px">Take the tour</button></p>
+      <div class="row"><button id="instBtn" data-i="down" class="hide">Install app</button><p class="note hide" id="iosHint">To install: Share, then Add to Home Screen.</p></div>
     </div>
   </div>
   <button id="repRow" class="hide" disabled aria-expanded="false" aria-controls="card">No reps yet</button>
@@ -170,9 +191,9 @@ th{color:var(--mut);font-weight:600}
     <button id="fBack" class="hide ic" aria-label="Previous frame" title="Previous frame"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M15 5v14L5 12z" fill="currentColor"/><path d="M19 5v14"/></svg></button>
     <button id="playBtn" class="hide ic" aria-label="Play" title="Play"></button>
     <button id="fFwd" class="hide ic" aria-label="Next frame" title="Next frame"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M9 5v14l10-7z" fill="currentColor"/><path d="M5 5v14"/></svg></button>
-    <button id="anaBtn" class="hide pri" title="Analyse every frame of the video, then show the results">Analyse</button>
-    <button id="finBtn">Finish set</button>
-    <button id="moreBtn" aria-haspopup="true" aria-expanded="false" aria-controls="more">More</button>
+    <button id="anaBtn" data-i="graph" class="hide pri" title="Analyse every frame of the video, then show the results">Analyse</button>
+    <button id="finBtn" data-i="flag">Finish set</button>
+    <button id="moreBtn" data-i="more" aria-haspopup="true" aria-expanded="false" aria-controls="more">More</button>
   </div>
   <div id="more" class="hide">
     <button id="fStart" class="hide"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M20 5v14L10 12zM10 5v14L4 12z" fill="currentColor"/></svg>Back to start</button>
@@ -183,21 +204,21 @@ th{color:var(--mut);font-weight:600}
     <button id="adjBtn" class="hide"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M12 3v18M3 12h18M9 6l3-3 3 3M9 18l3 3 3-3M6 9l-3 3 3 3M18 9l3 3-3 3"/></svg>Adjust</button>
     <button id="ringBtn"><svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><ellipse cx="12" cy="12" rx="7" ry="9"/><circle cx="19" cy="12" r="1.8" fill="#ff8c00" stroke="#ff8c00"/><circle cx="12" cy="3" r="1.8" fill="#ff8c00" stroke="#ff8c00"/><path d="M12 10v4M10 12h4" stroke="#ff8c00"/></svg><span id="ringLab">Fit ring to plate</span></button>
     <button id="refBtn" data-keep></button>
-    <button id="lcBtn" class="hide">LIFTcode</button>
+    <button id="lcBtn" data-i="share" class="hide">LIFTcode</button>
     <button id="newBtn"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg>New set</button>
   </div>
   <div id="btBar" class="tool hide">
-    <button id="btSel">Right end</button><button data-bn="-1,0">←</button><button data-bn="0,-1">↑</button><button data-bn="0,1">↓</button><button data-bn="1,0">→</button>
-    <button id="btFind">Find bar</button><button id="btSnap">Snap plates</button><span class="sp" style="flex:1"></span><button id="btCancel">Cancel</button><button class="pri" id="btUse">Use bar</button>
+    <button id="btSel" data-i="swap">Right end</button><button data-bn="-1,0">←</button><button data-bn="0,-1">↑</button><button data-bn="0,1">↓</button><button data-bn="1,0">→</button>
+    <button id="btFind" data-i="find">Find bar</button><button id="btSnap" data-i="snap">Snap plates</button><span class="sp" style="flex:1"></span><button id="btCancel" data-i="x">Cancel</button><button class="pri" id="btUse" data-i="check">Use bar</button>
   </div>
   <div id="ringBar" class="tool hide">
-    <button id="ringSnap">Snap to edge</button><span class="sp" style="flex:1"></span><button id="ringCancel">Cancel</button><button class="pri" id="ringUse">Use ring</button>
+    <button id="ringSnap" data-i="snap">Snap to edge</button><span class="sp" style="flex:1"></span><button id="ringCancel" data-i="x">Cancel</button><button class="pri" id="ringUse" data-i="check">Use ring</button>
   </div>
   <div id="adj" class="tool hide">
     <span class="note">Ring</span><button id="ringM" class="ic" aria-label="Smaller plate ring">−</button><button id="ringP" class="ic" aria-label="Larger plate ring">+</button>
     <span class="note">Move</span>
     <button class="ic" data-n="-1,0" aria-label="Move point left">←</button><button class="ic" data-n="0,-1" aria-label="Move point up">↑</button><button class="ic" data-n="0,1" aria-label="Move point down">↓</button><button class="ic" data-n="1,0" aria-label="Move point right">→</button>
-    <button id="adjDone">Done</button>
+    <button id="adjDone" data-i="check">Done</button>
   </div>
   </div>
   </div>
@@ -208,7 +229,7 @@ th{color:var(--mut);font-weight:600}
 </div>
 
 <section id="res">
-  <div style="display:flex;align-items:center;gap:8px"><h2 style="margin-right:auto">Set results</h2><button id="backBtn">Back to camera</button></div>
+  <div style="display:flex;align-items:center;gap:8px"><h2 style="margin-right:auto">Set results</h2><button id="backBtn" data-i="back">Back to camera</button></div>
   <div class="scroll"><table id="repTable"></table></div>
   <p class="note" id="resNote"></p>
   <canvas id="rg"></canvas>
@@ -223,13 +244,13 @@ th{color:var(--mut);font-weight:600}
 </section>
 
 <section id="coach">
-  <div style="display:flex;align-items:center;gap:8px"><h2 style="margin:14px auto 6px 0">Coach view</h2><button id="cLeave">Leave</button></div>
+  <div style="display:flex;align-items:center;gap:8px"><h2 style="margin:14px auto 6px 0">Coach view</h2><button id="cLeave" data-i="back">Leave</button></div>
   <p id="cStat" class="note"></p>
   <div id="cList"></div>
 </section>
 
 <div id="rp" role="dialog" aria-modal="true" aria-label="Replay">
-  <header><div class="logo" id="rpT">Replay</div><button id="rpClose">Close</button></header>
+  <header><div class="logo" id="rpT">Replay</div><button id="rpClose" data-i="x">Close</button></header>
   <canvas id="rpC"></canvas>
   <canvas id="rpG"></canvas>
   <div id="rpTip"></div>
@@ -261,15 +282,15 @@ th{color:var(--mut);font-weight:600}
   <label>Camera<select id="sCam"><option value="environment">Back</option><option value="user">Front</option></select></label>
   <label>Test video speed<select id="sRate"><option value="1">Normal</option><option value="0.5">Half</option><option value="0.25">Quarter</option><option value="0.125">Eighth</option></select></label>
   <label>Show earlier reps<select id="sOld"><option value="1">Faded</option><option value="0">Hidden</option></select></label>
-  <button id="sLc" type="button">LIFTcode: share reps with a coach</button>
-  <button id="sTour" type="button">Show intro tour</button>
+  <button id="sLc" data-i="share" type="button">LIFTcode: share reps with a coach</button>
+  <button id="sTour" data-i="help" type="button">Show intro tour</button>
   <label>App version (an older one stays until you tap "back to latest")<select id="sVer"><option value="">Latest (v__VERSION__)</option></select></label>
   <small id="sSpd" style="color:var(--mut,#8a95a3)"></small>
-  <div class="row"><button id="sCancel">Cancel</button><button class="pri" id="sSave">Save</button></div>
+  <div class="row"><button id="sCancel" data-i="x">Cancel</button><button class="pri" id="sSave" data-i="check">Save</button></div>
 </div></div>
 
-<div id="ana" class="hide" role="status"><div><b id="anaT">Analysing…</b><div id="anaBar"><i></i></div><small id="anaS"></small><div id="anaAsk" class="hide" style="display:flex;gap:6px;margin-top:6px"><button class="pri" id="anaBody">Add body analysis</button><button id="anaRes">Results</button></div></div><button id="anaStop">Cancel</button></div>
-<div id="upd" class="hide" role="status"><span>New version <b id="updV"></b> is ready.</span><button id="updLater">Later</button><button class="pri" id="updGo">Reload</button></div>
+<div id="ana" class="hide" role="status"><div><b id="anaT">Analysing…</b><div id="anaBar"><i></i></div><small id="anaS"></small><div id="anaAsk" class="hide" style="display:flex;gap:6px;margin-top:6px"><button class="pri" id="anaBody" data-i="body">Add body analysis</button><button id="anaRes" data-i="graph">Results</button></div></div><button id="anaStop" data-i="x">Cancel</button></div>
+<div id="upd" class="hide" role="status"><span>New version <b id="updV"></b> is ready.</span><button id="updLater">Later</button><button class="pri" id="updGo" data-i="replay">Reload</button></div>
 
 <div id="tour" role="dialog" aria-modal="true" aria-labelledby="tourT"><div>
   <div id="tourPic" aria-hidden="true"></div>
@@ -280,7 +301,7 @@ th{color:var(--mut);font-weight:600}
 </div></div>
 
 <input type="file" id="file" accept="video/*" class="hide">
-<div id="lb" role="dialog" aria-modal="true"><img id="lbImg" alt=""><p id="lbTxt"></p><div class="row"><button id="lbPrev">Previous</button><button id="lbClose">Close</button><button id="lbNext">Next</button></div></div>
+<div id="lb" role="dialog" aria-modal="true"><img id="lbImg" alt=""><p id="lbTxt"></p><div class="row"><button id="lbPrev" data-i="back">Previous</button><button id="lbClose" data-i="x">Close</button><button id="lbNext" data-i="fwd">Next</button></div></div>
 
 <script src="trystero.js"></script>
 <script>
@@ -1669,7 +1690,7 @@ function keyChips() {
     for (const [lab, idx] of [['Lift-off', r.liftIdx], ['Hip contact', r.hipIdx], ['Peak speed', r.peakVIdx], [r.peakOut ? 'Top (out of frame)' : 'Max height', r.maxIdx], ['Catch', r.catchIdx]]) {
       const b = document.createElement('button'); b.textContent = lab; b.onclick = () => { cur = idx; drawRes(); }; d.appendChild(b);
     }
-    const rb = document.createElement('button'); rb.className = 'pri'; rb.textContent = 'Replay'; rb.onclick = () => openReplay(packRep(r), recVideo()); d.appendChild(rb);
+    const rb = document.createElement('button'); rb.className = 'pri'; rb.dataset.i = 'replay'; rb.textContent = 'Replay'; rb.onclick = () => openReplay(packRep(r), recVideo()); d.appendChild(rb);
     k.appendChild(d);
     const fd = document.createElement('div'); fd.innerHTML = fbHtml(repFb(r), 6); k.appendChild(fd.firstChild);
   }
@@ -1971,7 +1992,7 @@ function coachList() {
     const fd = document.createElement('div'); fd.innerHTML = fbHtml(fbk, 5); d.appendChild(fd.firstChild);
     const st = document.createElement('div'); st.className = 'strip';
     p.snaps.forEach((sn, k) => { const fg = document.createElement('figure'), im = document.createElement('img'), cp = document.createElement('figcaption'), b = document.createElement('b'); im.src = sn.url; im.alt = sn.lab; b.textContent = sn.lab; cp.appendChild(b); fg.append(im, cp); fg.onclick = () => { openReplay(p, null); seekRp(p.rows[Math.min(p.rows.length - 1, sn.i)][0]); drawRp(); }; st.appendChild(fg); });
-    const rb = document.createElement('button'); rb.className = 'pri'; rb.textContent = 'Replay'; rb.onclick = () => openReplay(p, null);
+    const rb = document.createElement('button'); rb.className = 'pri'; rb.dataset.i = 'replay'; rb.textContent = 'Replay'; rb.onclick = () => openReplay(p, null);
     d.append(st, rb); el.appendChild(d);
   }
 }

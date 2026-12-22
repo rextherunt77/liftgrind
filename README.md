@@ -107,3 +107,4 @@ Video stays on the phone. Nothing is uploaded.
 - The last rep is one line under the picture (verdict, peak speed, height); tap it for the details. Drift and "not seen clearly" are said once.
 - One row of buttons: back, play, forward, Analyse, Finish set, More. The rest is under More. The ring, bar and Adjust tools take the place of that row while they are open.
 - The tiles are reps, speed and height. Drift is in the rep details and results, camera angle and bar tilt in the results.
+- Icons on the buttons: `data-i="name"` on a button draws the icon before its text (CSS mask, colour follows the text).
