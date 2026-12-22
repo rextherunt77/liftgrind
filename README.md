@@ -97,3 +97,6 @@ Video stays on the phone. Nothing is uploaded.
 - Phases come from height and vertical speed, always in order: end of the first pull = the short slow-down at knee height, hip contact = the hardest push with the bar at the thighs. Before, they came from sideways movement, which misleads when the camera is not side-on. Hang lifts show the bottom of the dip instead of the first pull.
 - Not judged unless seen: elbow turnover and rack need the arm to be seen turning in a believable time; joints behind the near plate do not count; drift and arm bend are not judged with the camera more than 25° from side-on. A rep with nothing to judge says so.
 - The camera angle is also read from the two plates and the bar length. A lock on the far plate gives a tip to tap the nearer one.
+
+### 0.19.2
+- The camera angle was forgotten when a new set started on the same lock (back to the start, replay, back from the results), so drift was judged again at a steep angle. The angle now stays, and reps are recalculated if it is measured later.

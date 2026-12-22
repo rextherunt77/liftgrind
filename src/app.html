@@ -935,7 +935,7 @@ function trackStep(t) {
   if (lock.ref === 'plate' && ends.f && ends.sure === 3 && !lock.barYaw) {
     const R = ends.n.p.R0[1] / ends.n.k, Rf = ends.f.p.R0[1] / ends.f.k, gap = Math.abs(ends.f0[0] - ends.c0[0]) * (+cfg.plate / 2) * (1 / R + 1 / Rf) / 2;
     const y = Math.asin(Math.min(1, gap / (BAR_L[cfg.bar] || 1380))) * 180 / Math.PI; lock.barYaw = true;
-    if (y > lock.yaw && y < 75) { lock.yaw = y; lock.cos = Math.cos(y * Math.PI / 180); if (sess) { sess.cosYaw = lock.cos; sess.cmX = sess.cm / lock.cos; } angleTile(); }
+    if (y > lock.yaw && y < 75) { lock.yaw = y; lock.cos = Math.cos(y * Math.PI / 180); if (sess) { sess.cosYaw = lock.cos; sess.cmX = sess.cm / lock.cos; sess._rescaleH(); } angleTile(); }
   }
   if (lock.ref !== 'sleeve') { tracker.sc = (p.r[0] + p.r[1]) / (p.R0[0] + p.R0[1]); if (r.q) { tracker.pos = [r.x, r.y]; tracker.lostN = 0; } else tracker.lostN++; }
   return r;
@@ -1579,7 +1579,7 @@ function resetSet(keepLock) {
   freeSnaps(); recDrop(); sess = null; $('card').style.display = 'none';
   if (tracker && lock) { // keep the lock: new session from the current position
     sess = new LG.Session(sessCfg());
-    const p = tracker.pos; sess.setScale(lock.R * lock.adj, +cfg.plate, p[1] / lock.k); sess.sid = Date.now().toString(36);
+    const p = tracker.pos; sess.setScale(lock.R * lock.adj, +cfg.plate, p[1] / lock.k, lock.cos); sess.sid = Date.now().toString(36);
     recStart();
   }
   if (!keepLock && mode === 'file') { tracker = null; lock = null; $('adjBtn').classList.add('hide'); $('adj').classList.add('hide'); }

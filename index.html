@@ -119,7 +119,7 @@ th{color:var(--mut);font-weight:600}
 </head>
 <body>
 <header>
-  <div class="logo">LIFT<b>Grind</b> <small id="ver" title="App version">v0.19.1</small></div>
+  <div class="logo">LIFT<b>Grind</b> <small id="ver" title="App version">v0.19.2</small></div>
   <select id="lift" aria-label="Lift">
     <option value="clean">Clean</option><option value="pclean">Power clean</option><option value="hclean">Hang clean</option>
     <option value="snatch">Snatch</option><option value="psnatch">Power snatch</option><option value="hsnatch">Hang snatch</option>
@@ -247,7 +247,7 @@ th{color:var(--mut);font-weight:600}
   <label>Show earlier reps<select id="sOld"><option value="1">Faded</option><option value="0">Hidden</option></select></label>
   <button id="sLc" type="button">LIFTcode: share reps with a coach</button>
   <button id="sTour" type="button">Show intro tour</button>
-  <label>App version (an older one stays until you tap "back to latest")<select id="sVer"><option value="">Latest (v0.19.1)</option></select></label>
+  <label>App version (an older one stays until you tap "back to latest")<select id="sVer"><option value="">Latest (v0.19.2)</option></select></label>
   <small id="sSpd" style="color:var(--mut,#8a95a3)"></small>
   <div class="row"><button id="sCancel">Cancel</button><button class="pri" id="sSave">Save</button></div>
 </div></div>
@@ -1838,7 +1838,7 @@ function trackStep(t) {
   if (lock.ref === 'plate' && ends.f && ends.sure === 3 && !lock.barYaw) {
     const R = ends.n.p.R0[1] / ends.n.k, Rf = ends.f.p.R0[1] / ends.f.k, gap = Math.abs(ends.f0[0] - ends.c0[0]) * (+cfg.plate / 2) * (1 / R + 1 / Rf) / 2;
     const y = Math.asin(Math.min(1, gap / (BAR_L[cfg.bar] || 1380))) * 180 / Math.PI; lock.barYaw = true;
-    if (y > lock.yaw && y < 75) { lock.yaw = y; lock.cos = Math.cos(y * Math.PI / 180); if (sess) { sess.cosYaw = lock.cos; sess.cmX = sess.cm / lock.cos; } angleTile(); }
+    if (y > lock.yaw && y < 75) { lock.yaw = y; lock.cos = Math.cos(y * Math.PI / 180); if (sess) { sess.cosYaw = lock.cos; sess.cmX = sess.cm / lock.cos; sess._rescaleH(); } angleTile(); }
   }
   if (lock.ref !== 'sleeve') { tracker.sc = (p.r[0] + p.r[1]) / (p.R0[0] + p.R0[1]); if (r.q) { tracker.pos = [r.x, r.y]; tracker.lostN = 0; } else tracker.lostN++; }
   return r;
@@ -2482,7 +2482,7 @@ function resetSet(keepLock) {
   freeSnaps(); recDrop(); sess = null; $('card').style.display = 'none';
   if (tracker && lock) { // keep the lock: new session from the current position
     sess = new LG.Session(sessCfg());
-    const p = tracker.pos; sess.setScale(lock.R * lock.adj, +cfg.plate, p[1] / lock.k); sess.sid = Date.now().toString(36);
+    const p = tracker.pos; sess.setScale(lock.R * lock.adj, +cfg.plate, p[1] / lock.k, lock.cos); sess.sid = Date.now().toString(36);
     recStart();
   }
   if (!keepLock && mode === 'file') { tracker = null; lock = null; $('adjBtn').classList.add('hide'); $('adj').classList.add('hide'); }
@@ -2784,7 +2784,7 @@ let verList = null;
 async function loadVersions() {
   if (verList) return;
   try { verList = await (await fetch('v/versions.json', { cache: 'no-store' })).json(); } catch (e) { return; }
-  $('sVer').innerHTML = '<option value="">Latest (v0.19.1)</option>' + verList.map(o => `<option value="${o.v}">${o.v} · ${o.date.slice(5)} · ${o.note.replace(/[<>&"]/g, '').slice(0, 60)}</option>`).join('');
+  $('sVer').innerHTML = '<option value="">Latest (v0.19.2)</option>' + verList.map(o => `<option value="${o.v}">${o.v} · ${o.date.slice(5)} · ${o.note.replace(/[<>&"]/g, '').slice(0, 60)}</option>`).join('');
 }
 function switchVersion() { const v = $('sVer').value; if (!v) return false; localStorage.setItem('liftgrind.ver', v); location.href = 'v/' + v + '/'; return true; }
 $('sLc').onclick = () => { $('dlg').style.display = 'none'; if (!mode) { setMsg('cam', 'Start the camera or open a video first, then share with LIFTcode from Settings.', 'w'); return; } $('lcBtn').onclick(); };
@@ -3164,7 +3164,7 @@ $('anaStop').onclick = () => { ANA.stop = true; ANA.run++; ANA.on = false; PL.bu
 // ---------- new version notice ----------
 // Checks version.json (never cached) on start, when the app comes back to the screen, and every 10 min.
 // A newer number shows a bar with Reload: it updates the offline copy and reloads once.
-const APP_VERSION = '0.19.1';
+const APP_VERSION = '0.19.2';
 const newer = (a, b) => { const x = a.split('.').map(Number), y = b.split('.').map(Number); for (let i = 0; i < 3; i++) if ((x[i] || 0) !== (y[i] || 0)) return (x[i] || 0) > (y[i] || 0); return false; };
 let verSeen = '';
 async function checkVersion() {
