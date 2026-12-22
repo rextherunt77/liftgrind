@@ -92,3 +92,8 @@ Video stays on the phone. Nothing is uploaded.
 - Bar centre mode follows both plates with the new tracker. Sleeve mode uses it for the plate.
 - Settings saved the switches for auto find, live body and whole-bar find in a way that turned them off (or could not turn them off). Fixed.
 - Settings shows the measured tracking speed on this phone.
+
+### 0.19.1
+- Phases come from height and vertical speed, always in order: end of the first pull = the short slow-down at knee height, hip contact = the hardest push with the bar at the thighs. Before, they came from sideways movement, which misleads when the camera is not side-on. Hang lifts show the bottom of the dip instead of the first pull.
+- Not judged unless seen: elbow turnover and rack need the arm to be seen turning in a believable time; joints behind the near plate do not count; drift and arm bend are not judged with the camera more than 25° from side-on. A rep with nothing to judge says so.
+- The camera angle is also read from the two plates and the bar length. A lock on the far plate gives a tip to tap the nearer one.

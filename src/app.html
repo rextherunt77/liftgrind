@@ -931,8 +931,21 @@ function endsInit(near, far) { const t = mediaT(); ends = new LG.Ends(plateOf(ne
 function trackStep(t) {
   const r = ends.step(t), p = ends.n.p, k = lock.k;
   if (r.q) { r.x *= k; r.y *= k; }
+  // the far plate has moved with the bar, so it is the other end: the sideways gap tells the camera angle
+  if (lock.ref === 'plate' && ends.f && ends.sure === 3 && !lock.barYaw) {
+    const R = ends.n.p.R0[1] / ends.n.k, Rf = ends.f.p.R0[1] / ends.f.k, gap = Math.abs(ends.f0[0] - ends.c0[0]) * (+cfg.plate / 2) * (1 / R + 1 / Rf) / 2;
+    const y = Math.asin(Math.min(1, gap / (BAR_L[cfg.bar] || 1380))) * 180 / Math.PI; lock.barYaw = true;
+    if (y > lock.yaw && y < 75) { lock.yaw = y; lock.cos = Math.cos(y * Math.PI / 180); if (sess) { sess.cosYaw = lock.cos; sess.cmX = sess.cm / lock.cos; } angleTile(); }
+  }
   if (lock.ref !== 'sleeve') { tracker.sc = (p.r[0] + p.r[1]) / (p.R0[0] + p.R0[1]); if (r.q) { tracker.pos = [r.x, r.y]; tracker.lostN = 0; } else tracker.lostN++; }
   return r;
+}
+function nearerPlate(n) {
+  const vw = vid.videoWidth, vh = vid.videoHeight, ms = Math.min(1, 640 / Math.max(vw, vh));
+  meas.width = Math.round(vw * ms); meas.height = Math.round(vh * ms); mctx.drawImage(vid, 0, 0, meas.width, meas.height);
+  const c = LG.findPlate(LG.toGray(mctx.getImageData(0, 0, meas.width, meas.height).data, meas.width, meas.height), meas.width, meas.height, { rMin: n.R * 1.2 * ms })
+    .map(o => ({ cx: o.cx / ms, cy: o.cy / ms, R: o.r / ms, sc: o.sc })).find(o => o.sc >= 0.5 && o.R > n.R * 1.25 && o.R < n.R * 3 && Math.hypot(o.cx - n.cx, o.cy - n.cy) > o.R && Math.abs(o.cy - n.cy) < o.R * 0.7);
+  return c || null;
 }
 function lockTrack(cx, cy, Rt, R, floorFromY, ell, ref, plate, yaw, far) {
   const vw = vid.videoWidth, vh = vid.videoHeight, k = Math.min(1, LG.RW / Rt);
@@ -951,6 +964,9 @@ function lockTrack(cx, cy, Rt, R, floorFromY, ell, ref, plate, yaw, far) {
   } else {
     // the other end of the bar helps when this one goes out of the picture; without it nothing changes
     const n = { cx, cy, R }, f = far || (ref === 'plate' ? findFar(n) : null);
+    // locked on the far plate? Then a clearly bigger plate stands beside it at about the same height
+    const b = ref === 'plate' && !far ? nearerPlate(n) : null; lock.nearer = !!b;
+    if (b) { const gap = Math.abs(b.cx - cx) * (+cfg.plate / 2) * (1 / R + 1 / b.R) / 2, y = Math.asin(Math.min(1, gap / (BAR_L[cfg.bar] || 1380))) * 180 / Math.PI; if (y > yaw && y < 75) { yaw = lock.yaw = y; lock.cos = Math.cos(y * Math.PI / 180); } lock.barYaw = true; }
     endsInit({ cx, cy, rx: Rt, ry: R }, f && { cx: f.cx, cy: f.cy, rx: f.R * Math.min(1, Rt / R), ry: f.R });
   }
   if (!sess || !sess.S.length) { sess = new LG.Session(sessCfg()); sess.sid = Date.now().toString(36); }
@@ -981,6 +997,12 @@ $('refBtn').onclick = () => {
   draw();
 };
 refIcon();
+function angleTile() {
+  setMsg('near', lock.nearer ? 'This looks like the plate on the far side. The nearer, bigger plate gives better numbers: tap its centre.' : null, 'w');
+  const y = Math.round(lock.yaw);
+  setMsg('ell', y > 30 ? `Camera angle ${y}°: sideways numbers are corrected, but accuracy is reduced. Film more side-on for best results.` : y > 0 ? `Camera angle ${y}°: sideways numbers corrected.` : null, y > 30 ? 'w' : '');
+  $('tAng').classList.remove('hide'); $('hAng').textContent = y + '°'; $('hAng').className = y <= 15 ? 'g' : y <= 30 ? 'a' : 'r';
+}
 function setupCheck() {
   const mm = (cmPx() * 10).toFixed(1);
   // a coloured end cap helps find the bar centre again in Analyse
@@ -993,9 +1015,7 @@ function setupCheck() {
     if (c) { c.size = Math.PI * (lock.Rt * 0.2 * ms) ** 2; lock.cap = c; }
   } catch (e) {}
   setMsg('aim', lock.R < 20 ? 'Plate is very small. Move the phone closer.' : `${lock.ref === 'sleeve' ? 'Sleeve end locked.' : 'Plate found.'} 1 px = ${mm} mm. Floor set.${lock.cap ? ` End cap colour: ${lock.cap.name} (helps Analyse find the centre).` : ''} ${mode === 'file' ? 'Press Play.' : 'Lift when ready.'}`, lock.R < 20 ? 'w' : 'g');
-  const y = Math.round(lock.yaw);
-  setMsg('ell', y > 30 ? `Camera angle ${y}°: sideways numbers are corrected, but accuracy is reduced. Film more side-on for best results.` : y > 0 ? `Camera angle ${y}°: sideways numbers corrected.` : null, y > 30 ? 'w' : '');
-  $('tAng').classList.remove('hide'); $('hAng').textContent = y + '°'; $('hAng').className = y <= 15 ? 'g' : y <= 30 ? 'a' : 'r';
+  angleTile();
   clearTimeout(setupCheck.t); setupCheck.t = setTimeout(() => setMsg('aim', null), 6000);
 }
 function ringAdj(f) {
@@ -1096,7 +1116,7 @@ function grab(i) {
   if (pendRec && (st === 'armed' || tNow - pendRec.t > 4)) { const r = pendRec.rep; pendRec = null; addSnap(r, 'Recovery', i, buf[buf.length - 1]); }
 }
 function frameAt(i) { let b = null; for (const f of buf) { if (f.i <= i) b = f; else break; } return b || buf[0]; }
-const PH = r => [['Set-up', r.restIdx], ['Lift-off', r.liftIdx], ['End of first pull', r.mbIdx], ['Hip contact', r.hipIdx], ['Full extension', r.peakVIdx], [r.peakOut ? 'Top (out of frame)' : 'Max height', r.maxIdx], ['Catch', r.catchIdx]];
+const PH = r => [['Set-up', r.restIdx], ['Lift-off', r.liftIdx], [r.hang ? 'Bottom of the dip' : 'End of first pull', r.fpIdx], ['Hip contact', r.hipIdx], ['Full extension', r.peakVIdx], [r.peakOut ? 'Top (out of frame)' : 'Max height', r.maxIdx], ['Catch', r.catchIdx]];
 function makeSnaps(r) {
   r.snaps = [];
   for (const [lab, i] of PH(r)) addSnap(r, lab, i, frameAt(i));
@@ -1240,6 +1260,8 @@ function applyPose(s, L, Wl) {
   // Plates and bar often hide the arm or the hip. Each joint keeps its confidence (V); angles only use
   // joints the model is sure of. The torso uses whichever shoulders and hips are clearly seen, either side.
   const V = ids.map(i => +(L[i].visibility || 0).toFixed(2));
+  // the near plate is in front of the lifter: a shoulder or elbow behind it is a guess, however sure the model is
+  if (lock && lock.ref === 'plate' && !lock.nearer && s.q) for (const j of [0, 1]) if (Math.hypot(L[ids[j]].x * vw - s.x, L[ids[j]].y * vh - s.y) < lock.R * 0.9) V[j] = 0;
   const mid = (a, b) => { const va = L[a].visibility || 0, vb = L[b].visibility || 0, A = [], B = [];
     if (va >= CONF) A.push(a); if (vb >= CONF) A.push(b); if (!A.length) return null;
     const avg = (src, f) => A.reduce((t, i) => t + f(src[i]), 0) / A.length;
@@ -1310,10 +1332,13 @@ function poseMetrics(r) {
   if (!armSeen) {} else if (isClean) {
     // rack = upper arm at least 70 deg forward-up from hanging, for 2 frames in a row
     let rack = null; for (let k = 1; k < V.length; k++) if (V[k].arm >= 70 && V[k - 1].arm >= 70) { rack = V[k - 1]; break; }
-    if (rack) out.elbTurn = (rack.t - tAt(w0)) * 1000;
-    const until = rack ? rack.i : w1; let mx = 0; for (const p of spd) if (p.i <= until && p.v > mx) mx = p.v; out.elbSpd = mx || null;
+    // even slow elbows come round in about half a second: later than that, the arm was not seen as it turned
+    // (and the turn itself has to be seen: the arm hanging first, then up, not up from the first frame)
+    if (rack && (rack.t - tAt(w0) > 0.6 || rack.t - tAt(w0) < 0.08 || !V.some(v => v.t < rack.t && v.arm < 45))) rack = null;
+    if (rack) out.elbTurn = (rack.t - tAt(w0)) * 1000; else out.hidden.push('elbow turnover', 'rack');
+    const until = rack ? rack.i : w0 - 1; let mx = 0; for (const p of spd) if (p.i <= until && p.v > mx) mx = p.v; out.elbSpd = mx || null;
     const rk = A.filter(a => a && a.i >= (rack ? rack.i : cI) && a.t - tAt(rack ? rack.i : cI) <= 0.6).map(a => a.arm);
-    if (rk.length) { out.rackAng = LG.median(rk); out.elbHigh = out.rackAng >= 75; }
+    if (rack && rk.length) { out.rackAng = LG.median(rk); out.elbHigh = out.rackAng >= 75; }
   } else {
     let lock = A.find(a => a && a.elb >= 165 && S[a.i].P[5] < S[a.i].P[1]);
     if (lock) out.lockMs = (lock.t - tAt(w0)) * 1000;
@@ -1326,11 +1351,15 @@ function poseMetrics(r) {
   const nearT = (i0, i1, f) => { let b = null; for (let i = Math.max(0, i0); i <= Math.min(S.length - 1, i1); i++) { const a = ang(i); if (a && a[f] != null && (!b || Math.abs(i - (i0 + i1) / 2) < Math.abs(b.i - (i0 + i1) / 2))) b = { ...a, i }; } return b; };
   const pc = nearT(cI - 2, cI + 2, 'torso'); if (pc) out.torso = pc.torso; else out.hidden.push('torso');
   // first pull: hips shooting up = torso tips over between lift-off and the end of the first pull
-  const aL = nearT(r.liftIdx - 3, r.liftIdx + 3, 'torso'), aM = nearT(r.mbIdx - 3, r.mbIdx + 3, 'torso');
+  const aL = nearT(r.liftIdx - 3, r.liftIdx + 3, 'torso'), aM = r.hang ? null : nearT(r.fpIdx - 3, r.fpIdx + 3, 'torso');
   if (aL) out.torso0 = aL.torso;
   if (aL && aM) out.hipsUp = aM.torso - aL.torso; // + = chest went down / hips came up faster
   // early arm bend: elbows bent before hip contact
-  const aH = nearT(r.hipIdx - 4, r.hipIdx - 1, 'elb'); if (aH) out.elbHip = aH.elb;
+  // (several frames with the elbow and the hand clear of the near plate; side-on the plate hides the hands)
+  if (r.hipIdx != null) {
+    const el = []; for (let i = Math.max(0, r.hipIdx - 6); i < r.hipIdx; i++) { const q = S[i], b = ang(i); if (b && b.elb != null && q.q && (lock && lock.nearer || Math.hypot(q.P[4] - q.x, q.P[5] - q.y) > (lock ? lock.R : 0) * 0.9)) el.push(b.elb); }
+    if (armSeen && el.length >= 3) out.elbHip = LG.median(el);
+  }
   if (out.catchPos === 'Squat' && /^p/.test(cfg.lift)) out.liftWarn = 'Power lift caught in a full squat';
   if (out.catchPos === 'Power' && /^(clean|snatch)$/.test(cfg.lift)) out.liftWarn = 'Caught high (power position)';
   return out;
@@ -1362,22 +1391,26 @@ const typeCol = t => t === 1 ? 'r' : t === 2 ? 'a' : 'g';
 function feedback(m, lift, best, green, amber) {
   const C = [], add = (c, t, w) => C.push({ c, t, w: w || (c === 'r' ? 3 : c === 'a' ? 2 : 1) });
   const clean = /clean/.test(lift), cm = v => Math.round(v) + ' cm';
-  if (m.dev === m.dev && m.dev != null) {
+  // filmed too much from the front or back: sideways movement in the picture is not the bar's drift
+  const side = !(m.yaw > 25), hidden = (m.hidden || []).concat(side ? [] : [`arm bend and sideways movement (camera ${m.yaw}° from side-on)`]);
+  if (side && m.dev === m.dev && m.dev != null) {
     if (m.dev > amber) add('r', `Bar drifted ${cm(m.dev)} from its start line. Keep it closer to you all the way up.`);
     else if (m.dev > green) add('a', `Bar drifted ${cm(m.dev)}. Aim for under ${green} cm: keep it close at the hips.`);
     else add('g', `Bar stayed within ${cm(Math.max(1, m.dev))} of the start line.`);
   }
+  if (side) {
   if (m.type === 1) add('r', 'Bar looped forward past the start line. Stay over the bar longer and keep it close as it passes the hips.');
   if (m.dx2 > 10) add('r', `Bar bounced ${cm(m.dx2)} away at hip contact. Brush the bar, don't bang it: finish up, not forward.`);
   else if (m.dx2 > 6) add('a', `Bar moved ${cm(m.dx2)} forward at hip contact. Keep it closer as you extend.`);
   if (m.dx1 != null && m.dx1 < 1) add('a', 'Bar did not come back toward you off the floor. Sweep it in with straight arms and lats on.');
   else if (m.dx1 > 10) add('a', `Bar swung back ${cm(m.dx1)} in the first pull. Keep the shoulders over the bar; don't rock back early.`);
   if (m.dx3 > 12) add('a', `Bar travelled ${cm(m.dx3)} back into the catch. You may be jumping back: pull yourself straight under.`);
+  }
   if (best && m.peakV > 0 && m.peakV < best * 0.9) add('a', `Peak bar speed ${Math.round((1 - m.peakV / best) * 100)}% below your best rep in this set.`);
   // body
   if (m.hipsUp > 12) add('r', `Hips rose before the chest off the floor (torso tipped ${Math.round(m.hipsUp)}°). Push with the legs and keep the back angle until the bar passes the knees.`);
   else if (m.hipsUp > 7) add('a', `Back angle changed ${Math.round(m.hipsUp)}° in the first pull. Try to keep it constant until the knees.`);
-  if (m.elbHip != null && m.elbHip < 155) add('a', `Arms bent (${Math.round(m.elbHip)}°) before hip contact. Keep them long and loose until the hips finish.`);
+  if (side && m.elbHip != null && m.elbHip < 155) add('a', `Arms bent (${Math.round(m.elbHip)}°) before hip contact. Keep them long and loose until the hips finish.`);
   if (clean) {
     if (m.elbTurn != null) { if (m.elbTurn > 350) add('r', `Slow elbows in the turnover (${Math.round(m.elbTurn)} ms). Pull under and whip the elbows round fast.`); else if (m.elbTurn > 250) add('a', `Elbows came through in ${Math.round(m.elbTurn)} ms. Under 250 ms is quick.`); else add('g', `Fast elbows (${Math.round(m.elbTurn)} ms).`); }
     if (m.elbHigh === false) add('r', `Elbows low in the rack (${Math.round(90 - m.rackAng)}° below parallel). Drive them up so the bar sits on the shoulders.`);
@@ -1390,8 +1423,8 @@ function feedback(m, lift, best, green, amber) {
   if (m.liftWarn) add('a', m.liftWarn + '.');
   C.sort((a, b) => b.w - a.w);
   const nr = C.filter(c => c.c === 'r').length, na = C.filter(c => c.c === 'a').length;
-  const verdict = nr ? ['r', 'Needs work'] : na > 1 ? ['a', 'Mostly good'] : na ? ['a', 'Good, one thing to fix'] : ['g', 'Good lift'];
-  return { verdict, cues: C, hidden: m.hidden || [] };
+  const verdict = !C.length ? ['a', 'Not enough seen to judge'] : nr ? ['r', 'Needs work'] : na > 1 ? ['a', 'Mostly good'] : na ? ['a', 'Good, one thing to fix'] : ['g', 'Good lift'];
+  return { verdict, cues: C, hidden };
 }
 
 // verdict icons: green check, yellow warning, red cross
@@ -1720,12 +1753,12 @@ function packRep(r) {
   const S = sess.S, a = Math.max(0, r.restIdx - 5), b = Math.min(S.length - 1, r.catchIdx + 50), t0 = S[a].t;
   sess.smooth(a, b);
   const rows = []; for (let i = a; i <= b; i++) { const s = S[i]; rows.push([r2(s.t - t0), r2(s.x), r2(s.y), s.q, r2(s.h), r2(s.cvy), r2(s.cvx), s.P ? s.P.map(Math.round) : 0, s.V || 0]); }
-  const m = {}; for (const k of ['peakV', 'maxH', 'catchH', 'drop', 'dev', 'maxDevCol', 'type', 'dx1', 'dx2', 'dx3', 'turnover', 'peakOut', 'maxEst', 'dir', 'elbTurn', 'elbSpd', 'rackAng', 'elbHigh', 'lockMs', 'pressOut', 'catchPos', 'depth', 'torso', 'liftWarn', 'torso0', 'hipsUp', 'elbHip', 'hidden']) m[k] = typeof r[k] === 'number' ? r2(r[k]) : r[k];
-  const ix = {}; for (const k of ['restIdx', 'liftIdx', 'mbIdx', 'hipIdx', 'peakVIdx', 'maxIdx', 'catchIdx']) ix[k] = r[k] - a;
+  const m = {}; for (const k of ['peakV', 'maxH', 'catchH', 'drop', 'dev', 'maxDevCol', 'type', 'dx1', 'dx2', 'dx3', 'turnover', 'peakOut', 'maxEst', 'yaw', 'dir', 'elbTurn', 'elbSpd', 'rackAng', 'elbHigh', 'lockMs', 'pressOut', 'catchPos', 'depth', 'torso', 'liftWarn', 'torso0', 'hipsUp', 'elbHip', 'hidden']) m[k] = typeof r[k] === 'number' ? r2(r[k]) : r[k];
+  const ix = {}; for (const k of ['restIdx', 'liftIdx', 'mbIdx', 'fpIdx', 'hipIdx', 'peakVIdx', 'maxIdx', 'catchIdx']) if (r[k] != null) ix[k] = r[k] - a;
   return { v: 1, sid: sess.sid, n: r.n, lift: cfg.lift, who: cfg.name || '', at: Date.now(), t0, x0: r2(r.x0), cm: sess.cm, cmX: sess.cmX, yaw: lock ? Math.round(lock.yaw) : 0, vw: vid.videoWidth, vh: vid.videoHeight, green: +cfg.green, amber: +cfg.amber, plate: +cfg.plate, rows, m, ix,
     snaps: (r.snaps || []).map(sn => ({ lab: sn.lab, i: sn.i - a, url: sn.url, blob: sn.blob })) };
 }
-const PHN = p => [['Set-up', p.ix.restIdx], ['First pull', p.ix.liftIdx], ['Second pull', p.ix.mbIdx], ['Turnover', p.ix.peakVIdx], ['Catch', p.ix.maxIdx], ['Recovery', p.ix.catchIdx + 1]];
+const PHN = p => [['Set-up', p.ix.restIdx], ['First pull', p.ix.liftIdx], ['Second pull', p.ix.fpIdx != null ? p.ix.fpIdx : p.ix.mbIdx], ['Turnover', p.ix.peakVIdx], ['Catch', p.ix.maxIdx], ['Recovery', p.ix.catchIdx + 1]];
 function phaseOf(p, i) { let lab = 'Set-up'; for (const [l, k] of PHN(p)) if (i >= k) lab = l; return lab; }
 
 // ---------- replay player ----------
