@@ -24,23 +24,29 @@ button{font-weight:600;cursor:pointer}
 button.pri{background:var(--acc);border-color:var(--acc);color:#14171c}
 button:focus-visible,select:focus-visible,input:focus-visible{outline:2px solid var(--acc2);outline-offset:2px}
 button:disabled{opacity:.4}
-header{display:flex;align-items:center;gap:8px;padding:8px 10px}
+header{display:flex;align-items:center;gap:8px;padding:8px 10px}body>header{height:60px}body>header .logo{white-space:nowrap}
 .logo{font-weight:800;font-size:20px;letter-spacing:.5px;margin-right:auto}.logo b{color:var(--acc)}#ver{font-size:12px;font-weight:600;color:var(--mut);letter-spacing:0;margin-left:2px}
 header select{max-width:46vw}
 .ic{width:44px;padding:0;display:grid;place-items:center}
-#stage{position:relative;height:min(56vh,58svh);min-height:300px;background:#000;overflow:hidden;touch-action:none;user-select:none;-webkit-user-select:none}
+/* one screen: tiles, picture, rep line and buttons keep their places; only the picture stretches */
+#main{display:flex;flex-direction:column;min-height:460px;height:calc(100vh - 60px - env(safe-area-inset-top) - env(safe-area-inset-bottom));height:calc(100svh - 60px - env(safe-area-inset-top) - env(safe-area-inset-bottom))}
+#main.wide{height:calc(100svh - 60px - 200px - env(safe-area-inset-top) - env(safe-area-inset-bottom))}
+#stage{position:relative;flex:1 1 0;min-height:0;background:#000;overflow:hidden;touch-action:none;user-select:none;-webkit-user-select:none}
 #stage video{position:absolute;inset:0;width:100%;height:100%;object-fit:contain}
 #ov{position:absolute;inset:0;width:100%;height:100%}
-#hud{display:flex;gap:5px;padding:4px 8px;overflow-x:auto;scrollbar-width:none}#hud::-webkit-scrollbar{display:none}
-.tile{background:var(--card);border-radius:10px;padding:2px 8px;min-width:58px;flex:none}
-.tile small{display:block;color:var(--mut);font-size:11px}
-.tile span{font-size:19px;font-weight:800;font-variant-numeric:tabular-nums;line-height:1.1}
+#hud{display:grid;grid-template-columns:repeat(3,1fr);gap:6px;padding:0 8px 6px;flex:none}
+.tile{background:var(--card);border-radius:10px;padding:2px 10px;white-space:nowrap}
+.tile small{display:block;color:var(--mut);font-size:12px}
+.tile span{font-size:21px;font-weight:800;font-variant-numeric:tabular-nums;line-height:1.15}
 .tile span i{font-style:normal;font-size:13px;font-weight:600;color:var(--mut);margin-left:2px}
-#banner{display:flex;flex-direction:column;gap:4px;padding:4px 8px 0}#banner:empty{display:none}
-.msg{background:var(--card);border-left:4px solid var(--acc2);border-radius:10px;padding:5px 30px 5px 10px;font-size:13px;position:relative;cursor:pointer}.msg::after{content:'×';position:absolute;right:9px;top:3px;color:var(--mut);font-size:16px}
+#banner{position:absolute;left:8px;right:8px;top:8px;pointer-events:none;z-index:2}
+.msg{pointer-events:auto;background:rgba(27,32,39,.94);border-left:4px solid var(--acc2);border-radius:10px;padding:7px 32px 7px 10px;font-size:13px;line-height:1.35;position:relative;cursor:pointer}.msg::after{content:'×';position:absolute;right:10px;top:4px;color:var(--mut);font-size:18px}
 .msg.w{border-color:var(--warn)}.msg.b{border-color:var(--bad)}.msg.g{border-color:var(--ok)}
-#card{position:absolute;left:8px;right:8px;bottom:8px;background:rgba(17,20,24,.9);border:1px solid var(--line);border-radius:14px;padding:8px 10px;display:none;pointer-events:none}
-#card h3{margin:0 0 4px;font-size:16px}
+#card{position:absolute;left:8px;right:8px;bottom:8px;max-height:calc(100% - 16px);overflow-y:auto;background:rgba(17,20,24,.95);border:1px solid var(--line);border-radius:14px;padding:8px 10px;display:none;z-index:3;touch-action:pan-y;cursor:pointer}
+#repRow{flex:none;display:flex;align-items:center;gap:6px;width:calc(100% - 16px);height:44px;margin:6px 8px 0;padding:0 12px;font-size:14px;text-align:left;white-space:nowrap;font-variant-numeric:tabular-nums}
+#repRow:disabled{opacity:1;color:var(--mut);font-weight:400;cursor:default}
+#repRow .ico{flex:none}#repRow .v{flex:0 1 auto;overflow:hidden;text-overflow:ellipsis}#repRow .num{flex:none}
+#repRow .chev{margin-left:auto;flex:none;color:var(--mut);transition:transform .15s}#repRow[aria-expanded=true] .chev{transform:rotate(180deg)}
 #card dl{display:grid;grid-template-columns:auto auto auto auto;gap:1px 10px;margin:0;font-size:14px}
 #card dt{color:var(--mut)}#card dd{margin:0;text-align:right;font-weight:700;font-variant-numeric:tabular-nums}
 .dot{display:inline-block;width:10px;height:10px;border-radius:50%;margin-right:5px;vertical-align:0}
@@ -55,9 +61,15 @@ header select{max-width:46vw}
 #start p{margin:0;color:var(--mut)}
 #start .row{display:flex;gap:8px;flex-wrap:wrap}
 #start ul{margin:0;padding-left:18px;color:var(--mut);font-size:14px}
-#controls{display:flex;gap:6px;flex-wrap:wrap;padding:8px 10px}
-#controls .sp{flex:1}
-#adj .ic{width:40px}
+#dock{flex:none;position:relative}
+#controls{display:flex;gap:5px;padding:8px}
+#controls button{flex:1 1 auto;padding:0 8px;white-space:nowrap}@media (max-width:389px){#controls{gap:4px;padding:8px 6px}#controls button{font-size:14px;padding:0 6px}}#controls .ic{flex:0 1 44px;padding:0}
+#dock:has(.tool:not(.hide)) #controls{display:none}
+.tool{display:flex;gap:5px;align-items:center;padding:8px}
+.tool button{padding:0 11px}.tool .ic{flex:1 1 34px;padding:0}.tool .sp{flex:1}
+#btBar{flex-wrap:wrap}#btBar .sp{display:none}#btBar button{flex:1 1 auto;padding:0 8px;font-size:14px;white-space:nowrap}#btSel{flex:1 0 104px!important}
+#more{position:absolute;right:8px;left:8px;bottom:calc(100% + 4px);z-index:5;display:grid;grid-template-columns:1fr 1fr;gap:6px;padding:8px;background:var(--card);border:1px solid var(--line);border-radius:16px;box-shadow:0 8px 28px rgba(0,0,0,.6)}
+#more button{display:flex;align-items:center;gap:10px;background:var(--bg);padding:0 12px;min-height:48px;font-size:14px;text-align:left;line-height:1.2}#more svg,#more .gl{flex:none;width:24px;text-align:center}
 #gwrap{padding:0 10px}
 #graph{width:100%;height:clamp(110px,20vh,180px);display:block;background:var(--card);border-radius:12px}
 .leg{display:flex;gap:14px;font-size:13px;color:var(--mut);padding:4px 2px}.leg i{display:inline-block;width:14px;height:3px;border-radius:2px;margin-right:5px;vertical-align:3px}
@@ -119,7 +131,7 @@ th{color:var(--mut);font-weight:600}
 </head>
 <body>
 <header>
-  <div class="logo">LIFT<b>Grind</b> <small id="ver" title="App version">v0.19.2</small></div>
+  <div class="logo">LIFT<b>Grind</b> <small id="ver" title="App version">v0.20.0</small></div>
   <select id="lift" aria-label="Lift">
     <option value="clean">Clean</option><option value="pclean">Power clean</option><option value="hclean">Hang clean</option>
     <option value="snatch">Snatch</option><option value="psnatch">Power snatch</option><option value="hsnatch">Hang snatch</option>
@@ -128,19 +140,17 @@ th{color:var(--mut);font-weight:600}
 </header>
 
 <div id="live">
+  <div id="main">
+  <div id="hud" class="hide">
+    <div class="tile"><small>Reps</small><span id="hReps">0</span></div>
+    <div class="tile"><small>Speed</small><span id="hSpd">–<i>m/s</i></span></div>
+    <div class="tile"><small>Height</small><span id="hH">–<i>cm</i></span></div>
+  </div>
   <div id="stage">
     <video id="vid" playsinline muted></video>
     <canvas id="ov"></canvas>
-    <div id="hud" class="hide">
-      <div class="tile"><small>Reps</small><span id="hReps">0</span></div>
-      <div class="tile"><small>Speed</small><span id="hSpd">–<i>m/s</i></span></div>
-      <div class="tile"><small>Height</small><span id="hH">–<i>cm</i></span></div>
-      <div class="tile"><small>Drift</small><span id="hDrift">–<i>cm</i></span></div>
-      <div class="tile hide" id="tTilt"><small>Bar tilt</small><span id="hTilt">–</span></div>
-      <div class="tile hide" id="tAng"><small>Angle</small><span id="hAng">–</span></div>
-    </div>
-    <div id="card"></div>
-    <div id="banner"></div>
+    <div id="banner" role="status"></div>
+    <div id="card" role="region" aria-label="Rep details"></div>
     <div id="start">
       <h1>LIFT<b>Grind</b></h1>
       <p>Live bar path, speed and reps from the end of the barbell.</p>
@@ -154,36 +164,42 @@ th{color:var(--mut);font-weight:600}
       <div class="row"><button id="instBtn" class="hide">Install app</button><p class="note hide" id="iosHint">To install: Share, then Add to Home Screen.</p></div>
     </div>
   </div>
+  <button id="repRow" class="hide" disabled aria-expanded="false" aria-controls="card">No reps yet</button>
+  <div id="dock">
   <div id="controls" class="hide">
-    <button id="fStart" class="hide ic" aria-label="Back to the start of the video" title="Back to the start">&#9198;</button>
-    <button id="fBack" class="hide ic" aria-label="Previous frame" title="Previous frame">&#9664;&#8201;|</button>
+    <button id="fBack" class="hide ic" aria-label="Previous frame" title="Previous frame"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M15 5v14L5 12z" fill="currentColor"/><path d="M19 5v14"/></svg></button>
+    <button id="playBtn" class="hide ic" aria-label="Play" title="Play"></button>
+    <button id="fFwd" class="hide ic" aria-label="Next frame" title="Next frame"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M9 5v14l10-7z" fill="currentColor"/><path d="M5 5v14"/></svg></button>
     <button id="anaBtn" class="hide pri" title="Analyse every frame of the video, then show the results">Analyse</button>
-    <button id="playBtn" class="hide">Play</button>
-    <button id="fFwd" class="hide ic" aria-label="Next frame" title="Next frame">|&#8201;&#9654;</button>
-    <button id="spdBtn" class="hide" aria-label="Video speed" title="Video speed">1×</button>
-    <button id="flipBtn" class="hide ic" aria-label="Switch front or back camera" title="Switch camera"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M3 7h3l2-3h8l2 3h3v12H3z"/><path d="M9 13a3 3 0 0 0 5.2 2M15 13a3 3 0 0 0-5.2-2"/><path d="M14 15.5l.3-1.5 1.4.5M10 10.5l-.3 1.5-1.4-.5"/></svg></button>
-    <button id="vidBtn" class="ic" aria-label="Open a video" title="Open a video"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="5" width="13" height="14" rx="2"/><path d="M16 10l5-3v10l-5-3z"/><path d="M8 9.5v5l4-2.5z" fill="currentColor" stroke="none"/></svg></button>
-    <button id="liveBtn" class="hide ic" aria-label="Back to live camera" title="Live camera"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M3 7h3l2-3h8l2 3h3v12H3z"/><circle cx="12" cy="13" r="4"/></svg></button>
-    <button id="adjBtn" class="hide">Adjust</button>
-    <button id="ringBtn" class="ic" aria-label="Fit a ring to the plate" title="Fit a ring to the plate"><svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><ellipse cx="12" cy="12" rx="7" ry="9"/><circle cx="19" cy="12" r="1.8" fill="#ff8c00" stroke="#ff8c00"/><circle cx="12" cy="3" r="1.8" fill="#ff8c00" stroke="#ff8c00"/><path d="M12 10v4M10 12h4" stroke="#ff8c00"/></svg></button>
-    <button id="refBtn" class="ic" aria-label="Track point" title="Track point: plate centre or sleeve end"></button>
-    <span class="sp"></span>
-    <button id="lcBtn" class="hide">LIFTcode</button>
-    <button id="newBtn">New set</button>
-    <button class="pri" id="finBtn">Finish set</button>
+    <button id="finBtn">Finish set</button>
+    <button id="moreBtn" aria-haspopup="true" aria-expanded="false" aria-controls="more">More</button>
   </div>
-  <div id="btBar" class="hide" style="display:flex;gap:6px;flex-wrap:wrap;align-items:center;padding:0 10px 8px">
+  <div id="more" class="hide">
+    <button id="fStart" class="hide"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M20 5v14L10 12zM10 5v14L4 12z" fill="currentColor"/></svg>Back to start</button>
+    <button id="spdBtn" class="hide" data-keep></button>
+    <button id="vidBtn"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="5" width="13" height="14" rx="2"/><path d="M16 10l5-3v10l-5-3z"/><path d="M8 9.5v5l4-2.5z" fill="currentColor" stroke="none"/></svg>Open a video</button>
+    <button id="liveBtn" class="hide"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M3 7h3l2-3h8l2 3h3v12H3z"/><circle cx="12" cy="13" r="4"/></svg>Live camera</button>
+    <button id="flipBtn" class="hide"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M3 7h3l2-3h8l2 3h3v12H3z"/><path d="M9 13a3 3 0 0 0 5.2 2M15 13a3 3 0 0 0-5.2-2"/><path d="M14 15.5l.3-1.5 1.4.5M10 10.5l-.3 1.5-1.4-.5"/></svg>Switch camera</button>
+    <button id="adjBtn" class="hide"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M12 3v18M3 12h18M9 6l3-3 3 3M9 18l3 3 3-3M6 9l-3 3 3 3M18 9l3 3-3 3"/></svg>Adjust</button>
+    <button id="ringBtn"><svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><ellipse cx="12" cy="12" rx="7" ry="9"/><circle cx="19" cy="12" r="1.8" fill="#ff8c00" stroke="#ff8c00"/><circle cx="12" cy="3" r="1.8" fill="#ff8c00" stroke="#ff8c00"/><path d="M12 10v4M10 12h4" stroke="#ff8c00"/></svg><span id="ringLab">Fit ring to plate</span></button>
+    <button id="refBtn" data-keep></button>
+    <button id="lcBtn" class="hide">LIFTcode</button>
+    <button id="newBtn"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg>New set</button>
+  </div>
+  <div id="btBar" class="tool hide">
     <button id="btSel">Right end</button><button data-bn="-1,0">←</button><button data-bn="0,-1">↑</button><button data-bn="0,1">↓</button><button data-bn="1,0">→</button>
     <button id="btFind">Find bar</button><button id="btSnap">Snap plates</button><span class="sp" style="flex:1"></span><button id="btCancel">Cancel</button><button class="pri" id="btUse">Use bar</button>
   </div>
-  <div id="ringBar" class="hide" style="display:flex;gap:6px;flex-wrap:wrap;align-items:center;padding:0 10px 8px">
+  <div id="ringBar" class="tool hide">
     <button id="ringSnap">Snap to edge</button><span class="sp" style="flex:1"></span><button id="ringCancel">Cancel</button><button class="pri" id="ringUse">Use ring</button>
   </div>
-  <div id="adj" class="hide" style="display:flex;gap:4px;flex-wrap:wrap;align-items:center;padding:0 10px 8px">
+  <div id="adj" class="tool hide">
     <span class="note">Ring</span><button id="ringM" class="ic" aria-label="Smaller plate ring">−</button><button id="ringP" class="ic" aria-label="Larger plate ring">+</button>
-    <span class="note" style="margin-left:6px">Move</span>
+    <span class="note">Move</span>
     <button class="ic" data-n="-1,0" aria-label="Move point left">←</button><button class="ic" data-n="0,-1" aria-label="Move point up">↑</button><button class="ic" data-n="0,1" aria-label="Move point down">↓</button><button class="ic" data-n="1,0" aria-label="Move point right">→</button>
     <button id="adjDone">Done</button>
+  </div>
+  </div>
   </div>
   <div id="gwrap" class="hide">
     <canvas id="graph"></canvas>
@@ -247,7 +263,7 @@ th{color:var(--mut);font-weight:600}
   <label>Show earlier reps<select id="sOld"><option value="1">Faded</option><option value="0">Hidden</option></select></label>
   <button id="sLc" type="button">LIFTcode: share reps with a coach</button>
   <button id="sTour" type="button">Show intro tour</button>
-  <label>App version (an older one stays until you tap "back to latest")<select id="sVer"><option value="">Latest (v0.19.2)</option></select></label>
+  <label>App version (an older one stays until you tap "back to latest")<select id="sVer"><option value="">Latest (v0.20.0)</option></select></label>
   <small id="sSpd" style="color:var(--mut,#8a95a3)"></small>
   <div class="row"><button id="sCancel">Cancel</button><button class="pri" id="sSave">Save</button></div>
 </div></div>
@@ -1198,21 +1214,46 @@ let work = document.createElement('canvas'), wctx = work.getContext('2d', { will
 // plate, scaled so the plate radius is ~40 px
 let ends = null;
 let meas = document.createElement('canvas'), mctx = meas.getContext('2d', { willReadFrequently: true });
-let gray = null, lastT = -1, cardTimer = 0, tilt = null, msgs = {};
+let gray = null, lastT = -1, tilt = null, msgs = {};
 const sessCfg = () => ({ face: cfg.face, green: +cfg.green, amber: +cfg.amber, hang: /^h/.test(cfg.lift), bodyH: +cfg.height || 175 });
 
 // ---------- messages ----------
-function setMsg(key, text, cls) { if (text) msgs[key] = { text, cls }; else delete msgs[key]; renderMsgs(); }
-const dismissed = {};
-function renderMsgs() {
-  const b = $('banner'); b.textContent = '';
-  for (const k in msgs) {
-    if (dismissed[k] === msgs[k].text) continue;
-    const d = document.createElement('div'); d.className = 'msg ' + (msgs[k].cls || ''); d.textContent = msgs[k].text;
-    d.title = 'Tap to hide'; d.onclick = () => { dismissed[k] = msgs[k] && msgs[k].text; renderMsgs(); };
-    b.appendChild(d);
-  }
+// One tip at a time, on a strip over the picture, so nothing moves when it comes or goes. Errors first,
+// then in this order. While the bar is moving only the ones that matter right then are shown.
+const TIPS = ['cam', 'lost', 'ring', 'auto', 'aim', 'tilt', 'near', 'ell', 'pose', 'lc'], TIP_LIFT = ['cam', 'lost'];
+const TIP_ONCE = ['near', 'ell']; // hints about the filming: shown for a while, once per video
+const dismissed = {}, tipId = t => t.replace(/\d+/g, '#');
+let tipShown = '', tipTimer = 0;
+function setMsg(key, text, cls) {
+  if (text) { msgs[key] = { text, cls }; if (key === 'aim') delete dismissed.aim; }
+  else { delete msgs[key]; if (key !== 'tilt' && !TIP_ONCE.includes(key)) delete dismissed[key]; }
+  renderMsgs();
 }
+const barMoving = () => !!sess && (sess.state === 'up' || sess.state === 'drop') && (mode !== 'file' || !vid.paused || ANA.on);
+function hideTip(k) { if (msgs[k]) dismissed[k] = tipId(msgs[k].text); renderMsgs(); }
+function renderMsgs() {
+  const mv = barMoving(), rank = k => (msgs[k].cls === 'b' ? 0 : 100) + (TIPS.indexOf(k) + 1 || 50);
+  const k = Object.keys(msgs).filter(q => dismissed[q] !== tipId(msgs[q].text) && (!mv || TIP_LIFT.includes(q))).sort((a, b) => rank(a) - rank(b))[0];
+  const id = k ? k + '|' + msgs[k].cls + '|' + msgs[k].text : '';
+  if (id === tipShown) return; // called on every frame: only touch the page when the tip changes
+  tipShown = id; clearTimeout(tipTimer);
+  const b = $('banner'); b.textContent = ''; if (!k) return;
+  const d = document.createElement('div'); d.className = 'msg ' + (msgs[k].cls || ''); d.textContent = msgs[k].text;
+  d.title = 'Tap to hide'; d.onclick = () => hideTip(k); b.appendChild(d);
+  if (TIP_ONCE.includes(k)) tipTimer = setTimeout(() => hideTip(k), 9000);
+}
+// taps on the tip or the rep details are not taps on the picture
+for (const id of ['banner', 'card']) $(id).addEventListener('pointerdown', e => e.stopPropagation());
+
+// ---------- More menu ----------
+function moreOpen(on) { $('more').classList.toggle('hide', !on); $('moreBtn').setAttribute('aria-expanded', on); if (on) cardOpen(false); }
+$('moreBtn').onclick = () => moreOpen($('more').classList.contains('hide'));
+$('more').addEventListener('click', e => { const b = e.target.closest('button'); if (b && !('keep' in b.dataset)) moreOpen(false); });
+document.addEventListener('pointerdown', e => { // a tap beside the open menu only closes it
+  if ($('more').classList.contains('hide') || e.target.closest('#more,#moreBtn')) return;
+  moreOpen(false); if (stage.contains(e.target)) e.stopPropagation();
+}, true);
+addEventListener('keydown', e => { if (e.key === 'Escape') { moreOpen(false); cardOpen(false); } });
 
 // ---------- sources ----------
 $('camBtn').onclick = async () => {
@@ -1249,21 +1290,22 @@ $('file').onchange = e => {
   if (vid.src && vid.src.startsWith('blob:')) URL.revokeObjectURL(vid.src);
   tracker = null; lock = null; ends = null; scaleTap = null; $('adjBtn').classList.add('hide'); $('adj').classList.add('hide');
   $('res').style.display = 'none'; $('live').classList.remove('hide'); $('liveBtn').classList.remove('hide');
-  AUTO.seen = null; mode = 'file'; vid.srcObject = null; $('flipBtn').classList.add('hide'); vid.src = URL.createObjectURL(f); vid.loop = false;
+  for (const k of TIP_ONCE) delete dismissed[k]; AUTO.seen = null; mode = 'file'; vid.srcObject = null; $('flipBtn').classList.add('hide'); vid.src = URL.createObjectURL(f); vid.loop = false;
   vid.onloadeddata = () => { vid.pause(); vid.currentTime = 0.001; if (cfg.ref === 'bar' && cfg.autoBar !== '0') { setMsg('ring', 'Looking for the bar…'); vid.addEventListener('seeked', async () => { for (let i = 0; i < 60 && cfg.pose !== 'off' && cfg.liveBody === '1' && !PL.lm; i++) await new Promise(r => setTimeout(r, 250)); if (!tracker && !BT.on && !scaleTap && vid.paused) autoBar(); }, { once: true }); } };
   ready();
   ['anaBtn', 'fStart', 'playBtn', 'fBack', 'fFwd', 'spdBtn'].forEach(id => $(id).classList.remove('hide')); spdTxt();
 };
 let looping = false;
 function ready() {
-  $('start').classList.add('hide'); $('hud').classList.remove('hide'); $('controls').classList.remove('hide'); $('gwrap').classList.remove('hide');
+  $('start').classList.add('hide'); $('hud').classList.remove('hide'); $('controls').classList.remove('hide'); $('repRow').classList.remove('hide'); $('gwrap').classList.remove('hide');
+  $('finBtn').classList.toggle('pri', mode !== 'file'); // with a video, Analyse is the main button
   setMsg('cam', null);
-  setMsg('aim', (AIM[cfg.ref] || AIM.plate) + (mode === 'file' ? ' Then press Analyse (every frame, most accurate) or Play.' : ''));
+  setMsg('aim', (AIM[cfg.ref] || AIM.plate) + (mode === 'file' ? ' Then press Analyse.' : ''));
   resetSet(); if (cfg.liveBody === '1') loadPose(); if (!looping) { looping = true; loop(); }
 }
 // test video: speed and frame stepping. Frames are analysed once, in order; stepping back only shows the picture.
 const SPDS = [1, 0.5, 0.25, 0.125], spdLab = v => ({ 1: '1×', 0.5: '½×', 0.25: '¼×', 0.125: '⅛×' })[v] || v + '×';
-function spdTxt() { $('spdBtn').textContent = spdLab(+cfg.rate); }
+function spdTxt() { $('spdBtn').innerHTML = `<b class="gl">${spdLab(+cfg.rate)}</b>Video speed`; }
 $('spdBtn').onclick = () => { const i = SPDS.indexOf(+cfg.rate); cfg.rate = String(SPDS[(i + 1) % SPDS.length]); save(); spdTxt(); if (!vid.paused) vid.playbackRate = +cfg.rate; };
 let anaT = -1, stepNext = false;
 const FSTEP = 1 / 30;
@@ -1277,8 +1319,14 @@ $('fBack').onclick = () => stepFrame(-1); $('fFwd').onclick = () => stepFrame(1)
 $('playBtn').onclick = () => {
   if (vid.paused) { if (vid.ended) { vid.currentTime = 0; resetSet(true); anaT = -1; } vid.playbackRate = +cfg.rate; vid.play(); } else vid.pause();
 };
-vid.addEventListener('play', () => $('playBtn').textContent = 'Pause');
-vid.addEventListener('pause', () => $('playBtn').textContent = 'Play');
+const PLAY_IC = { Play: '<path d="M7 4v16l13-8z"/>', Pause: '<path d="M6 4h4v16H6zM14 4h4v16h-4z"/>' };
+function playIcon(l) { const b = $('playBtn'); b.innerHTML = `<svg width="22" height="22" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">${PLAY_IC[l]}</svg>`; b.title = l; b.setAttribute('aria-label', l); }
+playIcon('Play');
+vid.addEventListener('play', () => playIcon('Pause'));
+vid.addEventListener('pause', () => { playIcon('Play'); renderMsgs(); });
+// a wide picture leaves empty bands on an upright phone: use that room for the speed graph
+vid.addEventListener('resize', () => $('main').classList.toggle('wide', vid.videoWidth > vid.videoHeight && innerHeight > innerWidth));
+new ResizeObserver(() => draw()).observe(stage);
 vid.addEventListener('ended', () => { if (!ANA.on && sess && sess.reps.length) showResults(); });
 
 // ---------- tilt check ----------
@@ -1296,7 +1344,6 @@ function vrect() {
   const sw = stage.clientWidth, sh = stage.clientHeight, vw = vid.videoWidth || 1, vh = vid.videoHeight || 1, s = Math.min(sw / vw, sh / vh);
   return { s, ox: (sw - vw * s) / 2, oy: (sh - vh * s) / 2, vw, vh };
 }
-const cmPx = () => sess ? sess.cm : 0;
 
 
 // ---------- find the plate by itself ----------
@@ -1324,7 +1371,7 @@ function autoFind() {
   if (mode !== 'file' && AUTO.hits < 3) { setMsg('auto', 'Plate found, checking…'); draw(); return; }
   AUTO.prev = AUTO.cand = null; AUTO.hits = 0; setMsg('auto', null);
   doLock(b.x, b.y, b.r);
-  if (tracker) setMsg('aim', 'Plate found and locked. If the crosshair is not on the bar end, tap the right place.' + (mode === 'file' ? ' Then press Play or Analyse.' : ''), 'g');
+  if (tracker) setMsg('aim', 'Plate found and locked. If the crosshair is not on the bar end, tap the right place.' + (mode === 'file' ? ' Then press Analyse or play.' : ''), 'g');
 }
 setInterval(autoTick, 250);
 
@@ -1338,13 +1385,13 @@ setInterval(autoTick, 250);
 const AIM = {
   plate: 'Tap the centre of the bar end on the plate to lock on.',
   sleeve: 'Tap the plate centre (for scale), then the very end of the bar sleeve.',
-  bar: 'Bar centre: press the ring button to find the bar (or lay it by hand), or tap the near plate, then the far plate.'
+  bar: 'Bar centre: tap the near plate, then the far plate, or use More > Find or lay the bar.'
 };
 const BAR = { cand: null };
 function barTap(x, y, rHint) {
   if (!scaleTap) {
     const p = measureAt(x, y, rHint);
-    if (!p) { setMsg('aim', 'Could not find the near plate edge. Tap its centre again, or use the ring.', 'b'); return; }
+    if (!p) { setMsg('aim', 'Could not find the near plate edge. Tap its centre again, or use More > Find or lay the bar.', 'b'); return; }
     scaleTap = p; BAR.cand = findFar(p);
     setMsg('aim', BAR.cand ? 'Near plate measured. The far plate is probably the dashed ring: tap it to accept, or tap the far plate yourself.' : 'Near plate measured. Now tap the centre of the far plate (other end of the bar).');
     draw(); return;
@@ -1443,10 +1490,10 @@ function ringOpen() {
   else { const r = Math.min(vw, vh) * 0.15; Object.assign(RING, { cx: vw / 2, cy: vh * 0.62, rx: r, ry: r, ang: 0 }); }
   RING.on = true; RING.ptrs.clear(); setMsg('aim', null);
   $('ringBar').classList.remove('hide'); $('adj').classList.add('hide');
-  setMsg('ring', 'Drag the ring onto the outer edge of the plate. Pinch to resize; drag the orange dots to make it oval. Then Snap to edge or Use ring.');
+  setMsg('ring', 'Drag the ring onto the plate edge. Pinch to resize, orange dots make it oval.');
   draw();
 }
-function ringClose() { RING.on = false; RING.ptrs.clear(); $('ringBar').classList.add('hide'); setMsg('ring', null); if (!tracker) setMsg('aim', 'Tap the centre of the bar end, or use the ring button.'); draw(); }
+function ringClose() { RING.on = false; RING.ptrs.clear(); $('ringBar').classList.add('hide'); setMsg('ring', null); if (!tracker) setMsg('aim', 'Tap the centre of the bar end, or use More > Fit ring to plate.'); draw(); }
 const toVid = e => { const r = stage.getBoundingClientRect(), m = vrect(); return [(e.clientX - r.left - m.ox) / m.s, (e.clientY - r.top - m.oy) / m.s]; };
 function ringHandles() { const c = Math.cos(RING.ang), s = Math.sin(RING.ang); return { rx: [[RING.cx + c * RING.rx, RING.cy + s * RING.rx], [RING.cx - c * RING.rx, RING.cy - s * RING.rx]], ry: [[RING.cx - s * RING.ry, RING.cy + c * RING.ry], [RING.cx + s * RING.ry, RING.cy - c * RING.ry]] }; }
 function ringDown(e) {
@@ -1635,7 +1682,7 @@ function btOpen(pre) {
   if (BT.a[0] < BT.b[0]) { [BT.a, BT.b] = [BT.b, BT.a]; [BT.ra, BT.rb] = [BT.rb, BT.ra]; } // a = right end
   BT.on = true; BT.drag = null; BT.sel = 'a'; btSelLabel(); RING.on && ringClose();
   $('btBar').classList.remove('hide'); setMsg('aim', null); setMsg('auto', null);
-  setMsg('ring', 'Lay the bar over the real one. Put your finger near a dot and slide: the dot follows without hiding under your finger, and the magnifier shows it up close. Orange dots = end caps, white dots = plate size, anywhere else moves the whole bar. Arrows fine-tune the chosen dot. Snap plates fits the plates for you. Then Use bar.');
+  setMsg('ring', 'Slide near a dot to move it. Orange = end caps, white = plate size. Slide anywhere else to move the whole bar.');
   draw();
 }
 // end caps that put the plates (seen in perspective, see barAt) exactly on the given plate centres
@@ -1838,7 +1885,7 @@ function trackStep(t) {
   if (lock.ref === 'plate' && ends.f && ends.sure === 3 && !lock.barYaw) {
     const R = ends.n.p.R0[1] / ends.n.k, Rf = ends.f.p.R0[1] / ends.f.k, gap = Math.abs(ends.f0[0] - ends.c0[0]) * (+cfg.plate / 2) * (1 / R + 1 / Rf) / 2;
     const y = Math.asin(Math.min(1, gap / (BAR_L[cfg.bar] || 1380))) * 180 / Math.PI; lock.barYaw = true;
-    if (y > lock.yaw && y < 75) { lock.yaw = y; lock.cos = Math.cos(y * Math.PI / 180); if (sess) { sess.cosYaw = lock.cos; sess.cmX = sess.cm / lock.cos; sess._rescaleH(); } angleTile(); }
+    if (y > lock.yaw && y < 75) { lock.yaw = y; lock.cos = Math.cos(y * Math.PI / 180); if (sess) { sess.cosYaw = lock.cos; sess.cmX = sess.cm / lock.cos; sess._rescaleH(); } angleTips(); }
   }
   if (lock.ref !== 'sleeve') { tracker.sc = (p.r[0] + p.r[1]) / (p.R0[0] + p.R0[1]); if (r.q) { tracker.pos = [r.x, r.y]; tracker.lostN = 0; } else tracker.lostN++; }
   return r;
@@ -1881,17 +1928,15 @@ function lockTrack(cx, cy, Rt, R, floorFromY, ell, ref, plate, yaw, far) {
   $('adjBtn').classList.remove('hide');
   draw();
 }
+const REF_IC = {
+  plate: ['plate centre', '<circle cx="13" cy="13" r="9"/><circle cx="13" cy="13" r="2.6" stroke="#ff8c00"/><path d="M13 2v6M13 18v6M2 13h6M18 13h6" stroke="#ff8c00"/>'],
+  sleeve: ['sleeve end', '<ellipse cx="9" cy="13" rx="4" ry="8"/><path d="M9 13h11"/><circle cx="20" cy="13" r="2.6" stroke="#ff8c00"/><path d="M20 6v4M20 16v4M24.5 13h-2" stroke="#ff8c00"/>'],
+  bar: ['bar centre', '<ellipse cx="4" cy="13" rx="2.5" ry="7"/><ellipse cx="22" cy="13" rx="2.5" ry="7"/><path d="M6 13h14"/><circle cx="13" cy="13" r="2.6" stroke="#ff8c00"/><path d="M13 6v4M13 16v4" stroke="#ff8c00"/>']
+};
 function refIcon() {
-  const sl = cfg.ref === 'sleeve';
-  if (cfg.ref === 'bar') { // whole bar: two plates joined, crosshair in the middle
-    $('refBtn').innerHTML = '<svg width="26" height="26" viewBox="0 0 26 26" fill="none" stroke="currentColor" stroke-width="2"><ellipse cx="4" cy="13" rx="2.5" ry="7"/><ellipse cx="22" cy="13" rx="2.5" ry="7"/><path d="M6 13h14"/><circle cx="13" cy="13" r="2.6" stroke="#ff8c00"/><path d="M13 6v4M13 16v4" stroke="#ff8c00"/></svg>';
-    $('refBtn').setAttribute('aria-label', 'Track point: bar centre (both ends). Tap for plate centre.'); return;
-  }
-  // plate centre: crosshair on the middle of a plate; sleeve end: crosshair on the tip of the bar past the plate
-  $('refBtn').innerHTML = sl
-    ? '<svg width="26" height="26" viewBox="0 0 26 26" fill="none" stroke="currentColor" stroke-width="2"><ellipse cx="9" cy="13" rx="4" ry="8"/><path d="M9 13h11"/><circle cx="20" cy="13" r="2.6" stroke="#ff8c00"/><path d="M20 6v4M20 16v4M24.5 13h-2" stroke="#ff8c00"/></svg>'
-    : '<svg width="26" height="26" viewBox="0 0 26 26" fill="none" stroke="currentColor" stroke-width="2"><circle cx="13" cy="13" r="9"/><circle cx="13" cy="13" r="2.6" stroke="#ff8c00"/><path d="M13 2v6M13 18v6M2 13h6M18 13h6" stroke="#ff8c00"/></svg>';
-  $('refBtn').setAttribute('aria-label', sl ? 'Track point: sleeve end. Tap for plate centre.' : 'Track point: plate centre. Tap for sleeve end.');
+  const [lab, ic] = REF_IC[cfg.ref] || REF_IC.plate;
+  $('refBtn').innerHTML = `<svg width="26" height="26" viewBox="0 0 26 26" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true">${ic}</svg><span>Track: ${lab}</span>`;
+  $('ringLab').textContent = cfg.ref === 'bar' ? 'Find or lay the bar' : 'Fit ring to plate';
 }
 $('refBtn').onclick = () => {
   cfg.ref = cfg.ref === 'plate' ? 'sleeve' : cfg.ref === 'sleeve' ? 'bar' : 'plate'; save(); refIcon(); scaleTap = null; BAR.cand = null;
@@ -1900,14 +1945,12 @@ $('refBtn').onclick = () => {
   draw();
 };
 refIcon();
-function angleTile() {
+function angleTips() {
   setMsg('near', lock.nearer ? 'This looks like the plate on the far side. The nearer, bigger plate gives better numbers: tap its centre.' : null, 'w');
   const y = Math.round(lock.yaw);
-  setMsg('ell', y > 30 ? `Camera angle ${y}°: sideways numbers are corrected, but accuracy is reduced. Film more side-on for best results.` : y > 0 ? `Camera angle ${y}°: sideways numbers corrected.` : null, y > 30 ? 'w' : '');
-  $('tAng').classList.remove('hide'); $('hAng').textContent = y + '°'; $('hAng').className = y <= 15 ? 'g' : y <= 30 ? 'a' : 'r';
+  setMsg('ell', y > 30 ? `Camera is ${y}° off side-on. Film more side-on for better numbers.` : null, 'w');
 }
 function setupCheck() {
-  const mm = (cmPx() * 10).toFixed(1);
   // a coloured end cap helps find the bar centre again in Analyse
   lock.cap = null;
   const S0 = sess && sess.S[sess.S.length - 1];
@@ -1917,8 +1960,8 @@ function setupCheck() {
     const c = lock.ref === 'plate' ? capColour(mctx.getImageData(0, 0, meas.width, meas.height).data, meas.width, meas.height, S0.x * ms, S0.y * ms, Math.max(3, lock.Rt * 0.25 * ms)) : null;
     if (c) { c.size = Math.PI * (lock.Rt * 0.2 * ms) ** 2; lock.cap = c; }
   } catch (e) {}
-  setMsg('aim', lock.R < 20 ? 'Plate is very small. Move the phone closer.' : `${lock.ref === 'sleeve' ? 'Sleeve end locked.' : 'Plate found.'} 1 px = ${mm} mm. Floor set.${lock.cap ? ` End cap colour: ${lock.cap.name} (helps Analyse find the centre).` : ''} ${mode === 'file' ? 'Press Play.' : 'Lift when ready.'}`, lock.R < 20 ? 'w' : 'g');
-  angleTile();
+  setMsg('aim', lock.R < 20 ? 'Plate is very small. Move the phone closer.' : `${lock.ref === 'sleeve' ? 'Sleeve end locked.' : 'Plate found.'}${lock.cap ? ` End cap colour: ${lock.cap.name}.` : ''} ${mode === 'file' ? 'Press Analyse or play.' : 'Lift when ready.'}`, lock.R < 20 ? 'w' : 'g');
+  angleTips();
   clearTimeout(setupCheck.t); setupCheck.t = setTimeout(() => setMsg('aim', null), 6000);
 }
 function ringAdj(f) {
@@ -1979,7 +2022,7 @@ function onFrame(t, force) {
   } else r = ends ? trackStep(t) : tracker.step(gray, work.width, work.height, fk);
     if (lock.ref === 'bar') r = barStep(r);
     const last = sess.S[sess.S.length - 1];
-    if (!last || t > last.t) { sess.add(t, r.x / k + lock.nud[0], r.y / k + lock.nud[1], r.q, vid.videoHeight, r.far); if (!ANA.on) poseFrame(t, sess.S[sess.S.length - 1]); events(); grab(sess.S.length - 1); }
+    if (!last || t > last.t) { sess.add(t, r.x / k + lock.nud[0], r.y / k + lock.nud[1], r.q, vid.videoHeight, r.far); if (lock.ref === 'bar' && r.q) sess.S[sess.S.length - 1].tilt = lock.tilt; if (!ANA.on) poseFrame(t, sess.S[sess.S.length - 1]); events(); grab(sess.S.length - 1); }
     else events();
     lostMsg(r);
     draw(); const e = performance.now() - p0; SPD.ms = SPD.ms ? SPD.ms * 0.95 + e * 0.05 : e; return;
@@ -1996,6 +2039,7 @@ function lostMsg(r) {
 function events() {
   while (sess.events.length) {
     const ev = sess.events.shift();
+    if (ev.type === 'start') cardOpen(false);
     if (ev.type === 'rep') { Object.assign(ev.rep, poseMetrics(ev.rep)); showCard(ev.rep); makeSnaps(ev.rep); lcSendSoon(ev.rep); }
   }
 }
@@ -2269,7 +2313,6 @@ function poseMetrics(r) {
 }
 function poseCard(r) {
   let h = '';
-  if (r.hidden && r.hidden.length) h += `<dt>Not seen clearly</dt><dd class="a">${r.hidden.join(', ')}</dd>`;
   if (r.elbTurn != null || r.elbSpd != null) h += `<dt>Elbow turnover</dt><dd>${r.elbTurn != null ? f0(r.elbTurn) + ' ms' : '–'}</dd><dt>Elbow speed</dt><dd>${f0(r.elbSpd)} °/s</dd>`;
   if (r.elbHigh != null) h += `<dt>Rack elbows</dt><dd class="${r.elbHigh ? 'g' : 'r'}">${r.elbHigh ? 'high' : 'low'} (${f0(90 - r.rackAng)}° below)</dd>`;
   if (r.lockMs != null) h += `<dt>Lockout</dt><dd>${f0(r.lockMs)} ms</dd>`;
@@ -2283,7 +2326,6 @@ function poseCard(r) {
 const f1 = v => v === v && v != null ? v.toFixed(1) : '–';
 const f2 = v => v === v && v != null ? v.toFixed(2) : '–';
 const f0 = v => v === v && v != null ? Math.round(v) + '' : '–';
-const pctH = v => cfg.height && v === v ? ` (${Math.round(v / cfg.height * 100)}%)` : '';
 const typeCol = t => t === 1 ? 'r' : t === 2 ? 'a' : 'g';
 
 // ---------- automatic feedback ----------
@@ -2292,14 +2334,14 @@ const typeCol = t => t === 1 ? 'r' : t === 2 ? 'a' : 'g';
 // no bounce away at the hips, chest staying over the bar in the first pull, straight arms until the
 // hips finish, fast elbows and high rack in the clean, fast lockout without press-out in the snatch.
 function feedback(m, lift, best, green, amber) {
-  const C = [], add = (c, t, w) => C.push({ c, t, w: w || (c === 'r' ? 3 : c === 'a' ? 2 : 1) });
+  const C = [], add = (c, t, w, k) => C.push({ c, t, k, w: w || (c === 'r' ? 3 : c === 'a' ? 2 : 1) });
   const clean = /clean/.test(lift), cm = v => Math.round(v) + ' cm';
   // filmed too much from the front or back: sideways movement in the picture is not the bar's drift
   const side = !(m.yaw > 25), hidden = (m.hidden || []).concat(side ? [] : [`arm bend and sideways movement (camera ${m.yaw}° from side-on)`]);
   if (side && m.dev === m.dev && m.dev != null) {
-    if (m.dev > amber) add('r', `Bar drifted ${cm(m.dev)} from its start line. Keep it closer to you all the way up.`);
-    else if (m.dev > green) add('a', `Bar drifted ${cm(m.dev)}. Aim for under ${green} cm: keep it close at the hips.`);
-    else add('g', `Bar stayed within ${cm(Math.max(1, m.dev))} of the start line.`);
+    if (m.dev > amber) add('r', `Bar drifted ${cm(m.dev)} from its start line. Keep it closer to you all the way up.`, 0, 'dev');
+    else if (m.dev > green) add('a', `Bar drifted ${cm(m.dev)}. Aim for under ${green} cm: keep it close at the hips.`, 0, 'dev');
+    else add('g', `Bar stayed within ${cm(Math.max(1, m.dev))} of the start line.`, 0, 'dev');
   }
   if (side) {
   if (m.type === 1) add('r', 'Bar looped forward past the start line. Stay over the bar longer and keep it close as it passes the hips.');
@@ -2341,19 +2383,28 @@ function fbHtml(f, n) {
   return `<div class="fb"><b class="fbv ${f.verdict[0]}">${ICO[f.verdict[0]](22)}${f.verdict[1]}</b><ul>${list.map(c => `<li>${ICO[c.c](16)}<span>${c.t}</span></li>`).join('')}</ul>${f.hidden.length ? `<p class="note" style="margin:3px 0 0">Not judged, not seen clearly: ${f.hidden.join(', ')}.</p>` : ''}</div>`;
 }
 const repFb = r => feedback(r, cfg.lift, sess && sess.reps.length ? Math.max(...sess.reps.map(q => q.peakV || 0)) : 0, +cfg.green, +cfg.amber);
+// The last rep on one line under the picture; a tap opens the rest over the picture. What the line or a
+// cue already says is not repeated in the details.
+function repTilt(r) { let m = null; for (let i = r.liftIdx; i <= r.catchIdx; i++) { const t = sess.S[i] && sess.S[i].tilt; if (t != null && (m == null || Math.abs(t) > Math.abs(m))) m = t; } return m; }
+const tiltCol = t => Math.abs(t) <= 3 ? 'g' : Math.abs(t) <= 6 ? 'a' : 'r';
+const VSHORT = { 'Good, one thing to fix': 'One fix', 'Not enough seen to judge': 'Not judged' }; // fits the line on a narrow phone
 function showCard(r) {
-  const c = $('card');
-  const fb = repFb(r);
-  c.innerHTML = `<h3>Rep ${r.n} · ${LIFTS[cfg.lift]} · <span class="fbv ${fb.verdict[0]}">${ICO[fb.verdict[0]](20)}${fb.verdict[1]}</span></h3>${fbHtml(fb, 2).replace(/<b class="fbv[^]*?<\/b>/, '')}<dl>
-    <dt>Peak speed</dt><dd>${f2(r.peakV)} m/s</dd>
-    <dt>Max height</dt><dd>${r.peakOut ? 'out of frame' : (r.maxEst ? '≈ ' : '') + f0(r.maxH) + ' cm' + pctH(r.maxH)}</dd>
+  const fb = repFb(r), n = 4, tl = repTilt(r), b = $('repRow');
+  b.disabled = false;
+  b.innerHTML = `<span class="num">Rep ${r.n}</span>${ICO[fb.verdict[0]](18)}<span class="v ${fb.verdict[0]}">${VSHORT[fb.verdict[1]] || fb.verdict[1]}</span><span class="num">· ${f2(r.peakV)} m/s · ${r.peakOut ? 'top out of frame' : (r.maxEst ? '≈ ' : '') + f0(r.maxH) + ' cm'}</span><svg class="chev" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" aria-hidden="true"><path d="M5 15l7-7 7 7"/></svg>`;
+  $('card').innerHTML = `${fbHtml(fb, n).replace(/<b class="fbv[^]*?<\/b>/, '')}<dl>
     <dt>Catch height</dt><dd>${f0(r.catchH)} cm</dd>
-    <dt>Drop under</dt><dd>${f0(r.drop)} cm</dd>
-    <dt>Max drift</dt><dd class="${r.maxDevCol}">${f1(r.dev)} cm</dd>
+    <dt>Drop under</dt><dd>${f0(r.drop)} cm</dd>${fb.cues.slice(0, n).some(c => c.k === 'dev') ? '' : `
+    <dt>Max drift</dt><dd class="${r.yaw > 25 ? '' : r.maxDevCol}">${f1(r.dev)} cm</dd>`}
     <dt>Bar path</dt><dd><span class="dot d${typeCol(r.type)}"></span>Type ${r.type}</dd>
-    <dt>Turnover (bar)</dt><dd>${r.turnover === r.turnover ? Math.round(r.turnover * 1000) + ' ms' : '–'}</dd>${poseCard(r)}</dl>`;
-  c.style.display = 'block'; clearTimeout(cardTimer); cardTimer = setTimeout(() => c.style.display = 'none', 8000);
+    <dt>Turnover (bar)</dt><dd>${r.turnover === r.turnover ? Math.round(r.turnover * 1000) + ' ms' : '–'}</dd>${cfg.height && !r.peakOut ? `
+    <dt>Top vs height</dt><dd>${Math.round(r.maxH / cfg.height * 100)}%</dd>` : ''}${tl == null ? '' : `
+    <dt>Bar tilt</dt><dd class="${tiltCol(tl)}">${Math.round(Math.abs(tl))}°</dd>`}${poseCard(r)}</dl>`;
 }
+function cardOpen(on) { $('card').style.display = on ? 'block' : 'none'; $('repRow').setAttribute('aria-expanded', !!on); }
+function cardClear() { cardOpen(false); $('card').textContent = ''; $('repRow').disabled = true; $('repRow').textContent = 'No reps yet'; }
+$('repRow').onclick = () => cardOpen($('card').style.display !== 'block');
+$('card').onclick = () => cardOpen(false);
 
 // ---------- drawing ----------
 function sizeCanvas(c) {
@@ -2443,18 +2494,12 @@ function draw() {
   drawRing(x, map, m); drawBarTool(x, map, m); hud(); drawGraph();
 }
 function hud() {
-  if (!sess || !tracker) { $('hReps').textContent = '0'; return; }
+  if (!sess || !tracker) { $('hReps').textContent = '0'; $('hSpd').innerHTML = '–<i>m/s</i>'; $('hH').innerHTML = '–<i>cm</i>'; return; }
   const S = sess.S, last = S[S.length - 1];
   $('hReps').textContent = sess.reps.length;
-  if (lock && lock.ref === 'bar' && lock.tilt != null) { const tl = Math.round(lock.tilt); $('tTilt').classList.remove('hide'); $('hTilt').textContent = tl + '°'; $('hTilt').className = Math.abs(tl) <= 3 ? 'g' : Math.abs(tl) <= 6 ? 'a' : 'r'; } else $('tTilt').classList.add('hide');
+  renderMsgs(); // tips step aside while the bar moves
   $('hSpd').innerHTML = (last && last.q ? f2(Math.abs(last.vy) < 0.05 ? 0 : last.vy) : '–') + '<i>m/s</i>';
   $('hH').innerHTML = (last && last.q ? f0(last.h) : '–') + '<i>cm</i>';
-  const r = sess.rep, el = $('hDrift');
-  if (r && last && last.q) {
-    const d = Math.abs(last.x - r.x0) * sess.cmX; el.className = d <= cfg.green ? 'g' : d <= cfg.amber ? 'a' : 'r'; el.innerHTML = f1(d) + '<i>cm</i>';
-  } else if (sess.reps.length) {
-    const p = sess.reps[sess.reps.length - 1]; el.className = p.maxDevCol; el.innerHTML = f1(p.dev) + '<i>cm</i>';
-  } else { el.className = ''; el.innerHTML = '–<i>cm</i>'; }
 }
 function drawGraph() {
   const c = $('graph'), x = sizeCanvas(c), W = c.clientWidth, H = c.clientHeight; x.clearRect(0, 0, W, H);
@@ -2479,7 +2524,7 @@ function drawGraph() {
 // ---------- set control ----------
 function resetSet(keepLock) {
   anaT = -1;
-  freeSnaps(); recDrop(); sess = null; $('card').style.display = 'none';
+  freeSnaps(); recDrop(); sess = null; cardClear();
   if (tracker && lock) { // keep the lock: new session from the current position
     sess = new LG.Session(sessCfg());
     const p = tracker.pos; sess.setScale(lock.R * lock.adj, +cfg.plate, p[1] / lock.k, lock.cos); sess.sid = Date.now().toString(36);
@@ -2488,7 +2533,7 @@ function resetSet(keepLock) {
   if (!keepLock && mode === 'file') { tracker = null; lock = null; $('adjBtn').classList.add('hide'); $('adj').classList.add('hide'); }
   hud(); draw();
 }
-$('newBtn').onclick = () => { if (mode === 'file') { vid.pause(); vid.currentTime = 0.001; resetSet(); setMsg('aim', 'Tap the centre of the bar end on the first frame, then press Play.'); } else resetSet(true); };
+$('newBtn').onclick = () => { if (mode === 'file') { vid.pause(); vid.currentTime = 0.001; resetSet(); setMsg('aim', 'Tap the centre of the bar end on the first frame, then press Analyse or play.'); } else resetSet(true); };
 $('finBtn').onclick = () => { if (mode === 'file') vid.pause(); if (sess && sess.S.length) showResults(); else setMsg('aim', 'No set yet. Lock on to the bar end and lift first.', 'w'); };
 $('backBtn').onclick = () => { $('res').style.display = 'none'; $('live').classList.remove('hide'); resetSet(true); draw(); };
 
@@ -2517,7 +2562,7 @@ function repTable() {
     f0(r.elbTurn), f0(r.elbSpd), r.elbHigh == null ? '–' : `<span class="${r.elbHigh ? 'g' : 'r'}">${r.elbHigh ? 'high' : 'low'}</span>`,
     r.lockMs == null ? '–' : f0(r.lockMs) + ' ms' + (r.pressOut ? ' <span class="r">press-out</span>' : ''), r.catchPos || '–', depthTxt(r.depth)]);
   $('repTable').innerHTML = '<tr>' + rows[0].map(h => `<th>${h}</th>`).join('') + '</tr>' + td.map(r => '<tr>' + r.map(c => `<td>${c}</td>`).join('') + '</tr>').join('');
-  $('resNote').textContent = R.length ? `${R.length} rep${R.length > 1 ? 's' : ''} · ${LIFTS[cfg.lift]} · scale 1 px = ${(sess.cm * 10).toFixed(1)} mm. Path type 1 = bar loops forward past the start line, 2 = comes back to it, 3 = stays behind it.` : 'No full reps detected. The graph still shows everything tracked.';
+  $('resNote').textContent = R.length ? `${R.length} rep${R.length > 1 ? 's' : ''} · ${LIFTS[cfg.lift]} · scale 1 px = ${(sess.cm * 10).toFixed(1)} mm. Path type 1 = bar loops forward past the start line, 2 = comes back to it, 3 = stays behind it.` + (lock && Math.round(lock.yaw) > 0 ? ` Camera ${Math.round(lock.yaw)}° from side-on: sideways numbers are corrected for it${lock.yaw > 30 ? ', but less exact' : ''}.` : '') + (R.some(r => repTilt(r) != null) ? ' Most bar tilt: ' + R.filter(r => repTilt(r) != null).map(r => `rep ${r.n} ${Math.round(Math.abs(repTilt(r)))}°`).join(', ') + '.' : '') : 'No full reps detected. The graph still shows everything tracked.';
 }
 function keyChips() {
   const k = $('keys'); k.innerHTML = '';
@@ -2784,7 +2829,7 @@ let verList = null;
 async function loadVersions() {
   if (verList) return;
   try { verList = await (await fetch('v/versions.json', { cache: 'no-store' })).json(); } catch (e) { return; }
-  $('sVer').innerHTML = '<option value="">Latest (v0.19.2)</option>' + verList.map(o => `<option value="${o.v}">${o.v} · ${o.date.slice(5)} · ${o.note.replace(/[<>&"]/g, '').slice(0, 60)}</option>`).join('');
+  $('sVer').innerHTML = '<option value="">Latest (v0.20.0)</option>' + verList.map(o => `<option value="${o.v}">${o.v} · ${o.date.slice(5)} · ${o.note.replace(/[<>&"]/g, '').slice(0, 60)}</option>`).join('');
 }
 function switchVersion() { const v = $('sVer').value; if (!v) return false; localStorage.setItem('liftgrind.ver', v); location.href = 'v/' + v + '/'; return true; }
 $('sLc').onclick = () => { $('dlg').style.display = 'none'; if (!mode) { setMsg('cam', 'Start the camera or open a video first, then share with LIFTcode from Settings.', 'w'); return; } $('lcBtn').onclick(); };
@@ -2922,7 +2967,7 @@ async function playWalk(t0, t1, run, fn, hold) {
 }
 async function analyseAll() {
   if (mode !== 'file' || !vid.duration || ANA.on) return;
-  if (!tracker) { setMsg('aim', 'Lock on first: tap the bar end (or use the ring) on the first frame, then press Analyse.', 'b'); return; }
+  if (!tracker) { setMsg('aim', 'Lock on first: tap the bar end on the first frame, then press Analyse.', 'b'); return; }
   try { if (window.Notification && Notification.permission === 'default') Notification.requestPermission(); } catch (e) {}
   vid.pause(); ANA.on = true; ANA.stop = false; setMsg('aim', null); const run = ++ANA.run; let poseFails = 0, seekFails = 0;
   $('ana').classList.remove('hide'); $('anaAsk').classList.add('hide'); $('anaStop').classList.remove('hide'); $('anaBtn').disabled = true; $('playBtn').disabled = true;
@@ -3086,6 +3131,7 @@ function redoReps() {
   while (buf.length) pool.push(buf.shift().c);
   ns.events = []; sess = ns;
   for (const r of sess.reps) Object.assign(r, poseMetrics(r));
+  if (sess.reps.length) showCard(sess.reps[sess.reps.length - 1]); else cardClear();
 }
 // pictures of each rep's phases, taken again from the video after the bar was checked
 async function snapsAgain(run) {
@@ -3159,12 +3205,12 @@ function anaNotify(nr) {
 }
 $('anaBtn').onclick = analyseAll;
 // Cancel works at once, even while a frame is still being waited for
-$('anaStop').onclick = () => { ANA.stop = true; ANA.run++; ANA.on = false; PL.busy = false; $('ana').classList.add('hide'); $('anaBtn').disabled = false; $('playBtn').disabled = false; setMsg('aim', 'Analysis cancelled. The frames done so far are kept; press ⏮ to start over.'); };
+$('anaStop').onclick = () => { ANA.stop = true; ANA.run++; ANA.on = false; PL.busy = false; $('ana').classList.add('hide'); $('anaBtn').disabled = false; $('playBtn').disabled = false; setMsg('aim', 'Analysis cancelled. The frames done so far are kept; use More > Back to start to begin again.'); };
 
 // ---------- new version notice ----------
 // Checks version.json (never cached) on start, when the app comes back to the screen, and every 10 min.
 // A newer number shows a bar with Reload: it updates the offline copy and reloads once.
-const APP_VERSION = '0.19.2';
+const APP_VERSION = '0.20.0';
 const newer = (a, b) => { const x = a.split('.').map(Number), y = b.split('.').map(Number); for (let i = 0; i < 3; i++) if ((x[i] || 0) !== (y[i] || 0)) return (x[i] || 0) > (y[i] || 0); return false; };
 let verSeen = '';
 async function checkVersion() {
@@ -3186,8 +3232,6 @@ addEventListener('load', () => setTimeout(checkVersion, 1500));
 document.addEventListener('visibilitychange', () => { if (!document.hidden) checkVersion(); });
 setInterval(checkVersion, 10 * 60 * 1000);
 
-// numbers above the picture and tips below it, so nothing covers the plate
-stage.parentNode.insertBefore($('hud'), stage); stage.after($('banner'));
 draw();
 
 // ---------- intro tour ----------
@@ -3198,23 +3242,23 @@ draw();
   const plate = (x, y, r) => `<circle cx="${x}" cy="${y}" r="${r}" stroke="${M}"/><circle cx="${x}" cy="${y}" r="${r * 0.28}" stroke="${M}"/>`;
   const cross = (x, y, r, c) => `<circle cx="${x}" cy="${y}" r="${r}" stroke="${c}"/><circle cx="${x}" cy="${y}" r="${r * 0.35}" stroke="${c}"/><path d="M${x} ${y - r - 8}v12M${x} ${y + r - 4}v12M${x - r - 8} ${y}h12M${x + r - 4} ${y}h12" stroke="${c}"/>`;
   const STEPS = [
-    { t: 'Welcome to LIFTGrind', p: 'LIFTGrind follows the end of the barbell while you lift. It draws the <b>bar path</b> and shows <b>speed, height, drift and reps</b>. It can also track your body to time the <b>elbow turnover</b>.',
+    { t: 'Welcome to LIFTGrind', p: 'LIFTGrind follows the end of the barbell while you lift. It draws the <b>bar path</b> and shows <b>reps, speed and height</b>. It can also track your body to time the <b>elbow turnover</b>.',
       pic: sv(`<path d="M100 115 C 92 90, 110 60, 104 35 C 100 22, 96 22, 98 30" stroke="${O}" stroke-width="4"/><path d="M100 118V12" stroke="${M}" stroke-dasharray="5 6" stroke-width="2"/>${plate(100, 115, 12)}`) },
-    { t: 'Set up the phone', p: 'Put the phone on a tripod <b>side-on</b> to the bar, with the lens at <b>hip height</b> and level. Step back <b>3–4 m</b> so the bar stays in the picture overhead. Use the camera button to switch between the front and back camera.',
+    { t: 'Set up the phone', p: 'Put the phone on a tripod <b>side-on</b> to the bar, with the lens at <b>hip height</b> and level. Step back <b>3–4 m</b> so the bar stays in the picture overhead. <b>More</b> has a button to switch between the front and back camera.',
       pic: sv(`<rect x="22" y="38" width="26" height="44" rx="5" stroke="${B}"/><path d="M35 82v30M35 96l-12 18M35 96l12 18" stroke="${M}"/><path d="M52 60h52" stroke="${B}" stroke-dasharray="5 6" stroke-width="2"/>${plate(140, 92, 22)}<path d="M120 92h44" stroke="${M}"/><text x="70" y="52" fill="${M}" stroke="none" font-size="13" font-family="system-ui">3–4 m</text>`) },
-    { t: 'Lock on to the bar end', p: 'With the bar on the floor, <b>tap the centre of the end cap</b>. (LIFTGrind also looks for the plate by itself and locks when it is sure.) The crosshair and rings follow it. Green rings mean good tracking, amber means unsure, grey means lost. Tap again any time to re-lock. Use the <b>track point</b> button for <b>bar centre</b>: tap the near plate, then the far one (LIFTGrind suggests it with a dashed ring). Hard to hit? Press the <b>ring button</b>: drag the ring onto the plate edge, pinch to resize, press <b>Snap to edge</b>, then <b>Use ring</b>.',
+    { t: 'Lock on to the bar end', p: 'With the bar on the floor, <b>tap the centre of the end cap</b>. (LIFTGrind also looks for the plate by itself and locks when it is sure.) The crosshair and rings follow it. Green rings mean good tracking, amber means unsure, grey means lost. Tap again any time to re-lock. Hard to hit? Press <b>More</b>, then <b>Fit ring to plate</b>: drag the ring onto the plate edge, pinch to resize, press <b>Snap to edge</b>, then <b>Use ring</b>.',
       pic: sv(`${plate(100, 65, 48)}${cross(100, 65, 20, G)}<path d="M150 110l-14-14" stroke="${O}"/><circle cx="133" cy="93" r="4" fill="${O}" stroke="none"/>`) },
-    { t: 'Plate centre or sleeve end', p: 'Filming at an angle? Use the <b>track point</b> button to switch to the <b>sleeve end</b>. Tap the plate centre first (for scale), then the very tip of the sleeve.',
+    { t: 'Plate centre or sleeve end', p: 'Filming at an angle? Press <b>More</b>, then <b>Track</b>, to switch to the <b>sleeve end</b>. Tap the plate centre first (for scale), then the very tip of the sleeve. <b>Bar centre</b> follows both plates: tap the near one, then the far one.',
       pic: sv(`<ellipse cx="80" cy="65" rx="22" ry="48" stroke="${M}"/><path d="M80 65h70" stroke="${M}" stroke-width="8"/>${cross(156, 65, 12, O)}`) },
-    { t: 'Fine-tune with Adjust', p: 'Press <b>Adjust</b> to nudge the crosshair up, down, left or right in small steps, and to make the ring smaller or bigger. The <b>Angle</b> tile shows how far the camera is off side-on. Horizontal numbers are corrected for it.',
+    { t: 'Fine-tune with Adjust', p: 'Press <b>More</b>, then <b>Adjust</b>, to nudge the crosshair up, down, left or right in small steps, and to make the ring smaller or bigger. Sideways numbers are corrected for the camera angle, which is shown in the results.',
       pic: sv(`${cross(100, 65, 20, G)}<path d="M100 18l-8 9h16zM100 112l-8-9h16zM52 65l9-8v16zM148 65l-9-8v16z" fill="${O}" stroke="none"/>`) },
-    { t: 'Lift', p: 'Just lift. Reps are counted when the bar leaves the floor and comes back to rest. The <b>Drift</b> tile shows how far the bar moved from its start line: <b style="color:#3ccf7a">green</b> up to 5 cm, <b style="color:#ffc53d">amber</b> up to 10 cm, <b style="color:#ff5a5a">red</b> beyond. If you lift with Body tracking on, a skeleton is drawn on you.',
-      pic: sv(`<rect x="14" y="20" width="40" height="34" rx="8" stroke="${M}" stroke-width="2"/><rect x="60" y="20" width="40" height="34" rx="8" stroke="${M}" stroke-width="2"/><rect x="106" y="20" width="40" height="34" rx="8" stroke="${G}" stroke-width="2"/><rect x="152" y="20" width="40" height="34" rx="8" stroke="${A}" stroke-width="2"/><path d="M100 120 C 94 100, 108 85, 102 68" stroke="${O}" stroke-width="4"/>`) },
+    { t: 'Lift', p: 'Just lift. Reps are counted when the bar leaves the floor and comes back to rest. After each rep, the line under the picture shows how it went: <b>tap it</b> for the details. Drift is how far the bar moved from its start line: <b style="color:#3ccf7a">green</b> up to 5 cm, <b style="color:#ffc53d">amber</b> up to 10 cm, <b style="color:#ff5a5a">red</b> beyond. If you lift with Body tracking on, a skeleton is drawn on you.',
+      pic: sv(`<path d="M100 74 C 94 58, 108 44, 102 16" stroke="${O}" stroke-width="4"/><path d="M100 78V8" stroke="${M}" stroke-dasharray="5 6" stroke-width="2"/><rect x="14" y="88" width="172" height="30" rx="9" stroke="${M}" stroke-width="2"/><circle cx="34" cy="103" r="7" fill="${G}" stroke="none"/><path d="M52 103h92" stroke="${M}"/><path d="M160 107l7-7 7 7" stroke="${O}"/>`) },
     { t: 'Finish set and read the results', p: 'Press <b>Finish set</b>. Drag the <b>orange cursor</b> along the graph to read height, speed and drift at any moment. Each rep gets <b>coaching feedback</b> from the bar path and your body angles, and keeps <b>phase pictures</b> (start, pull, hip contact, extension, catch) in memory.',
       pic: sv(`<path d="M10 90 C 40 88, 60 40, 90 30 S 140 80, 190 85" stroke="${B}"/><path d="M10 70 C 50 72, 80 66, 120 74 S 170 70, 190 70" stroke="${A}" stroke-width="2"/><path d="M110 12v108" stroke="${O}" stroke-width="2"/><circle cx="110" cy="12" r="5" fill="${O}" stroke="none"/>`) },
-    { t: 'Replay, slow and frame by frame', p: 'Press <b>Replay</b> on a rep to watch it with the bar path drawn on. Choose <b>1× to ⅛×</b> speed, or step one <b>frame</b> at a time. With a test video you can also step frames before you press Play.',
+    { t: 'Replay, slow and frame by frame', p: 'Press <b>Replay</b> on a rep to watch it with the bar path drawn on. Choose <b>1× to ⅛×</b> speed, or step one <b>frame</b> at a time. With a test video you can also step frames on the main screen, and change its speed under <b>More</b>.',
       pic: sv(`<rect x="30" y="18" width="140" height="80" rx="10" stroke="${M}" stroke-width="2"/><path d="M92 42v32l26-16z" fill="${O}" stroke="none"/><path d="M40 114h44M116 114h44" stroke="${M}" stroke-width="2"/><path d="M48 108l-8 6 8 6M152 108l8 6-8 6" stroke="${O}"/>`) },
-    { t: 'LIFTcode for your coach', p: 'Press <b>LIFTcode</b> to get a short code. Your coach opens LIFTGrind, taps <b>Coach: join LIFTcode</b> and types it. Every finished rep is sent straight to the coach\'s phone, with its numbers, path and pictures. The video stays on your phone.',
+    { t: 'LIFTcode for your coach', p: 'Open <b>Settings</b> and press <b>LIFTcode</b> to get a short code. Your coach opens LIFTGrind, taps <b>Coach: join LIFTcode</b> and types it. Every finished rep is sent straight to the coach\'s phone, with its numbers, path and pictures. The video stays on your phone.',
       pic: sv(`<rect x="22" y="22" width="50" height="86" rx="9" stroke="${M}" stroke-width="2"/><rect x="128" y="22" width="50" height="86" rx="9" stroke="${M}" stroke-width="2"/><path d="M80 65h40M110 56l10 9-10 9" stroke="${O}"/><text x="30" y="72" fill="${O}" stroke="none" font-size="16" font-weight="700" font-family="system-ui">L7K</text>`) },
     { t: 'Ready', p: 'Press <b>Start camera</b> to begin, or <b>Test with a video</b> to try it on a clip you already have. You can open this tour again from Settings.',
       pic: sv(`${cross(100, 65, 26, O)}`) }

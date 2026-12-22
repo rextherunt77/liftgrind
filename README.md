@@ -35,7 +35,7 @@ Video stays on the phone. Nothing is uploaded.
 - Ring tool (ring button): drag/pinch/oval handles to fit a ring to the plate rim; Snap to edge fits an oval to the outline (LG.snapEllipse); Use ring locks with the ring's height as the plate size and width/height as the camera angle. Taps also try the edge snap after the circle fit.
 - Analyse (videos): visits every frame in order (seek, wait for the frame, track, body model awaited), progress bar, then results; chime, vibration and a system notification if the app is in the background.
 - Tracker allows for dropped frames (prediction, search and jump scale with the time since the last frame).
-- Layout: number tiles above the video, tips below it (tap a tip to hide it). ⏮ goes back to the start (test video and replay). LIFTcode is in Settings.
+- Layout: see 0.20.0. LIFTcode is in Settings.
 - Bar centre mode (track point button / Settings): near plate + far plate (auto-suggested: circle search on the hands' side, checked against a standard bar 1310 mm between collars, ~1380 mm plate centre to centre, and a plausible phone lens), both tracked; the tracked point is the midpoint, scale from the harmonic mean of the plate sizes, camera angle from the plates' sideways gap vs bar length; Bar tilt tile. Bar setting: 20 kg / 15 kg.
 
 ## 0.13.0 – bar line tool
@@ -100,3 +100,10 @@ Video stays on the phone. Nothing is uploaded.
 
 ### 0.19.2
 - The camera angle was forgotten when a new set started on the same lock (back to the start, replay, back from the results), so drift was judged again at a steep angle. The angle now stays, and reps are recalculated if it is measured later.
+
+### 0.20.0
+- Lift screen redesign: tiles, picture, rep line and buttons have fixed places, so nothing moves when a message or a rep comes in.
+- One tip at a time on a strip over the picture (`TIPS` gives the order, errors first). Only "bar lost" and camera errors show while the bar moves. Hints about the filming go away by themselves.
+- The last rep is one line under the picture (verdict, peak speed, height); tap it for the details. Drift and "not seen clearly" are said once.
+- One row of buttons: back, play, forward, Analyse, Finish set, More. The rest is under More. The ring, bar and Adjust tools take the place of that row while they are open.
+- The tiles are reps, speed and height. Drift is in the rep details and results, camera angle and bar tilt in the results.
