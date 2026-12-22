@@ -1211,6 +1211,13 @@ function sigOf(src, sc, s) {
   x.drawImage(src, s.x * sc - R, s.y * sc - R, 2 * R, 2 * R, 0, 0, SIG, SIG);
   return LG.toGray(x.getImageData(0, 0, SIG, SIG).data, SIG, SIG);
 }
+// the same for a video frame: first made small exactly like the buffered frames, so equal frames give equal patches
+let sigC = null;
+function sigVid(v, s) {
+  const sc = Math.min(1, SNAP / Math.max(vid.videoWidth, vid.videoHeight)); sigC = sigC || document.createElement('canvas');
+  sigC.width = Math.round(vid.videoWidth * sc); sigC.height = Math.round(vid.videoHeight * sc); sigC.getContext('2d').drawImage(v, 0, 0, sigC.width, sigC.height);
+  return sigOf(sigC, sc, s);
+}
 const sigDiff = (a, b) => { let d = 0; for (let k = 0; k < a.length; k++) d += Math.abs(a[k] - b[k]); return d / a.length; };
 function addSnap(r, lab, i, f) {
   if (!f) return;
@@ -1223,7 +1230,7 @@ function addSnap(r, lab, i, f) {
 // Pictures are kept small during the lift. For the large view the same frame is fetched again from the
 // set's video in full size, one at a time, in a video element of its own. It is only used when it shows
 // the same moment as the small one; otherwise the small one stays.
-const HD = { v: null, url: '', off: 0, cal: false, chain: Promise.resolve() }, HDMAX = 1280, SIGOK = 12, SIGREC = 18; // the recording is compressed harder, so its frames match less exactly
+const HD = { v: null, url: '', off: 0, cal: false, chain: Promise.resolve() }, HDMAX = 1280, SIGOK = 5, SIGMAX = 8; // grey levels: surely the same moment / the best of the frames around it
 function hdSeek(v, t) {
   return within(new Promise(res => { v.addEventListener('seeked', () => setTimeout(() => res(true), 30), { once: true }); v.currentTime = Math.max(0, t); }), 4000, false);
 }
@@ -1243,16 +1250,22 @@ async function sharpen1(sn) {
   const v = src.url && sess === S0 ? await hdOpen(src.url) : null; if (!v || sess !== S0) return;
   const t = s.t - src.t0 + 0.005, sc = Math.min(1, HDMAX / Math.max(v.videoWidth, v.videoHeight)), k = v.videoWidth / vid.videoWidth;
   if (Math.abs(v.videoHeight / vid.videoHeight / k - 1) > 0.02) { sn.tried = true; return; } // the camera was turned or changed
-  const look = async o => await hdSeek(v, t + o) && v.readyState >= 2 ? sigDiff(sn.sig, sigOf(v, k, s)) : 99;
-  const lim = mode === 'cam' ? SIGREC : SIGOK, fast = Math.abs(s.vy) > 0.5;
+  const look = async o => await hdSeek(v, t + o) && v.readyState >= 2 ? sigDiff(sn.sig, sigVid(v, s)) : 99;
+  const fast = Math.abs(s.vy) > 0.5, cam = mode === 'cam';
   let d = await look(HD.off); if (d === 99) { sn.tried = (sn.fails = (sn.fails || 0) + 1) > 1; return; } // too slow now: once more when it is opened again
-  if (d > lim) { await new Promise(q => setTimeout(q, 150)); d = sigDiff(sn.sig, sigOf(v, k, s)); } // some phones show the new frame a little late
-  if (d > lim || (mode === 'cam' && !HD.cal && fast)) { // the recording's clock starts a little off: find the matching frame
-    let best = [d, HD.off];
-    for (let o = -4; o <= 6; o++) { const e = await look(o / 30); if (sess !== S0) return; if (e < best[0]) best = [e, o / 30]; }
-    d = await look(best[1]); if (d <= lim) { HD.off = best[1]; if (fast) HD.cal = true; }
+  if (d > SIGOK) { await new Promise(q => setTimeout(q, 100)); d = sigDiff(sn.sig, sigVid(v, s)); } // some phones show the new frame a little late
+  // not clearly the same moment: look at the frames beside it. A camera recording's clock starts a little
+  // off; that is measured once, on a frame where the bar moves fast
+  const cal = cam && !HD.cal && fast;
+  if (d > SIGOK || cal) {
+    const o0 = HD.off; let best = [d, o0];
+    for (const o of cal || (cam && !HD.cal) ? [-4, -3, -2, -1, 1, 2, 3, 4, 5, 6] : [1, -1, 2, -2]) {
+      const e = await look(o0 + o / 30); if (sess !== S0) return; if (e < best[0]) best = [e, o0 + o / 30];
+      if (!cam && best[0] <= SIGOK) break;
+    }
+    d = await look(best[1]); if (cam && d <= SIGMAX) { HD.off = best[1]; if (fast) HD.cal = true; }
   }
-  sn.tried = true; if (d > lim || sess !== S0) return;
+  sn.tried = true; if (d > SIGMAX || sess !== S0) return;
   const c = document.createElement('canvas'); c.width = Math.round(v.videoWidth * sc); c.height = Math.round(v.videoHeight * sc);
   const x = c.getContext('2d'); x.drawImage(v, 0, 0, c.width, c.height); paintSnap(x, c.width, c.height, sc * k, r, sn.i);
   const b = await new Promise(q => c.toBlob(q, 'image/jpeg', 0.88)); if (b && sess === S0) sn.hd = URL.createObjectURL(b);
