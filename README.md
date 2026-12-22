@@ -26,7 +26,7 @@ Video stays on the phone. Nothing is uploaded.
 - Speed and frame stepping: test video has ◀| |▶ frame buttons and a speed button (1×, ½×, ¼×, ⅛×); stepping back only shows the picture, frames are analysed once in order. Replay has the same speeds plus Frame buttons and a frame counter (coach replay too). Arrow keys step on a computer.
 - Intro tour on first start (10 short steps, Skip/Back/Next); open it again from Settings or the start screen.
 - Version number next to the title (from the cache name in sw.js; bump it on each release).
-- Auto lock (Settings, on by default): the body model shows where the hands and feet are and how long the legs are; circle candidates near the hands are measured like a tap and the plate must be found twice in a row before it locks. A tap always overrides.
+- Finding the plate by itself (Settings, on by default): see 0.19.0. A tap always overrides.
 - Automatic feedback per rep (rep card, results, coach view): verdict plus cues from drift, path type, DX1/DX2/DX3, speed vs best rep, hips rising first (torso angle change lift-off → end of first pull), early arm bend before hip contact, elbow turnover and rack height (clean), lockout and press-out (snatch), catch torso and depth.
 - Hidden joints: each joint keeps the body model's confidence; angles only use joints seen with confidence ≥ 0.5 (others are drawn dashed and faint). Torso uses whichever shoulders and hips are clearly seen, on either side. Feedback lists what it could not judge.
 - Feedback icons: green check, yellow warning, red cross on the verdict, each cue, the results table and the coach card. Video button in the controls opens another video at any time; a camera button returns to live.
@@ -83,3 +83,12 @@ Video stays on the phone. Nothing is uploaded.
 
 ### 0.18.1
 - Analyse plays straight through at half speed (skipping frames that come while one is being worked on) instead of pausing and restarting the video on every frame, which froze some Android phones. The body pass still pauses on each frame.
+
+### 0.19.0
+- New plate tracker (`LG.Plate`). Optical flow on the plate as before, but every frame is checked against the plate's round edge and its look from hub to rim, so it no longer slides onto the ceiling or wall in the catch while showing green. It works on a cut-out around the plate, copied the fastest way for the phone (both ways are timed on the first frames). When the plate is lost, earlier views of it are looked for around the bar.
+- Bar end out of the picture: the visible part of the plate is enough, also with its centre outside. When the plate is gone, the bar is read from the plate on the other end (`LG.Ends`); the crosshair is amber, and a max height read that way is marked with ≈.
+- Finds the plate by itself (`LG.findPlate`), without the body model. It locks when it is sure (camera: same place three times in a row), otherwise it shows a dashed ring to tap.
+- Analyse needs one pass; the second one only runs when the bar was lost for a while.
+- Bar centre mode follows both plates with the new tracker. Sleeve mode uses it for the plate.
+- Settings saved the switches for auto find, live body and whole-bar find in a way that turned them off (or could not turn them off). Fixed.
+- Settings shows the measured tracking speed on this phone.

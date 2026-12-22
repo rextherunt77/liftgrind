@@ -379,8 +379,9 @@ const LG = (() => {
     this.cmX = this.cm / (this.cosYaw || 1);
     if (this.floorY == null || y + Rpx > this.floorY) this.floorY = y + Rpx;
   };
-  Session.prototype.add = function (t, x, y, q, frameH) {
+  Session.prototype.add = function (t, x, y, q, frameH, est) { // est: position read from the other end of the bar
     const S = this.S, i = S.length, s = { t, x, y, q, h: NaN, vy: NaN, vx: NaN };
+    if (est) s.est = true;
     if (q) s.h = (this.floorY - y) * this.cm;
     S.push(s);
     if (q) {
@@ -493,6 +494,7 @@ const LG = (() => {
       dir, peakV: pv, peakVIdx: pvIdx, mbIdx: mb, hipIdx, dx1: mbV, dx2, dx3, type, dev, devIdx,
       maxDevCol: dev <= g.green ? 'g' : dev <= g.amber ? 'a' : 'r',
       maxH: r.peakOut ? NaN : Math.max(...S.slice(a, c + 1).filter(s => s.q).map(s => s.h)),
+      maxEst: !!S[r.maxIdx].est,
       catchH: r.peakOut ? NaN : S[c].h,
       turnover: r.peakOut ? NaN : S[r.maxIdx].t - S[pvIdx].t,
     };
@@ -512,85 +514,375 @@ const LG = (() => {
     return 'Set-up';
   };
 
-  // ---------- optical flow plate tracker (pyramidal Lucas-Kanade) ----------
-  // Many small corner points on the plate (logo, sleeve, collar, rim) are followed from frame to frame
-  // through an image pyramid, so a fast bar (50+ px per frame) is still found. Each point is checked by
-  // tracking it back again; the plate's move (shift + spin + size) is fitted to the points that agree,
-  // and the plate centre is moved with it. A spinning plate is fine: the fit includes rotation.
+  // ---------- plate tracker: optical flow on the plate, checked against its round edge ----------
+  // Works on a small cut-out around the plate (get(x, y, w, h) returns that part of the frame as grey,
+  // scaled so the plate radius is ~40 px). Each frame:
+  // 1) small corner points on the plate (logo, collar, hub, rings) are followed with pyramidal
+  //    Lucas-Kanade and checked by following them back again,
+  // 2) shift + spin + size are fitted to the points that agree. Points on the wall behind agree with
+  //    each other too, so the runner-up motion and the plain prediction are kept as candidates,
+  // 3) every candidate is judged on the plate's round edge, its look from hub to rim (the same however
+  //    it spins) and how well it continues the movement; the winner's centre is corrected by the edge.
+  // Only the part of the plate that is in the picture is used, so it keeps going while the plate is half
+  // out of the frame, also with its centre outside. When nothing fits, the plate is lost and circles of
+  // the known size are searched around the place it should be.
   let seed = 12345; const rnd = () => ((seed = (seed * 1103515245 + 12345) & 0x7fffffff) / 0x7fffffff);
-  function pyr(g, w, h, L) { const P = [{ g, w, h }]; for (let l = 1; l < L; l++) { const p = P[l - 1], w2 = p.w >> 1, h2 = p.h >> 1, o = new Float32Array(w2 * h2);
-    for (let y = 0; y < h2; y++) for (let x = 0; x < w2; x++) { const i = 2 * y * p.w + 2 * x; o[y * w2 + x] = (p.g[i] + p.g[i + 1] + p.g[i + p.w] + p.g[i + p.w + 1]) * 0.25; } P.push({ g: o, w: w2, h: h2 }); } return P; }
-  function grad(p) { const { g, w, h } = p, gx = new Float32Array(w * h), gy = new Float32Array(w * h);
-    for (let y = 1; y < h - 1; y++) for (let x = 1; x < w - 1; x++) { const i = y * w + x; gx[i] = (g[i + 1] - g[i - 1]) * 0.5; gy[i] = (g[i + w] - g[i - w]) * 0.5; } p.gx = gx; p.gy = gy; }
-  function bilF(a, w, h, x, y) { const x0 = Math.floor(x), y0 = Math.floor(y); if (x0 < 0 || y0 < 0 || x0 >= w - 1 || y0 >= h - 1) return NaN; const fx = x - x0, fy = y - y0, i = y0 * w + x0;
-    return a[i] * (1 - fx) * (1 - fy) + a[i + 1] * fx * (1 - fy) + a[i + w] * (1 - fx) * fy + a[i + w + 1] * fx * fy; }
-  // track points pts (level-0 coords) from pyramid A to B; guess = initial displacement per point
-  function lk(A, B, pts, guess, win = 5, iters = 12) {
-    const L = A.length, out = [];
-    for (let k = 0; k < pts.length; k++) {
-      let [px, py] = pts[k]; let dx = guess ? guess[k][0] / (1 << (L - 1)) : 0, dy = guess ? guess[k][1] / (1 << (L - 1)) : 0, ok = true;
-      for (let l = L - 1; l >= 0; l--) {
-        const a = A[l], b = B[l], s = 1 / (1 << l), x = px * s, y = py * s;
-        let gxx = 0, gxy = 0, gyy = 0; const n = (2 * win + 1) ** 2, IA = new Float32Array(n), GX = new Float32Array(n), GY = new Float32Array(n); let j = 0;
-        for (let v = -win; v <= win; v++) for (let u = -win; u <= win; u++, j++) { const ix = bilF(a.g, a.w, a.h, x + u, y + v), gx = bilF(a.gx, a.w, a.h, x + u, y + v), gy = bilF(a.gy, a.w, a.h, x + u, y + v);
-          if (ix !== ix) { ok = false; break; } IA[j] = ix; GX[j] = gx; GY[j] = gy; gxx += gx * gx; gxy += gx * gy; gyy += gy * gy; }
-        if (!ok) break;
-        const det = gxx * gyy - gxy * gxy; if (det < 1e-3 * n * n) { ok = false; break; }
-        for (let it = 0; it < iters; it++) { let bx = 0, by = 0; j = 0;
-          for (let v = -win; v <= win; v++) for (let u = -win; u <= win; u++, j++) { const ib = bilF(b.g, b.w, b.h, x + u + dx, y + v + dy); if (ib !== ib) { ok = false; break; } const e = IA[j] - ib; bx += e * GX[j]; by += e * GY[j]; }
-          if (!ok) break; const ux = (gyy * bx - gxy * by) / det, uy = (gxx * by - gxy * bx) / det; dx += ux; dy += uy; if (ux * ux + uy * uy < 0.0009) break; }
-        if (!ok) break; if (l > 0) { dx *= 2; dy *= 2; }
+  const LV = 4, WIN = 5, NP = 121, PB = 14, RAYS = 48; // pyramid levels, half window, window pixels, look bins, edge rays
+  const _I = new Float32Array(NP), _GX = new Float32Array(NP), _GY = new Float32Array(NP), _B = new Float32Array(169);
+  const RC = Float32Array.from({ length: RAYS }, (_, k) => Math.cos(k / RAYS * 2 * Math.PI)), RS = Float32Array.from({ length: RAYS }, (_, k) => Math.sin(k / RAYS * 2 * Math.PI));
+
+  function pyramid(P, g, w, h, ox, oy) { // reuses P's buffers
+    P = P || { l: [] }; P.ox = ox; P.oy = oy;
+    for (let l = 0; l < LV; l++) {
+      const W = w >> l, H = h >> l, n = W * H; let L = P.l[l];
+      if (!L) L = P.l[l] = { g: null, w: 0, h: 0 };
+      if (!L.g || L.g.length < n) L.g = new Float32Array(n);
+      L.w = W; L.h = H; const o = L.g;
+      if (l === 0) { o.set(n === g.length ? g : g.subarray(0, n)); continue; }
+      const p = P.l[l - 1], a = p.g, pw = p.w;
+      for (let y = 0, k = 0; y < H; y++) for (let x = 0, i = 2 * y * pw; x < W; x++, i += 2, k++) o[k] = (a[i] + a[i + 1] + a[i + pw] + a[i + pw + 1]) * 0.25;
+    }
+    return P;
+  }
+  // (2r+1)^2 bilinear samples around (x, y); false when it does not fit in the picture
+  function sample(L, x, y, r, out) {
+    const x0 = Math.floor(x) - r, y0 = Math.floor(y) - r, n = 2 * r + 1, w = L.w, g = L.g;
+    if (!(x0 >= 0 && y0 >= 0 && x0 + n < w && y0 + n < L.h)) return false;
+    const fx = x - Math.floor(x), fy = y - Math.floor(y), a = (1 - fx) * (1 - fy), b = fx * (1 - fy), c = (1 - fx) * fy, d = fx * fy;
+    for (let v = 0, k = 0; v < n; v++) for (let u = 0, i = (y0 + v) * w + x0; u < n; u++, i++, k++) out[k] = a * g[i] + b * g[i + 1] + c * g[i + w] + d * g[i + w + 1];
+    return true;
+  }
+  // follow one point (frame coords) from pyramid A to B, first guess (gx, gy); result in _p
+  const _p = [0, 0];
+  function follow(A, B, px, py, gx, gy, top) {
+    let dx = gx / (1 << top), dy = gy / (1 << top), seen = false;
+    for (let l = top; l >= 0; l--) {
+      const s = 1 / (1 << l), a = A.l[l], b = B.l[l], x = (px - A.ox) * s, y = (py - A.oy) * s, qx = (px - B.ox) * s, qy = (py - B.oy) * s;
+      let ok = sample(a, x, y, WIN + 1, _B);
+      if (ok) {
+        let m = 0, gxx = 0, gxy = 0, gyy = 0;
+        for (let v = 0, k = 0; v < 11; v++) for (let u = 0, i = (v + 1) * 13 + 1; u < 11; u++, i++, k++) {
+          const X = (_B[i + 1] - _B[i - 1]) * 0.5, Y = (_B[i + 13] - _B[i - 13]) * 0.5; _I[k] = _B[i]; m += _B[i]; _GX[k] = X; _GY[k] = Y; gxx += X * X; gxy += X * Y; gyy += Y * Y;
+        }
+        m /= NP; const det = gxx * gyy - gxy * gxy;
+        if (det < 15 * NP) { if (l === 0) return false; ok = false; }
+        else for (let it = 0; it < 10; it++) {
+          if (!sample(b, qx + dx, qy + dy, WIN, _B)) { ok = false; break; }
+          let mb = 0; for (let k = 0; k < NP; k++) mb += _B[k]; mb = m - mb / NP; // brightness may change (glare, shade)
+          let bx = 0, by = 0; for (let k = 0; k < NP; k++) { const e = _I[k] - _B[k] - mb; bx += e * _GX[k]; by += e * _GY[k]; }
+          const ux = (gyy * bx - gxy * by) / det, uy = (gxx * by - gxy * bx) / det; dx += ux; dy += uy;
+          if (!(Math.abs(dx) < 60 && Math.abs(dy) < 60)) return false;
+          if (ux * ux + uy * uy < 0.0009) break;
+        }
       }
-      out.push(ok ? [px + dx, py + dy] : null);
+      // near the edge of the picture the coarse levels do not fit: go on with the finer ones
+      if (!ok && l === 0) return false; if (ok) seen = true;
+      if (l > 0) { dx *= 2; dy *= 2; }
+    }
+    _p[0] = px + dx; _p[1] = py + dy; return seen;
+  }
+  // corner points inside the plate, the best one per small cell so they are spread out
+  function features(P, cx, cy, rx, ry, have, max) {
+    const L = P.l[0], g = L.g, w = L.w, h = L.h, X = cx - P.ox, Y = cy - P.oy, cell = Math.max(4, rx * 0.17), C = new Map(), key = (x, y) => Math.floor((x - X) / cell + 50) * 100 + Math.floor((y - Y) / cell + 50);
+    const taken = new Set(have.map(p => key(p[0] - P.ox, p[1] - P.oy)));
+    for (let y = Math.max(7, Math.round(Y - ry)); y < Math.min(h - 7, Y + ry); y += 2) for (let x = Math.max(7, Math.round(X - rx)); x < Math.min(w - 7, X + rx); x += 2) {
+      if (((x - X) / rx) ** 2 + ((y - Y) / ry) ** 2 > 0.77) continue; // 0.88 of the radius: nothing from behind the plate
+      const k = key(x, y); if (taken.has(k)) continue;
+      let a = 0, b = 0, c = 0;
+      for (let v = -2; v <= 2; v++) for (let u = -2, i = (y + v) * w + x - 2; u <= 2; u++, i++) { const dx = g[i + 1] - g[i - 1], dy = g[i + w] - g[i - w]; a += dx * dx; b += dx * dy; c += dy * dy; }
+      const e = (a + c) / 2 - Math.sqrt(((a - c) / 2) ** 2 + b * b), o = C.get(k); if (e > 150 && (!o || e > o[2])) C.set(k, [x + P.ox, y + P.oy, e]);
+    }
+    return [...C.values()].sort((p, q) => q[2] - p[2]).slice(0, max).map(p => [p[0], p[1]]);
+  }
+  // similarity q = s*R*p + t from point pairs: the two best supported motions
+  function motions(P, Q) {
+    const out = []; let idx = P.map((_, i) => i);
+    const solve = I => { let ax = 0, ay = 0, bx = 0, by = 0; const m = I.length; for (const i of I) { ax += P[i][0]; ay += P[i][1]; bx += Q[i][0]; by += Q[i][1]; } ax /= m; ay /= m; bx /= m; by /= m;
+      let a = 0, b = 0, d = 0; for (const i of I) { const x = P[i][0] - ax, y = P[i][1] - ay, u = Q[i][0] - bx, v = Q[i][1] - by; a += x * u + y * v; b += x * v - y * u; d += x * x + y * y; }
+      if (d < 9) return null; const A = a / d, B = b / d, s = Math.hypot(A, B); return s < 0.8 || s > 1.25 ? null : { A, B, tx: bx - (A * ax - B * ay), ty: by - (B * ax + A * ay), s }; };
+    for (let round = 0; round < 2 && idx.length >= 4; round++) {
+      let best = null;
+      for (let it = 0; it < 50; it++) {
+        const i = idx[rnd() * idx.length | 0], j = idx[rnd() * idx.length | 0]; if (i === j) continue; const T = solve([i, j]); if (!T) continue;
+        const inl = idx.filter(k => (T.A * P[k][0] - T.B * P[k][1] + T.tx - Q[k][0]) ** 2 + (T.B * P[k][0] + T.A * P[k][1] + T.ty - Q[k][1]) ** 2 < 1.7);
+        if (!best || inl.length > best.length) best = inl;
+      }
+      if (!best || best.length < 4) break; const T = solve(best); if (!T) break;
+      T.inl = best; T.share = best.length / P.length; out.push(T); const S = new Set(best); idx = idx.filter(k => !S.has(k));
     }
     return out;
   }
-  // good features (min eigenvalue) inside a disc
-  function corners(p, cx, cy, r, max, minD) {
-    const { w, h, gx, gy } = p, C = [];
-    for (let y = Math.max(3, Math.round(cy - r)); y < Math.min(h - 3, cy + r); y++) for (let x = Math.max(3, Math.round(cx - r)); x < Math.min(w - 3, cx + r); x++) {
-      if ((x - cx) ** 2 + (y - cy) ** 2 > r * r) continue; let a = 0, b = 0, c = 0;
-      for (let v = -2; v <= 2; v++) for (let u = -2; u <= 2; u++) { const i = (y + v) * w + x + u; a += gx[i] * gx[i]; b += gx[i] * gy[i]; c += gy[i] * gy[i]; }
-      const e = (a + c) / 2 - Math.sqrt(((a - c) / 2) ** 2 + b * b); C.push([x, y, e]);
+  // Fit the plate's outline near an expected oval: edges along rays, the ones that agree on a small
+  // shift and size change. Returns {x, y, rx, ry, sup (share of visible rays that agree), vis}.
+  function rim(P, cx, cy, rx, ry, wide) {
+    const L = P.l[0], g = L.g, w = L.w, h = L.h, X = cx - P.ox, Y = cy - P.oy, R = (rx + ry) / 2, span = Math.max(4, Math.round(R * (wide || 0.2))), E = [];
+    let vis = 0;
+    for (let k = 0; k < RAYS; k++) {
+      const c = RC[k], s = RS[k], r0 = 1 / Math.hypot(c / rx, s / ry), ex = X + c * r0, ey = Y + s * r0;
+      if (ex < 2 || ey < 2 || ex > w - 4 || ey > h - 4) { E.push(null); continue; } vis++;
+      let d1 = 0, d2 = 0; const e = [], buf = [];
+      for (let j = -span - 2; j <= span + 2; j++) {
+        const x = X + c * (r0 + j), y = Y + s * (r0 + j), x0 = x | 0, y0 = y | 0;
+        if (x < 1 || y < 1 || x0 >= w - 2 || y0 >= h - 2) { buf.push(NaN); continue; }
+        const fx = x - x0, fy = y - y0, i = y0 * w + x0;
+        buf.push((g[i] * (1 - fx) + g[i + 1] * fx) * (1 - fy) + (g[i + w] * (1 - fx) + g[i + w + 1] * fx) * fy);
+      }
+      const n = buf.length; // steepness of brightness along the ray; its peaks are edges
+      for (let j = 2; j < n + 1; j++) {
+        const d = j < n - 2 ? Math.abs(buf[j + 1] - buf[j - 1] + 0.5 * (buf[j + 2] - buf[j - 2])) || 0 : 0;
+        if (d2 > 9 && d2 >= d1 && d2 > d) { const q = d1 - 2 * d2 + d; e.push([j - 1 - span - 2 + (q ? 0.5 * (d1 - d) / q : 0), d2]); }
+        d1 = d2; d2 = d;
+      }
+      E.push(e);
     }
-    C.sort((p, q) => q[2] - p[2]); const th = C.length ? C[0][2] * 0.03 : 0, out = [];
-    for (const q of C) { if (q[2] < th || out.length >= max) break; if (out.every(o => (o[0] - q[0]) ** 2 + (o[1] - q[1]) ** 2 >= minD * minD)) out.push([q[0], q[1]]); }
-    return out;
+    if (vis < RAYS * 0.2) return null;
+    // least squares for shift (dx, dy) and size (sx, sy) with a pull towards "no change"
+    let dx = 0, dy = 0, sx = 0, sy = 0, n = 0;
+    for (let it = 0; it < 5; it++) {
+      const gate = R * [0.2, 0.14, 0.1, 0.07, 0.055][it], M = [[3, 0, 0, 0, 0], [0, 3, 0, 0, 0], [0, 0, 12, 0, 0], [0, 0, 0, 12, 0]]; n = 0;
+      for (let k = 0; k < RAYS; k++) {
+        const e = E[k]; if (!e) continue; const c = RC[k], s = RS[k], q = dx * c + dy * s + sx * c * c + sy * s * s;
+        let b = null, bd = gate; for (const o of e) { const d = Math.abs(o[0] - q) * (o[1] > 25 ? 1 : 1.3); if (d < bd) { bd = d; b = o; } }
+        if (!b) continue; n++; const f = [c, s, c * c, s * s], wt = Math.min(1, b[1] / 30);
+        for (let i = 0; i < 4; i++) { for (let j = 0; j < 4; j++) M[i][j] += wt * f[i] * f[j]; M[i][4] += wt * f[i] * b[0]; }
+      }
+      if (n < 6) return { x: cx, y: cy, rx, ry, sup: n / vis, vis: vis / RAYS };
+      for (let c = 0; c < 4; c++) for (let r = 0; r < 4; r++) if (r !== c) { const f = M[r][c] / M[c][c]; for (let k = c; k < 5; k++) M[r][k] -= f * M[c][k]; }
+      dx = M[0][4] / M[0][0]; dy = M[1][4] / M[1][1]; sx = M[2][4] / M[2][2]; sy = M[3][4] / M[3][3];
+    }
+    return { x: cx + dx, y: cy + dy, rx: rx + sx, ry: ry + sy, sup: n / vis, vis: vis / RAYS };
   }
-  // similarity from point pairs with RANSAC: q = s*R*p + t
-  function simFit(P, Q) {
-    const n = P.length; if (n < 3) return null; let best = null;
-    const solve = (idx) => { let mpx = 0, mpy = 0, mqx = 0, mqy = 0; for (const i of idx) { mpx += P[i][0]; mpy += P[i][1]; mqx += Q[i][0]; mqy += Q[i][1]; } const m = idx.length; mpx /= m; mpy /= m; mqx /= m; mqy /= m;
-      let a = 0, b = 0, d = 0; for (const i of idx) { const x = P[i][0] - mpx, y = P[i][1] - mpy, u = Q[i][0] - mqx, v = Q[i][1] - mqy; a += x * u + y * v; b += x * v - y * u; d += x * x + y * y; }
-      if (d < 1e-6) return null; const A = a / d, B = b / d; return { A, B, tx: mqx - (A * mpx - B * mpy), ty: mqy - (B * mpx + A * mpy) }; };
-    const ap = (T, p) => [T.A * p[0] - T.B * p[1] + T.tx, T.B * p[0] + T.A * p[1] + T.ty];
-    for (let it = 0; it < 60; it++) { const i = rnd() * n | 0; let j = rnd() * n | 0; if (j === i) j = (j + 1) % n; const T = solve([i, j]); if (!T) continue;
-      const inl = []; for (let k = 0; k < n; k++) { const q = ap(T, P[k]); if ((q[0] - Q[k][0]) ** 2 + (q[1] - Q[k][1]) ** 2 < 2.25) inl.push(k); }
-      if (!best || inl.length > best.length) best = inl; }
-    if (!best || best.length < 3) return null; const T = solve(best); T.inl = best; T.ap = ap; return T;
+  // the plate's look: mean brightness in rings from the hub to just outside the rim
+  function look(P, cx, cy, rx, ry) {
+    const L = P.l[0], g = L.g, w = L.w, h = L.h, X = cx - P.ox, Y = cy - P.oy, o = new Float32Array(PB); let seen = 0;
+    for (let b = 0; b < PB; b++) {
+      const f = (b + 0.7) / PB * 1.0; let s = 0, n = 0;
+      for (let k = 0; k < RAYS; k += 2) { const x = Math.round(X + RC[k] * rx * f), y = Math.round(Y + RS[k] * ry * f); if (x < 0 || y < 0 || x >= w || y >= h) continue; s += g[y * w + x]; n++; }
+      if (n >= 4) { o[b] = s / n; seen++; } else o[b] = NaN;
+    }
+    return seen >= 5 ? o : null;
+  }
+  // 0..1: how alike two looks are, brightness level and shape together
+  function alike(a, b) {
+    if (!a || !b) return 0; let d = 0, m = 0, n = 0; for (let i = 0; i < PB; i++) if (a[i] === a[i] && b[i] === b[i]) { m += a[i] - b[i]; n++; } if (n < 5) return 0; m /= n;
+    for (let i = 0; i < PB; i++) if (a[i] === a[i] && b[i] === b[i]) d += Math.abs(a[i] - b[i] - m);
+    return Math.exp(-(d / n) / 18 - Math.abs(m) / 60);
+  }
+  // circles of about the known size: every edge votes for the centres it could belong to
+  // side: 1 = only circles darker inside than outside, -1 = only brighter, 0 = both
+  function circlesNear(P, rx, ry, max, side) {
+    const l = 1, L = P.l[l], g = L.g, w = L.w, h = L.h, R = (rx + ry) / 4, M = Math.ceil(R * 1.0), W = w + 2 * M, H = h + 2 * M, acc = new Float32Array(W * H), out = [];
+    for (let y = 1; y < h - 1; y++) for (let x = 1; x < w - 1; x++) {
+      const i = y * w + x, X = g[i + 1] - g[i - 1], Y = g[i + w] - g[i - w], m = Math.hypot(X, Y); if (m < 14) continue;
+      const v = Math.min(m, 50) / 50 + 0.5;
+      for (const s of side ? [-side] : [-1, 1]) for (let r = R * 0.88; r <= R * 1.13; r += 1) { const a = Math.round(x + s * X / m * r) + M, b = Math.round(y + s * Y / m * r) + M; if (a > 1 && b > 1 && a < W - 2 && b < H - 2) acc[b * W + a] += v; }
+    }
+    const sm = new Float32Array(W * H);
+    for (let y = 1; y < H - 1; y++) for (let x = 1; x < W - 1; x++) { const i = y * W + x; sm[i] = acc[i] * 2 + acc[i - 1] + acc[i + 1] + acc[i - W] + acc[i + W] + acc[i - W - 1] + acc[i - W + 1] + acc[i + W - 1] + acc[i + W + 1]; }
+    for (let q = 0; q < max; q++) {
+      let b = 0, bi = -1; for (let i = 0; i < sm.length; i++) if (sm[i] > b) { b = sm[i]; bi = i; } if (bi < 0) break;
+      const x = bi % W, y = (bi / W) | 0; out.push([(x - M) * 2 + 0.5 + P.ox, (y - M) * 2 + 0.5 + P.oy]);
+      const z = Math.ceil(R * 0.3); for (let yy = Math.max(0, y - z); yy <= Math.min(H - 1, y + z); yy++) sm.fill(0, yy * W + Math.max(0, x - z), yy * W + Math.min(W - 1, x + z) + 1);
+    }
+    return out;
   }
 
-  function Flow() { this.P = null; this.pts = []; this.c = null; this.R = 0; this.vel = [0, 0]; this.ok = false; }
-  Flow.prototype.make = function (g, w, h) { const P = pyr(Float32Array.from(g), w, h, 4); P.forEach(grad); return P; }; // a copy: the caller may reuse its buffer
-  Flow.prototype.init = function (g, w, h, cx, cy, R) {
-    this.P = this.make(g, w, h); this.c = [cx, cy]; this.R = R; this.vel = [0, 0];
-    this.pts = corners(this.P[0], cx, cy, R * 1.05, 80, Math.max(2, R * 0.12)); this.ok = this.pts.length >= 8; return this.ok;
+  // slide the plate's picture from view K over B at quarter size: the best places [x, y, match 0..1]
+  function slide(K, B, max) {
+    const l = 2, A = K.P.l[l], D = B.l[l], R = (K.r[0] + K.r[1]) / 8, cx = (K.c[0] - K.P.ox) / 4 - 0.375, cy = (K.c[1] - K.P.oy) / 4 - 0.375, ix = Math.round(cx), iy = Math.round(cy), rr = Math.floor(R * 0.9), off = [], val = [];
+    for (let y = -rr; y <= rr; y++) for (let x = -rr; x <= rr; x++) if (x * x + y * y <= rr * rr) { const X = ix + x, Y = iy + y; if (X >= 0 && Y >= 0 && X < A.w && Y < A.h) { off.push(x, y); val.push(A.g[Y * A.w + X]); } }
+    const n = val.length, M = Math.round(rr * 0.6), out = []; if (n < 60) return out;
+    for (let y = -M; y < D.h + M; y++) for (let x = -M; x < D.w + M; x++) {
+      let m = 0, a = 0, b = 0, aa = 0, bb = 0, ab = 0;
+      for (let k = 0; k < n; k++) { const X = x + off[2 * k], Y = y + off[2 * k + 1]; if (X < 0 || Y < 0 || X >= D.w || Y >= D.h) continue; const p = val[k], q = D.g[Y * D.w + X]; m++; a += p; b += q; aa += p * p; bb += q * q; ab += p * q; }
+      if (m < n * 0.4) continue; const va = aa - a * a / m, vb = bb - b * b / m; if (va < 1 || vb < 1) continue;
+      const c = (ab - a * b / m) / Math.sqrt(va * vb) - 0.15 * (1 - m / n); if (c > 0.35) out.push([x, y, c]);
+    }
+    out.sort((p, q) => q[2] - p[2]); const res = [];
+    for (const p of out) { if (res.every(q => Math.hypot(q[0] - p[0], q[1] - p[1]) > R * 0.35)) res.push(p); if (res.length >= max) break; }
+    return res.map(p => [(p[0] + cx - ix + 0.375) * 4 + B.ox, (p[1] + cy - iy + 0.375) * 4 + B.oy, p[2]]);
+  }
+
+  function Plate() { this.ok = false; this.P = null; this.Q = null; this.pts = []; this.n = 0; }
+  // get(x, y, w, h) -> grey Float32Array of that part of the frame; W, H = whole frame (work px)
+  Plate.prototype.cut = function (get, cx, cy, half) {
+    const a = 8, W = this.W, H = this.H; let x0 = Math.max(0, Math.floor((cx - half) / a) * a), y0 = Math.max(0, Math.floor((cy - half) / a) * a);
+    const x1 = Math.min(W, Math.ceil((cx + half) / a) * a), y1 = Math.min(H, Math.ceil((cy + half) / a) * a);
+    x0 = Math.min(x0, Math.max(0, x1 - 32)); y0 = Math.min(y0, Math.max(0, y1 - 32)); const w = Math.max(16, x1 - x0), h = Math.max(16, y1 - y0);
+    const P = pyramid(this.Q, get(x0, y0, w, h), w, h, x0, y0); this.Q = this.P; this.P = P; return P;
   };
-  // returns {x, y, q, n}: q 2 = found, 0 = lost (too few points agree, or the plate left the picture)
-  Flow.prototype.step = function (g, w, h) {
-    const B = this.make(g, w, h), A = this.P; this.P = B;
-    if (!this.ok || !A || A[0].w !== w) { this.ok = false; return { x: NaN, y: NaN, q: 0, n: 0 }; }
-    const pts = this.pts, fw = lk(A, B, pts, pts.map(() => this.vel)), bk = lk(B, A, fw.map(p => p || [0, 0]), null), P = [], Q = [];
-    for (let k = 0; k < pts.length; k++) if (fw[k] && bk[k] && Math.hypot(bk[k][0] - pts[k][0], bk[k][1] - pts[k][1]) <= 1) { P.push(pts[k]); Q.push(fw[k]); }
-    const T = simFit(P, Q), sc = T ? Math.hypot(T.A, T.B) : 1;
-    if (!T || T.inl.length < Math.max(5, P.length * 0.4) || sc < 0.8 || sc > 1.25) { this.ok = false; return { x: NaN, y: NaN, q: 0, n: T ? T.inl.length : 0 }; }
-    const nc = T.ap(T, this.c);
-    if (nc[0] < this.R * 0.3 || nc[1] < this.R * 0.3 || nc[0] > w - this.R * 0.3 || nc[1] > h - this.R * 0.3) { this.ok = false; return { x: NaN, y: NaN, q: 0, n: 0 }; }
-    this.vel = [nc[0] - this.c[0], nc[1] - this.c[1]]; this.c = nc; this.R *= sc; this.pts = T.inl.map(k => Q[k]);
-    // top up the points from the plate as it is now
-    if (this.pts.length < 30) for (const p of corners(B[0], nc[0], nc[1], this.R * 1.05, 80, Math.max(2, this.R * 0.12))) if (this.pts.length < 80 && this.pts.every(o => Math.hypot(o[0] - p[0], o[1] - p[1]) > this.R * 0.1)) this.pts.push(p);
-    return { x: nc[0], y: nc[1], q: 2, n: T.inl.length };
+  Plate.prototype.init = function (get, W, H, cx, cy, rx, ry, t) {
+    this.W = W; this.H = H; this.R0 = [rx, ry || rx]; this.c = [cx, cy]; this.r = [rx, ry || rx]; this.v = [0, 0]; this.t = t; this.lost = 0; this.lt = t; this.lg = [cx, cy];
+    const P = this.cut(get, cx, cy, Math.max(...this.r) * 1.7); const m = rim(P, cx, cy, this.r[0], this.r[1]);
+    if (m && m.sup > 0.6 && Math.hypot(m.x - cx, m.y - cy) < rx * 0.12) this.c = [m.x, m.y];
+    this.look = look(P, this.c[0], this.c[1], this.r[0], this.r[1]); this.look0 = this.look && this.look.slice();
+    this.pts = features(P, this.c[0], this.c[1], this.r[0], this.r[1], [], 45); this.ok = true; this.views = [this.view()]; return true;
   };
-  return { toGray, Flow, measurePlate, findCircles, snapEllipse, Tracker, Session, RW, median, nccAt };
+  Plate.prototype.judge = function (P, x, y, rx, ry, pred, dt, flow) {
+    const R = (rx + ry) / 2, m = rim(P, x, y, rx, ry); if (!m) return null;
+    const lk = look(P, m.x, m.y, m.rx, m.ry), al = Math.max(alike(lk, this.look), 0.9 * alike(lk, this.look0));
+    // how far from where it was heading, against what a bar can do in this time (about 15 m/s2)
+    const off = Math.hypot(m.x - pred[0], m.y - pred[1]) / R / (0.25 + 1.5 * dt + 35 * dt * dt);
+    return { m, lk, al, off, flow, sc: m.sup + 0.9 * al + (flow ? 0.6 * Math.min(1, flow.inl.length / 14) * Math.min(1, flow.share * 1.6) : 0) - 0.45 * Math.min(2, off) };
+  };
+  // one new frame at time t. Returns {x, y, q}: 2 = sure, 1 = partly seen or weak, 0 = lost
+  Plate.prototype.step = function (get, t) {
+    const dt = Math.max(0.005, Math.min(0.5, t - this.t)), [rx, ry] = this.r, R = (rx + ry) / 2; this.t = t; this.n++;
+    if (this.lost) return this.find(get, t);
+    const pred = [this.c[0] + this.v[0] * dt, this.c[1] + this.v[1] * dt], A = this.P;
+    const B = this.cut(get, pred[0], pred[1], R * (1.45 + Math.min(1.6, 0.25 + 30 * dt * dt + 0.5 * Math.hypot(this.v[0], this.v[1]) * dt / R)));
+    const gx = pred[0] - this.c[0], gy = pred[1] - this.c[1], Pp = [], Pq = [];
+    for (const p of this.pts) {
+      if (!follow(A, B, p[0], p[1], gx, gy, LV - 1)) continue; const qx = _p[0], qy = _p[1];
+      if (!follow(B, A, qx, qy, p[0] - qx, p[1] - qy, 1) || Math.hypot(_p[0] - p[0], _p[1] - p[1]) > 0.8) continue;
+      Pp.push(p); Pq.push([qx, qy]);
+    }
+    const cs = []; const add = (x, y, f, s) => { const j = this.judge(B, x, y, rx * s, ry * s, pred, dt, f); if (j) { j.x = x; j.y = y; cs.push(j); } };
+    for (const T of motions(Pp, Pq)) add(T.A * this.c[0] - T.B * this.c[1] + T.tx, T.B * this.c[0] + T.A * this.c[1] + T.ty, T, Math.max(0.94, Math.min(1.06, T.s)));
+    if (!cs.length || cs[0].sc < 1.7) add(pred[0], pred[1], null, 1);
+    let b = null; for (const c of cs) if (!b || c.sc > b.sc) b = c;
+    if (!b || b.sc < 1.15 || b.m.sup < 0.4) { // not convincing: look for the circle around here at once
+      const alt = this.relocate(B, [{ P: A, pts: this.pts, c: this.c, r: this.r }], pred, dt); if (alt && (alt.flow || alt.m.sup >= 0.6) && (!b || alt.sc > b.sc + 0.1)) b = alt;
+    }
+    // weak edge (glare, half out of the picture): fine as long as many points agree and still look like the plate
+    const strong = b && b.flow && b.flow.inl.length >= 8 && b.flow.share > 0.6 && b.al > (Math.hypot(b.x - this.c[0], b.y - this.c[1]) > 1 ? 0.3 : 0.42);
+    if (!b || b.m.vis < 0.33 || !(strong ? b.sc >= 0.8 : b.sc >= 0.95 && b.m.sup >= 0.45)) {
+      this.P = A; this.Q = B; return this.lose(t, pred, this.view()); // keep the last good view
+    }
+    return this.take(B, b, t, dt, b.Pq || Pq);
+  };
+  Plate.prototype.take = function (B, b, t, dt, Pq) {
+    const m = b.m, R = (this.r[0] + this.r[1]) / 2;
+    // points give smooth motion, the edge stops slow drift: mix by how clear the edge is
+    const g = b.flow ? Math.max(0, Math.min(0.5, (m.sup - 0.45) * 1.2)) * (m.vis < 0.6 ? 0.5 : 1) : 1;
+    const x = b.x + (m.x - b.x) * g, y = b.y + (m.y - b.y) * g, k = m.sup > 0.6 && m.vis > 0.6 ? 0.15 : 0, lim = (v, r0) => Math.max(r0 * 0.75, Math.min(r0 * 1.3, v));
+    this.r = [lim(this.r[0] + (m.rx - this.r[0]) * k, this.R0[0]), lim(this.r[1] + (m.ry - this.r[1]) * k, this.R0[1])];
+    const nv = [(x - this.c[0]) / dt, (y - this.c[1]) / dt], a = this.lost ? 1 : 0.75; this.v = [this.v[0] * (1 - a) + nv[0] * a, this.v[1] * (1 - a) + nv[1] * a];
+    this.c = [x, y]; this.lt = t; this.lg = this.c; this.lost = 0;
+    const u = b.flow && b.flow.inl.length >= 12 && b.flow.share > 0.6 ? 0.3 : m.sup > 0.55 ? 0.15 : 0; // glare and shade change the look
+    if (u && b.lk && this.look) for (let i = 0; i < PB; i++) if (b.lk[i] === b.lk[i]) this.look[i] = this.look[i] === this.look[i] ? this.look[i] * (1 - u) + b.lk[i] * u : b.lk[i];
+    let pts = b.flow ? b.flow.inl.map(i => Pq[i]) : [];
+    pts = pts.filter(p => ((p[0] - x) / this.r[0]) ** 2 + ((p[1] - y) / this.r[1]) ** 2 < 0.85);
+    if (pts.length < 28) pts = pts.concat(features(B, x, y, this.r[0], this.r[1], pts, 45 - pts.length));
+    this.pts = pts; this.vis = m.vis; this.sup = m.sup;
+    // remember how the plate looked at different heights, to find it again after losing it
+    if (m.sup > 0.65 && m.vis > 0.9 && pts.length >= 15 && this.views.every(k => Math.abs(k.c[1] - y) > R)) { this.views.push(this.view()); if (this.views.length > 6) this.views.splice(1, 1); }
+    return { x, y, q: m.sup >= 0.5 && m.vis >= 0.6 ? 2 : 1, c: Math.min(1, b.sc / 2.2), sc: b.sc, sup: m.sup, vis: m.vis, n: b.flow ? b.flow.inl.length : 0 };
+  };
+  // Look for the plate anywhere in this cut-out. K = an earlier good view {P, pts, c, r}: its picture is
+  // slid over the new one at quarter size, and the best places are confirmed by following its points there.
+  // Without a K-match, circles of the right size are tried.
+  Plate.prototype.relocate = function (B, Ks, pred, dt) {
+    let b = null; const best = j => { if (j && (!b || j.sc > b.sc)) b = j; };
+    for (const K of Ks) for (const [x, y, c] of slide(K, B, 3)) {
+      const Pp = [], Pq = [];
+      for (const p of K.pts) { if (!follow(K.P, B, p[0], p[1], x - K.c[0], y - K.c[1], 2)) continue; const qx = _p[0], qy = _p[1]; if (!follow(B, K.P, qx, qy, p[0] - qx, p[1] - qy, 1) || Math.hypot(_p[0] - p[0], _p[1] - p[1]) > 0.8) continue; Pp.push(p); Pq.push([qx, qy]); }
+      const T = motions(Pp, Pq)[0]; if (!T || T.inl.length < 6 || T.inl.length < K.pts.length * 0.25) continue;
+      const nx = T.A * K.c[0] - T.B * K.c[1] + T.tx, ny = T.B * K.c[0] + T.A * K.c[1] + T.ty; if (Math.hypot(nx - x, ny - y) > this.r[0] * 0.5) continue;
+      const j = this.judge(B, nx, ny, this.r[0], this.r[1], pred, dt, T); if (j) { j.x = nx; j.y = ny; j.Pq = Pq; j.pic = c; j.sc += 0.3 * c; best(j); }
+    }
+    if (!b || b.sc < 1.2) for (const [x, y] of circlesNear(B, this.r[0], this.r[1], 5)) { const j = this.judge(B, x, y, this.r[0], this.r[1], pred, dt, null); if (j) { j.x = x; j.y = y; best(j); } }
+    return b;
+  };
+  Plate.prototype.view = function () { // a copy of the current good view
+    const P = { ox: this.P.ox, oy: this.P.oy, l: this.P.l.map(L => ({ w: L.w, h: L.h, g: L.g.slice(0, L.w * L.h) })) };
+    return { P, pts: this.pts.slice(), c: this.c.slice(), r: this.r.slice() };
+  };
+  Plate.prototype.lose = function (t, pred, K) { this.lost = 1; this.last = K; this.pts = []; return { x: NaN, y: NaN, q: 0, c: 0, px: pred[0], py: pred[1] }; };
+  // the video was taken back: start again from where the plate was locked
+  Plate.prototype.home = function (t) { this.lost = 1; this.last = this.views[0]; this.pts = []; this.v = [0, 0]; this.lg = this.views[0].c.slice(); this.c = this.lg.slice(); this.r = this.R0.slice(); this.lt = this.t = t; this.look = this.look0 && this.look0.slice(); };
+  Plate.prototype.find = function (get, t) {
+    this.lost++; const gone = t - this.lt, R = (this.r[0] + this.r[1]) / 2, d = Math.min(gone, 0.15);
+    const pred = [this.lg[0] + this.v[0] * d * 0.5, this.lg[1] + this.v[1] * d], miss = { x: NaN, y: NaN, q: 0, c: 0, px: pred[0], py: pred[1] };
+    if (gone > 0.5 && this.lost % (gone > 2 ? 10 : 3)) return miss; // out for longer: look now and then, to save battery
+    // a different older view each time, besides the last one
+    const Ks = [this.last]; this.turn = ((this.turn || 0) + 1) % this.views.length; if (this.views[this.turn] !== this.last) Ks.push(this.views[this.turn]);
+    const B = this.cut(get, pred[0], pred[1], R * Math.min(gone > 2 ? 9 : 4.5, 2.4 + gone * 6)), b = this.relocate(B, Ks, pred, Math.min(0.35, gone));
+    if (!b || (!(b.flow && gone > 2) && Math.abs(b.m.x - this.lg[0]) > R * (0.5 + 2 * Math.min(1, gone)))) return miss;
+    if (b.flow ? b.sc < 1.2 || b.m.sup < 0.4 : b.m.sup < 0.7 || b.al < 0.5 || b.sc < 1.3) return miss;
+    if (gone > 0.15) { this.v = [0, 0]; this.c = [b.x, b.y]; }
+    return this.take(B, b, t, Math.max(0.02, gone), b.Pq || []);
+  };
+  // ---------- find the plate by itself ----------
+  // g: grey picture of the whole frame (long side ~640). Circles are searched in size bands (in one wide
+  // search the many small round things outvote a big plate) and each is judged on what makes a bumper
+  // plate: a round edge nearly all the way, even rubber inside it, rings or a hub around the same centre,
+  // and a different look right outside. Of the good ones the biggest is the near plate.
+  // Made for the start of a lift: circles high up in the picture count less.
+  // Returns the candidates, best first: {cx, cy, r, sc, sup, even, edge, hub}. sc >= 0.5 is a safe find.
+  function findPlate(g, w, h, opt) {
+    opt = opt || {}; const mn = Math.min(w, h), P = pyramid(null, g, w, h, 0, 0), out = [];
+    const nz = []; for (let i = 3; i < w * h - 3; i += 97) nz.push(Math.abs(g[i] - g[i + 3])); nz.sort((a, b) => a - b); const noise = nz[nz.length * 0.3 | 0]; // grain of the picture
+    for (let r0 = opt.rMin || mn * 0.07; r0 < mn * 0.36; r0 *= 1.18) { // each band covers 0.88-1.13 x r0
+      const r = r0; let l = 0; while (r / (1 << l) > 26 && l < 2) l++; // search where the plate is ~13-26 px
+      const V = { ox: 0, oy: 0, l: P.l.slice(l) }; if (V.l.length < 2) continue;
+      const q0 = r / (1 << l);
+      for (const [x, y] of circlesNear(V, q0, q0, 12, 1).concat(circlesNear(V, q0, q0, 6, -1))) {
+        const f = 1 << l, W = { ox: 0, oy: 0, l: P.l.slice(Math.max(0, l - 1)) }, e = 1 << Math.max(0, l - 1);
+        const m0 = rim(W, x * f / e, y * f / e, r / e, r / e, 0.25); if (!m0 || m0.sup < 0.5) continue;
+        const m = rim(W, m0.x, m0.y, m0.rx, m0.ry, 0.12) || m0, cx = m.x * e, cy = m.y * e, rx = m.rx * e, ry = m.ry * e;
+        if (m.vis < 0.7 || m.sup < 0.6 || rx / ry > 1.12 || rx / ry < 0.6 || out.some(o => Math.hypot(o.cx - cx, o.cy - cy) < ry * 0.15 && Math.abs(o.r / ry - 1) < 0.1)) continue;
+        const z = r > 80 ? 2 : r > 36 ? 1 : 0, u = 1 / (1 << z), q = plateLook(P.l[z], cx * u, cy * u, rx * u, ry * u, noise * u); if (q.even < 0.2) continue; out.push(Object.assign({ cx, cy, r: ry, rx, sup: m.sup }, q, { sc: m.sup * 0.6 + q.even * 0.7 + q.edge * 0.9 + q.hub * 0.15 - 1.0 - Math.max(0, 0.4 - cy / h) }));
+      }
+    }
+    // near plate = the biggest of the good ones (its own inner rings score well too)
+    for (const o of out) o.rank = o.sc + 0.25 * Math.log(o.r / (mn * 0.12));
+    out.sort((a, b) => b.rank - a.rank);
+    // a ring inside a plate (raised edge, thick rim seen at an angle): the plate around it is meant
+    const a = out[0], b = a && out.filter(o => o.r > a.r * 1.1 && o.r < a.r * 1.5 && Math.hypot(o.cx - a.cx, o.cy - a.cy) < a.r * 0.4 && o.sup >= 0.8 && o.edge > a.edge && o.sc > a.sc - 0.2).sort((p, q) => q.sc - p.sc)[0];
+    if (b) { b.sc = Math.max(b.sc, a.sc); out.splice(out.indexOf(b), 1); out.unshift(b); }
+    return out;
+  }
+  function plateLook(L, cx, cy, rx, ry, noise) {
+    const { g, w, h } = L, N = 48, at = (f, k) => { const x = Math.round(cx + Math.cos(k / N * 6.2832) * rx * f), y = Math.round(cy + Math.sin(k / N * 6.2832) * ry * f); return x < 0 || y < 0 || x >= w || y >= h ? NaN : g[y * w + x]; };
+    // rubber: along each ring the brightness changes little from one spot to the next (glare changes it
+    // slowly; letters and the sleeve are only a small part, so the median counts)
+    let ev = 0, n = 0; const inner = [];
+    for (const f of [0.6, 0.68, 0.76, 0.84, 0.9]) { const v = []; for (let k = 0; k < N; k++) { const q = Math.abs(at(f, k) - at(f, k + 2)); if (q === q) v.push(q); } if (v.length < 12) continue; v.sort((a, b) => a - b); ev += v[v.length * 0.6 | 0]; n++; }
+    const even = n ? Math.exp(-Math.max(0, ev / n - noise) / 9) : 0;
+    // edge: just inside against just outside, per direction
+    let ed = 0, m = 0; for (let k = 0; k < N; k++) { const a = at(0.9, k), b = at(1.1, k); if (a === a && b === b) { ed += Math.min(1, Math.abs(a - b) / 30); m++; } }
+    // hub: something with another brightness in the middle
+    const c = []; for (const f of [0.05, 0.1, 0.16, 0.22]) for (let k = 0; k < N; k += 3) { const q = at(f, k); if (q === q) c.push(q); } for (let k = 0; k < N; k++) { const q = at(0.72, k); if (q === q) inner.push(q); }
+    const med = median(inner); let far = 0; for (const q of c) if (Math.abs(q - med) > 18) far++;
+    return { even, edge: m ? ed / m : 0, hub: Math.min(1, far / (c.length || 1) * 2) };
+  }
+
+  // ---------- both ends of the bar ----------
+  // near = the plate that is tracked, far = the plate on the other end (found at lock-on, may be null).
+  // Both are followed from the moment the bar moves. When the near end goes out of the picture, the bar's
+  // movement is read from the far end: it looks smaller there by the ratio of the plate sizes. A far
+  // "plate" that does not move with the bar is something else and is dropped.
+  // near, far: {p: Plate, k: its px per video px, get}. step returns the near plate's place in video px.
+  function Ends(near, far) { this.n = near; this.f = far; this.c0 = near.p.c.map(v => v / near.k); if (far) { this.f0 = far.p.c.map(v => v / far.k); this.g0 = this.gain = near.p.r[1] / near.k / (far.p.r[1] / far.k); } this.on = false; this.ref = null; this.sure = 0; this.bad = 0; this.nap = 0; if (!far) this.g0 = 1; }
+  Ends.prototype.step = function (t) {
+    if (t < this.n.p.t - 0.05) { this.n.p.home(t); if (this.f) this.f.p.home(t); this.on = false; this.ref = null; this.sure = 0; }
+    const n = this.n, p = n.p, r = p.step(n.get, t), kn = n.k; if (r.q) { r.x /= kn; r.y /= kn; } else { r.px /= kn; r.py /= kn; }
+    const f = this.f; if (!f) return r;
+    const Rf = f.p.r[1] / f.k, want = r.q ? [this.f0[0] + (r.x - this.c0[0]) / this.gain, this.f0[1] + (r.y - this.c0[1]) / this.gain] : null;
+    if (!this.on) { // asleep while the bar rests where it was locked
+      if (want && Math.hypot(r.x - this.c0[0], r.y - this.c0[1]) * kn < p.r[1] * 0.08) return r;
+      this.on = true; f.p.t = t - 0.03;
+    }
+    if (f.p.lost && want) { const q = f.p; q.lg = want.map(v => v * f.k); q.v = [0, 0]; q.lt = t - 0.05; } // look for it where the bar's movement puts it
+    // while the near plate is clearly seen, every third frame of the far one is enough
+    if (this.on && r.q === 2 && r.vis > 0.9 && !f.p.lost && ++this.nap % 3) return r;
+    const s = f.p.step(f.get, t); if (!s.q) return r;
+    s.x /= f.k; s.y /= f.k;
+    if (r.q && r.vis > 0.45) {
+      // moved with the bar? (bars tilt and turn a little, so some difference is fine)
+      const moved = Math.hypot(r.x - this.c0[0], r.y - this.c0[1]) / this.gain, d = Math.hypot(s.x - want[0], s.y - want[1]);
+      if (d > Rf * 0.5 + moved * 0.25) { if (++this.bad > 6) this.f = null; f.p.lost = f.p.lost || 1; f.p.last = f.p.last || f.p.views[0]; return r; }
+      this.bad = 0; if (moved > Rf * 0.6) this.sure++;
+      // the size ratio is only roughly right: the two paths themselves give it better
+      if (r.vis > 0.7 && Math.abs(s.y - this.f0[1]) > Rf) { const g = (r.y - this.c0[1]) / (s.y - this.f0[1]); if (g > this.g0 * 0.75 && g < this.g0 * 1.5) this.gain += (g - this.gain) * 0.2; }
+      this.ref = [r.x, r.y, s.x, s.y]; r.fx = s.x; r.fy = s.y; return r;
+    }
+    if (r.q || !this.ref || this.sure < 3) return r;
+    const a = this.ref, x = a[0] + (s.x - a[2]) * this.gain, y = a[1] + (s.y - a[3]) * this.gain;
+    p.lg = [x * kn, y * kn]; p.lt = Math.max(p.lt, t - 0.1); p.v = f.p.v.map(v => v / f.k * this.gain * kn); // the near plate is looked for there
+    return { x, y, q: 1, c: 0.5, far: true, vis: 0, fx: s.x, fy: s.y };
+  };
+  return { toGray, Plate, Ends, findPlate, measurePlate, findCircles, snapEllipse, Tracker, Session, RW, median, nccAt };
 })();
 if (typeof module !== 'undefined') module.exports = LG;
