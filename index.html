@@ -2455,10 +2455,11 @@ function poseMetrics(r) {
   if (aL) out.torso0 = aL.torso;
   if (aL && aM) out.hipsUp = aM.torso - aL.torso; // + = chest went down / hips came up faster
   // early arm bend: elbows bent before hip contact
-  // (several frames with the elbow and the hand clear of the near plate; side-on the plate hides the hands)
+  // The hands hold the bar right behind the near plate, so with that plate locked they are never seen in the
+  // pull and the model only guesses them (it gave 68-124 degrees for straight arms). Not judged then.
   if (r.hipIdx != null) {
-    const el = []; for (let i = Math.max(0, r.hipIdx - 6); i < r.hipIdx; i++) { const q = S[i], b = ang(i); if (b && b.elb != null && q.q && (lock && lock.nearer || Math.hypot(q.P[4] - q.x, q.P[5] - q.y) > (lock ? lock.R : 0) * 0.9)) el.push(b.elb); }
-    if (armSeen && el.length >= 3) out.elbHip = LG.median(el);
+    const el = []; if (!lock || lock.ref !== 'plate' || lock.nearer) for (let i = Math.max(0, r.hipIdx - 6); i < r.hipIdx; i++) { const b = ang(i); if (b && b.elb != null) el.push(b.elb); }
+    if (armSeen && el.length >= 3) out.elbHip = LG.median(el); else if (armSeen) out.hidden.push('arm bend');
   }
   if (out.catchPos === 'Squat' && /^p/.test(cfg.lift)) out.liftWarn = 'Power lift caught in a full squat';
   if (out.catchPos === 'Power' && /^(clean|snatch)$/.test(cfg.lift)) out.liftWarn = 'Caught high (power position)';
@@ -2490,7 +2491,7 @@ function feedback(m, lift, best, green, amber) {
   const C = [], add = (c, t, w, k) => C.push({ c, t, k, w: w || (c === 'r' ? 3 : c === 'a' ? 2 : 1) });
   const clean = /clean/.test(lift), cm = v => Math.round(v) + ' cm';
   // filmed too much from the front or back: sideways movement in the picture is not the bar's drift
-  const side = !(m.yaw > 25), hidden = (m.hidden || []).concat(side ? [] : [`arm bend and sideways movement (camera ${m.yaw}° from side-on)`]);
+  const side = !(m.yaw > 25), hidden = (m.hidden || []).filter(h => !(m.yaw > 25) || h !== 'arm bend').concat(side ? [] : [`arm bend and sideways movement (camera ${m.yaw}° from side-on)`]);
   if (side && m.dev === m.dev && m.dev != null) {
     if (m.dev > amber) add('r', `Bar drifted ${cm(m.dev)} from its start line. Keep it closer to you all the way up.`, 0, 'dev');
     else if (m.dev > green) add('a', `Bar drifted ${cm(m.dev)}. Aim for under ${green} cm: keep it close at the hips.`, 0, 'dev');

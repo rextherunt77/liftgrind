@@ -120,3 +120,4 @@ Video stays on the phone. Nothing is uploaded.
 ### 0.21.1
 - Automatic find also looks for oval plates (camera turned away), and takes the bigger near plate over the round, small one on the far end when both can be the two ends of one bar (`nearEnd` in core.js: size, height difference and bar length).
 - An oval plate is locked with its own outline, also when tapped. Before, a tap on such a plate could measure a much too big circle, and a tap on the sleeve end locked on the end cap.
+- Arm bend before hip contact is not judged when the near plate is locked: it hides the hands, and the guess gave false warnings.
