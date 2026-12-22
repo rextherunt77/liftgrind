@@ -1,6 +1,6 @@
 // LIFTGrind offline support: the app opens without internet after the first visit.
 // Network first (so a new version shows up at once when online), the saved copy when offline.
-const CACHE = 'liftgrind-0.20.1';
+const CACHE = 'liftgrind-0.21.0';
 const FILES = ['./', './index.html', './trystero.js', './manifest.webmanifest', './icons/icon-192.png', './icons/icon-512.png', './icons/icon-maskable-512.png', './icons/apple-touch-icon-180.png', './icons/liftgrind-icon.svg'];
 self.addEventListener('install', e => { e.waitUntil(caches.open(CACHE).then(c => c.addAll(FILES)).then(() => self.skipWaiting())); });
 self.addEventListener('activate', e => { e.waitUntil(caches.keys().then(ks => Promise.all(ks.filter(k => k !== CACHE).map(k => caches.delete(k)))).then(() => self.clients.claim())); });

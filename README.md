@@ -111,3 +111,8 @@ Video stays on the phone. Nothing is uploaded.
 
 ### 0.20.1
 - Intro tour rewritten for the 0.20 lift screen and the 0.19 tracking (finds the plate by itself, dashed ring, colours, rep line, Analyse, More).
+
+### 0.21.0
+- Picture view fills the screen: title and Close on top, the picture, the numbers in tiles, then Previous / Next. Each part keeps its place. A sideways swipe also changes the picture.
+- Sharp pictures: the large view fetches the frame again from the set's video in full size (`sharpen`), and only uses it when a patch around the bar matches the small picture.
+- On a key moment the results name that moment ("Max height"), not the phase that starts there ("Catch").
