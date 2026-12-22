@@ -1069,6 +1069,15 @@ function lockTrack(cx, cy, Rt, R, floorFromY, ell, ref, plate, yaw, far) {
   if (!sess || !sess.S.length) { sess = new LG.Session(sessCfg()); sess.sid = Date.now().toString(36); }
   if (!rec.on) recStart();
   // the bar axis (plate centre or sleeve tip) sits one plate radius above the floor at rest
+  // A new lock before anything has played, or on another plate (far to the side of where the set began), starts
+  // with its own floor. The old plate's floor was kept before: after going from the near plate to the far one,
+  // every height was about 20 cm too big.
+  const s1 = old && old.ref === 'plate' && ref === 'plate' && sess.S.find(q => q.q);
+  if (s1) {
+    const now = mediaT(), still = sess.S.every(q => Math.abs(q.t - now) < 0.05);
+    if (!sess.reps.length && (still || Math.abs(cx - s1.x) > Math.max(R, old.R) * 1.5)) { const id = sess.sid; sess = new LG.Session(sessCfg()); sess.sid = id; }
+    else if (Math.abs(cx - s1.x) > Math.max(R, old.R) * 1.5) sess.floorY = null;
+  }
   sess.cosYaw = lock.cos; sess.setScale(R * adj, +cfg.plate, floorFromY == null ? cy : floorFromY);
   sess.add(mediaT(), cx, cy, 2, vh);
   setupCheck();
