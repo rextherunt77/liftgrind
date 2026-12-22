@@ -487,11 +487,26 @@ const LG = (() => {
     let dx3 = 0; for (let i = fwdIdx; i <= c; i++) if (S[i].q) dx3 = Math.max(dx3, back(i) - back(fwdIdx));
     let dev = 0, devIdx = a; for (let i = a; i <= c; i++) if (S[i].q) { const d = Math.abs(S[i].x - r.x0) * cm; if (d > dev) { dev = d; devIdx = i; } }
     const type = fwdMax > 1 ? 1 : minBack2 < 1.5 ? 2 : 3;
-    // hip/thigh contact: the bar gets bumped away from the lifter, so forward horizontal speed peaks
-    let hipIdx = pvIdx, hv = -Infinity;
-    for (let i = Math.min(mb, a + ((pvIdx - a) >> 1)); i <= pvIdx; i++) if (S[i].q && dir * S[i].cvx > hv) { hv = dir * S[i].cvx; hipIdx = i; }
+    // Phases from height and vertical speed only: sideways movement is not reliable when the camera is not
+    // side-on. v = speed over neighbouring frames (gaps skipped).
+    const H = g.bodyH || 175, val = i => S[i].q && S[i].cvy === S[i].cvy, V = i => S[i].cvy;
+    const hang = r.h0 > H * 0.33; let fp = a;
+    if (hang) { for (let i = a; i <= pvIdx; i++) if (val(i) && (!val(fp) || S[i].h <= S[fp].h)) fp = i; } // lowest point of the dip
+    else {
+      // end of the first pull: the bar slows for a moment as the knees go back under it, around knee height;
+      // without such a dip: where it passes the knees (~0.31 of body height)
+      let top = -1, dip = -1;
+      for (let i = a; i < pvIdx; i++) if (val(i) && S[i].h > H * 0.2 && S[i].h < H * 0.45) { if (top < 0 || V(i) > V(top)) { if (dip >= 0 && V(i) > V(top) + 0.05) break; top = i; dip = -1; } else if (V(i) < V(top) - 0.03) dip = i; }
+      if (top >= 0 && dip >= 0) fp = top;
+      else { fp = pvIdx; for (let i = a; i < pvIdx; i++) if (val(i) && S[i].h >= H * 0.31) { fp = i; break; } }
+    }
+    // hip/thigh contact: the hardest push of the second pull, bar between lower and upper thigh
+    let hipIdx = null, best = 0;
+    for (let i = fp + 1; i < pvIdx; i++) if (val(i - 1) && val(i + 1) && val(i) && S[i].h > H * 0.36 && S[i].h < H * 0.6) {
+      const acc = (V(i + 1) - V(i - 1)) / (S[i + 1].t - S[i - 1].t); if (acc > best) { best = acc; hipIdx = i; }
+    }
     const out = {
-      dir, peakV: pv, peakVIdx: pvIdx, mbIdx: mb, hipIdx, dx1: mbV, dx2, dx3, type, dev, devIdx,
+      yaw: Math.round(Math.acos(Math.min(1, this.cosYaw || 1)) * 180 / Math.PI), dir, peakV: pv, peakVIdx: pvIdx, mbIdx: mb, fpIdx: fp, hang, hipIdx, dx1: mbV, dx2, dx3, type, dev, devIdx,
       maxDevCol: dev <= g.green ? 'g' : dev <= g.amber ? 'a' : 'r',
       maxH: r.peakOut ? NaN : Math.max(...S.slice(a, c + 1).filter(s => s.q).map(s => s.h)),
       maxEst: !!S[r.maxIdx].est,
@@ -505,7 +520,7 @@ const LG = (() => {
     for (let k = this.reps.length - 1; k >= 0; k--) {
       const r = this.reps[k]; if (i < r.restIdx) continue;
       if (i < r.liftIdx) return 'Set-up';
-      if (i < r.mbIdx) return 'First pull';
+      if (i < r.fpIdx) return r.hang ? 'Dip' : 'First pull';
       if (i < r.peakVIdx) return 'Second pull';
       if (i < r.maxIdx) return 'Turnover';
       if (i <= r.catchIdx) return 'Catch';
