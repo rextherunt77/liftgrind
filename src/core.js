@@ -484,7 +484,7 @@ const LG = (() => {
       const f = -back(i); if (f > fwdMax) { fwdMax = f; fwdIdx = i; }
       dx2 = Math.max(dx2, back(mb) - back(i)); minBack2 = Math.min(minBack2, back(i));
     }
-    let dx3 = 0; for (let i = fwdIdx; i <= c; i++) if (S[i].q) dx3 = Math.max(dx3, back(i) - back(fwdIdx));
+    let dx3 = 0, dx3Idx = c; for (let i = fwdIdx; i <= c; i++) if (S[i].q && back(i) - back(fwdIdx) > dx3) { dx3 = back(i) - back(fwdIdx); dx3Idx = i; }
     let dev = 0, devIdx = a; for (let i = a; i <= c; i++) if (S[i].q) { const d = Math.abs(S[i].x - r.x0) * cm; if (d > dev) { dev = d; devIdx = i; } }
     const type = fwdMax > 1 ? 1 : minBack2 < 1.5 ? 2 : 3;
     // Phases from height and vertical speed only: sideways movement is not reliable when the camera is not
@@ -506,7 +506,7 @@ const LG = (() => {
       const acc = (V(i + 1) - V(i - 1)) / (S[i + 1].t - S[i - 1].t); if (acc > best) { best = acc; hipIdx = i; }
     }
     const out = {
-      yaw: Math.round(Math.acos(Math.min(1, this.cosYaw || 1)) * 180 / Math.PI), dir, peakV: pv, peakVIdx: pvIdx, mbIdx: mb, fpIdx: fp, hang, hipIdx, dx1: mbV, dx2, dx3, type, dev, devIdx,
+      yaw: Math.round(Math.acos(Math.min(1, this.cosYaw || 1)) * 180 / Math.PI), dir, peakV: pv, peakVIdx: pvIdx, mbIdx: mb, fpIdx: fp, hang, hipIdx, dx1: mbV, dx2, dx3, type, dev, devIdx, fwdIdx, dx3Idx,
       maxDevCol: dev <= g.green ? 'g' : dev <= g.amber ? 'a' : 'r',
       maxH: r.peakOut ? NaN : Math.max(...S.slice(a, c + 1).filter(s => s.q).map(s => s.h)),
       maxEst: !!S[r.maxIdx].est,
