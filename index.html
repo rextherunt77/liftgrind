@@ -116,13 +116,17 @@ th{color:var(--mut);font-weight:600}
 #dlg input,#dlg select{font-size:16px;width:100%;background:var(--bg)}
 #dlg .row{display:flex;gap:8px;justify-content:flex-end;margin-top:12px}
 .strip{display:flex;gap:8px;overflow-x:auto;scroll-snap-type:x mandatory;padding:4px 0 8px}
-.strip figure{margin:0;flex:none;width:118px;scroll-snap-align:start;cursor:pointer}
-.strip img{width:118px;height:150px;object-fit:cover;border-radius:10px;display:block;background:#000;border:2px solid transparent}
+.strip figure{margin:0;flex:none;width:168px;scroll-snap-align:start;cursor:pointer}
+.strip img{width:168px;height:224px;object-fit:cover;border-radius:10px;display:block;background:#000;border:2px solid transparent}
 .strip figure.on img{border-color:var(--acc)}
 .strip figcaption{font-size:12px;color:var(--mut);margin-top:3px;line-height:1.25}.strip figcaption b{color:var(--txt);display:block;font-size:13px}
-#lb{position:fixed;inset:0;background:rgba(0,0,0,.92);display:none;flex-direction:column;align-items:center;justify-content:center;gap:8px;padding:12px;z-index:10}
-#lb img{max-width:100%;max-height:78vh;border-radius:10px}#lb p{margin:0;text-align:center;font-size:14px;max-width:560px}
-#lb .row{display:flex;gap:8px}
+/* picture view: title, picture, numbers and navigation each keep their own place; the picture gets the rest */
+#lb{position:fixed;inset:0;background:#0b0d10;display:none;flex-direction:column;z-index:10;padding:env(safe-area-inset-top) 0 env(safe-area-inset-bottom)}
+#lbTop{flex:none;display:flex;align-items:center;gap:10px;padding:6px 8px 6px 12px}#lbTop>div{flex:1}#lbTop b{display:block;font-size:17px;line-height:1.25}#lbTop small{color:var(--mut);font-size:13px;font-variant-numeric:tabular-nums}
+#lbPic{flex:1 1 0;min-height:0;position:relative;touch-action:pan-y pinch-zoom}#lbImg{position:absolute;inset:0;width:100%;height:100%;object-fit:contain}
+#lbNum{flex:none;padding:8px 8px 0}#lbNum .mg{margin:0}#lbNum .mg+.mg{margin-top:6px;grid-template-columns:repeat(3,minmax(0,1fr))}
+#lbNum .mg div{background:var(--card);white-space:nowrap}#lbNum .mg b{font-size:16px}#lbNum i{font-style:normal;font-size:12px;color:var(--mut);margin-left:2px}
+#lbNav{flex:none;display:flex;gap:8px;padding:8px}#lbNav button{flex:1;min-height:52px}
 #rp{position:fixed;inset:0;background:#0b0d10;display:none;flex-direction:column;z-index:11;padding:env(safe-area-inset-top) 0 env(safe-area-inset-bottom)}
 #rp header{padding:8px 10px}
 #rpC{flex:1;width:100%;min-height:0;display:block;touch-action:none}
@@ -152,7 +156,7 @@ th{color:var(--mut);font-weight:600}
 </head>
 <body>
 <header>
-  <div class="logo">LIFT<b>Grind</b> <small id="ver" title="App version">v0.20.1</small></div>
+  <div class="logo">LIFT<b>Grind</b> <small id="ver" title="App version">v0.21.0</small></div>
   <select id="lift" aria-label="Lift">
     <option value="clean">Clean</option><option value="pclean">Power clean</option><option value="hclean">Hang clean</option>
     <option value="snatch">Snatch</option><option value="psnatch">Power snatch</option><option value="hsnatch">Hang snatch</option>
@@ -284,7 +288,7 @@ th{color:var(--mut);font-weight:600}
   <label>Show earlier reps<select id="sOld"><option value="1">Faded</option><option value="0">Hidden</option></select></label>
   <button id="sLc" data-i="share" type="button">LIFTcode: share reps with a coach</button>
   <button id="sTour" data-i="help" type="button">Show intro tour</button>
-  <label>App version (an older one stays until you tap "back to latest")<select id="sVer"><option value="">Latest (v0.20.1)</option></select></label>
+  <label>App version (an older one stays until you tap "back to latest")<select id="sVer"><option value="">Latest (v0.21.0)</option></select></label>
   <small id="sSpd" style="color:var(--mut,#8a95a3)"></small>
   <div class="row"><button id="sCancel" data-i="x">Cancel</button><button class="pri" id="sSave" data-i="check">Save</button></div>
 </div></div>
@@ -301,7 +305,7 @@ th{color:var(--mut);font-weight:600}
 </div></div>
 
 <input type="file" id="file" accept="video/*" class="hide">
-<div id="lb" role="dialog" aria-modal="true"><img id="lbImg" alt=""><p id="lbTxt"></p><div class="row"><button id="lbPrev" data-i="back">Previous</button><button id="lbClose" data-i="x">Close</button><button id="lbNext" data-i="fwd">Next</button></div></div>
+<div id="lb" role="dialog" aria-modal="true" aria-label="Phase picture"><div id="lbTop"><div><b id="lbT"></b><small id="lbS"></small></div><button id="lbClose" class="ic" aria-label="Close" title="Close"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18"/></svg></button></div><div id="lbPic"><img id="lbImg" alt=""></div><div id="lbNum"></div><div id="lbNav"><button id="lbPrev" data-i="back">Previous</button><button id="lbNext" data-i="fwd">Next</button></div></div>
 
 <script src="trystero.js"></script>
 <script>
@@ -2068,7 +2072,7 @@ function events() {
 // ---------- phase pictures (kept in memory only) ----------
 // Frames are buffered small while a rep may be happening; once a rep is detected the
 // key-phase frames are turned into JPEGs with the bar path drawn on, and the rest is freed.
-const SNAP = 400, PRE = 0.8, CAP = 240;
+const SNAP = 400, PRE = 2, CAP = 240;
 let buf = [], pool = [], pendRec = null;
 function grab(i) {
   const st = sess.state, live = st === 'up' || st === 'drop';
@@ -2092,24 +2096,87 @@ function makeSnaps(r) {
   while (buf.length > 1 && buf[0].i < r.catchIdx) pool.push(buf.shift().c);
   pendRec = { rep: r, t: sess.S[r.catchIdx].t };
 }
+// the bar path so far, start line, body and bar position on a phase picture; sc = picture px per video px
+function paintSnap(x, w, h, sc, r, i) {
+  const S = sess.S, map = (px, py) => [px * sc, py * sc], col = COLS[(r.n - 1) % COLS.length], u = Math.max(w, h) / 400, X0 = r.x0 * sc;
+  x.strokeStyle = 'rgba(255,255,255,.7)'; x.setLineDash([5 * u, 5 * u]); x.lineWidth = u; x.beginPath(); x.moveTo(X0, 0); x.lineTo(X0, h); x.stroke(); x.setLineDash([]);
+  x.lineJoin = 'round'; x.strokeStyle = col; x.lineWidth = 2 * u; x.beginPath(); let pen = false;
+  for (let k = r.liftIdx; k <= Math.min(i, S.length - 1); k++) { const s = S[k]; if (!s.q) { pen = false; continue; } const [a, b] = map(s.x, s.y); pen ? x.lineTo(a, b) : x.moveTo(a, b); pen = true; }
+  x.stroke();
+  const s = S[i]; if (!s) return;
+  if (s.P) drawSkel(x, s.P, map, 0.7 * u, s.V);
+  if (s.q) { const [a, b] = map(s.x, s.y); x.fillStyle = col; x.strokeStyle = '#fff'; x.lineWidth = 1.6 * u; x.beginPath(); x.arc(a, b, 5 * u, 0, 7); x.fill(); x.stroke(); }
+}
+// small grey patch around the bar: tells whether a sharp frame shows the same moment
+const SIG = 32;
+function sigOf(src, sc, s) {
+  const c = document.createElement('canvas'); c.width = c.height = SIG; const x = c.getContext('2d', { willReadFrequently: true }), R = (lock ? lock.R : 60) * 1.6 * sc;
+  x.drawImage(src, s.x * sc - R, s.y * sc - R, 2 * R, 2 * R, 0, 0, SIG, SIG);
+  return LG.toGray(x.getImageData(0, 0, SIG, SIG).data, SIG, SIG);
+}
+// the same for a video frame: first made small exactly like the buffered frames, so equal frames give equal patches
+let sigC = null;
+function sigVid(v, s) {
+  const sc = Math.min(1, SNAP / Math.max(vid.videoWidth, vid.videoHeight)); sigC = sigC || document.createElement('canvas');
+  sigC.width = Math.round(vid.videoWidth * sc); sigC.height = Math.round(vid.videoHeight * sc); sigC.getContext('2d').drawImage(v, 0, 0, sigC.width, sigC.height);
+  return sigOf(sigC, sc, s);
+}
+const sigDiff = (a, b) => { let d = 0; for (let k = 0; k < a.length; k++) d += Math.abs(a[k] - b[k]); return d / a.length; };
 function addSnap(r, lab, i, f) {
   if (!f) return;
+  const snap = { lab, i: f.i, n: r.n, url: null, sig: sess.S[f.i] ? sigOf(f.c, f.sc, sess.S[f.i]) : null }; (r.snaps = r.snaps || []).push(snap);
   const c = document.createElement('canvas'); c.width = f.c.width; c.height = f.c.height;
-  const x = c.getContext('2d'); x.drawImage(f.c, 0, 0);
-  const S = sess.S, map = (px, py) => [px * f.sc, py * f.sc], col = COLS[(r.n - 1) % COLS.length];
-  const X0 = map(r.x0, 0)[0];
-  x.strokeStyle = 'rgba(255,255,255,.7)'; x.setLineDash([5, 5]); x.lineWidth = 1; x.beginPath(); x.moveTo(X0, 0); x.lineTo(X0, c.height); x.stroke(); x.setLineDash([]);
-  x.strokeStyle = col; x.lineWidth = 2.5; x.beginPath(); let pen = false;
-  for (let k = r.liftIdx; k <= Math.min(f.i, S.length - 1); k++) { const s = S[k]; if (!s.q) { pen = false; continue; } const [a, b] = map(s.x, s.y); pen ? x.lineTo(a, b) : x.moveTo(a, b); pen = true; }
-  x.stroke();
-  if (S[f.i] && S[f.i].P) drawSkel(x, S[f.i].P, map, 0.7, S[f.i].V);
-  const s = S[f.i]; if (s && s.q) { const [a, b] = map(s.x, s.y); x.fillStyle = col; x.strokeStyle = '#fff'; x.lineWidth = 2; x.beginPath(); x.arc(a, b, 6, 0, 7); x.fill(); x.stroke(); }
-  x.fillStyle = 'rgba(17,20,24,.8)'; x.fillRect(0, 0, c.width, 26); x.fillStyle = '#fff'; x.font = 'bold 15px system-ui'; x.fillText(`Rep ${r.n} · ${lab}`, 8, 18);
-  const snap = { lab, i: f.i, url: null }; (r.snaps = r.snaps || []).push(snap);
+  const x = c.getContext('2d'); x.drawImage(f.c, 0, 0); paintSnap(x, c.width, c.height, f.sc, r, f.i);
   c.toBlob(b => { if (b) { snap.blob = b; snap.url = URL.createObjectURL(b); } if ($('res').style.display === 'block') snapStrip(); }, 'image/jpeg', 0.85);
 }
+// ---------- sharp phase pictures ----------
+// Pictures are kept small during the lift. For the large view the same frame is fetched again from the
+// set's video in full size, one at a time, in a video element of its own. It is only used when it shows
+// the same moment as the small one; otherwise the small one stays.
+const HD = { v: null, url: '', off: 0, cal: false, chain: Promise.resolve() }, HDMAX = 1280, SIGOK = 5, SIGMAX = 8; // grey levels: surely the same moment / the best of the frames around it
+function hdSeek(v, t) {
+  return within(new Promise(res => { v.addEventListener('seeked', () => setTimeout(() => res(true), 30), { once: true }); v.currentTime = Math.max(0, t); }), 4000, false);
+}
+async function hdOpen(url) {
+  if (HD.v && HD.url === url) return HD.v;
+  const v = document.createElement('video'); v.muted = true; v.playsInline = true; v.preload = 'auto'; HD.v = v; HD.url = url; HD.off = 0; HD.cal = false;
+  const ok = await within(new Promise(res => { v.onloadeddata = () => res(true); v.onerror = () => res(false); v.src = url; v.load(); }), 5000, false);
+  if (!ok) { HD.v = null; HD.url = ''; } return ok ? v : null;
+}
+function hdDrop() { if (HD.v) { HD.v.removeAttribute('src'); HD.v.load(); } HD.v = null; HD.url = ''; }
+const sharpen = sn => HD.chain = HD.chain.then(() => sharpen1(sn)).catch(e => console.warn('sharp picture', e));
+async function sharpen1(sn) {
+  const at = lbList.indexOf(sn), gap = Math.abs(at - lbK); if (at < 0 || Math.min(gap, lbList.length - gap) > 1) return; // already moved on to other pictures
+  const S0 = sess, r = sess && sess.reps.find(q => q.n === sn.n), s = sess && sess.S[sn.i];
+  if (sn.hd || sn.tried || !r || !s || !sn.sig) return;
+  const src = recVideo(); for (let k = 0; k < 8 && !src.url; k++) await new Promise(q => setTimeout(q, 250)); // a camera set is still being saved
+  const v = src.url && sess === S0 ? await hdOpen(src.url) : null; if (!v || sess !== S0) return;
+  const t = s.t - src.t0 + 0.005, sc = Math.min(1, HDMAX / Math.max(v.videoWidth, v.videoHeight)), k = v.videoWidth / vid.videoWidth;
+  if (Math.abs(v.videoHeight / vid.videoHeight / k - 1) > 0.02) { sn.tried = true; return; } // the camera was turned or changed
+  const look = async o => await hdSeek(v, t + o) && v.readyState >= 2 ? sigDiff(sn.sig, sigVid(v, s)) : 99;
+  const fast = Math.abs(s.vy) > 0.5, cam = mode === 'cam';
+  let d = await look(HD.off); if (d === 99) { sn.tried = (sn.fails = (sn.fails || 0) + 1) > 1; return; } // too slow now: once more when it is opened again
+  if (d > SIGOK) { await new Promise(q => setTimeout(q, 100)); d = sigDiff(sn.sig, sigVid(v, s)); } // some phones show the new frame a little late
+  // not clearly the same moment: look at the frames beside it. A camera recording's clock starts a little
+  // off; that is measured once, on a frame where the bar moves fast
+  const cal = cam && !HD.cal && fast;
+  if (d > SIGOK || cal) {
+    const o0 = HD.off; let best = [d, o0];
+    for (const o of cal || (cam && !HD.cal) ? [-4, -3, -2, -1, 1, 2, 3, 4, 5, 6] : [1, -1, 2, -2]) {
+      const e = await look(o0 + o / 30); if (sess !== S0) return; if (e < best[0]) best = [e, o0 + o / 30];
+      if (!cam && best[0] <= SIGOK) break;
+    }
+    d = await look(best[1]); if (cam && d <= SIGMAX) { HD.off = best[1]; if (fast) HD.cal = true; }
+  }
+  sn.tried = true; if (d > SIGMAX || sess !== S0) return;
+  const c = document.createElement('canvas'); c.width = Math.round(v.videoWidth * sc); c.height = Math.round(v.videoHeight * sc);
+  const x = c.getContext('2d'); x.drawImage(v, 0, 0, c.width, c.height); paintSnap(x, c.width, c.height, sc * k, r, sn.i);
+  const b = await new Promise(q => c.toBlob(q, 'image/jpeg', 0.88)); if (b && sess === S0) sn.hd = URL.createObjectURL(b);
+}
+const dropUrls = sn => { for (const k of ['url', 'hd']) if (sn[k]) { URL.revokeObjectURL(sn[k]); sn[k] = null; } };
 function freeSnaps() {
-  if (sess) for (const r of sess.reps) for (const s of r.snaps || []) if (s.url) URL.revokeObjectURL(s.url);
+  if (sess) for (const r of sess.reps) for (const s of r.snaps || []) dropUrls(s);
+  hdDrop();
   while (buf.length) pool.push(buf.shift().c); pendRec = null;
 }
 function snapStrip() {
@@ -2132,11 +2199,32 @@ function snapStrip() {
   if (!all.length) el.innerHTML = '<p class="note">No pictures yet.</p>';
 }
 let lbList = [], lbK = 0;
-function openLb(list, k) { lbList = list; lbK = k; showLb(); $('lb').style.display = 'flex'; }
-function showLb() { const sn = lbList[lbK]; $('lbImg').src = sn.url; cur = sn.i; drawRes(); $('lbTxt').innerHTML = $('tip').innerHTML; }
-$('lbClose').onclick = () => { $('lb').style.display = 'none'; snapStrip(); };
-$('lbPrev').onclick = () => { lbK = (lbK - 1 + lbList.length) % lbList.length; showLb(); };
-$('lbNext').onclick = () => { lbK = (lbK + 1) % lbList.length; showLb(); };
+function openLb(list, k) { lbList = list; lbK = k; $('lb').style.display = 'flex'; showLb(); }
+function showLb() {
+  const sn = lbList[lbK], n = lbList.length, r = sess.reps.find(q => q.n === sn.n), S = sess.S, s = S[sn.i];
+  $('lbImg').src = sn.hd || sn.url; $('lbImg').alt = `Rep ${sn.n} ${sn.lab}`; cur = sn.i; drawRes();
+  const dt = s.t - S[r.liftIdx].t; // time from lift-off
+  $('lbT').textContent = `Rep ${sn.n} · ${sn.lab}`; $('lbS').textContent = `${lbK + 1} of ${n} · ${Math.abs(dt).toFixed(2)} s ${dt < 0 ? 'before' : 'after'} lift-off`;
+  const b = s.q ? -r.dir * (s.x - r.x0) * sess.cmX : NaN, cell = (l, v, un) => `<div><small>${l}</small><b>${v}</b>${v === '–' ? '' : `<i>${un}</i>`}</div>`, deg = v => v == null ? '–' : f0(v);
+  let h = `<div class="mg">${cell('Height', s.q ? f0(s.h) : '–', 'cm')}${cell('Vertical', f2(s.cvy), 'm/s')}${cell('Horizontal', f2(s.cvx), 'm/s')}${cell(b !== b || Math.abs(b) < 0.05 ? 'From line' : b > 0 ? 'Toward you' : 'Away from you', b === b ? Math.abs(b).toFixed(1) : '–', 'cm')}</div>`;
+  if (lbList.some(q => S[q.i] && S[q.i].P)) { const a = angS(s, r.dir) || {}; h += `<div class="mg">${cell('Upper arm', deg(a.arm), '°')}${cell('Elbow', deg(a.elb), '°')}${cell('Torso lean', deg(a.torso), '°')}</div>`; }
+  $('lbNum').innerHTML = h;
+  // this picture first, then its neighbours
+  for (const q of new Set([sn, lbList[(lbK + 1) % n], lbList[(lbK - 1 + n) % n]])) if (!q.hd && !q.tried) sharpen(q).then(() => { if (q.hd && lbList[lbK] === q && $('lb').style.display === 'flex') $('lbImg').src = q.hd; });
+}
+function lbStep(d) { lbK = (lbK + d + lbList.length) % lbList.length; showLb(); }
+function lbClose() { $('lb').style.display = 'none'; snapStrip(); }
+$('lbClose').onclick = lbClose; $('lbPrev').onclick = () => lbStep(-1); $('lbNext').onclick = () => lbStep(1);
+{ let x0 = null; // a sideways swipe on the picture also changes it
+  $('lbPic').addEventListener('pointerdown', e => { x0 = e.isPrimary ? e.clientX : null; });
+  $('lbPic').addEventListener('pointerup', e => { if (x0 != null && Math.abs(e.clientX - x0) > 45) lbStep(e.clientX < x0 ? 1 : -1); x0 = null; });
+  $('lbPic').addEventListener('pointercancel', () => { x0 = null; });
+  $('lbImg').draggable = false;
+}
+addEventListener('keydown', e => {
+  if ($('lb').style.display !== 'flex' || !['ArrowLeft', 'ArrowRight', 'Escape'].includes(e.key)) return;
+  e.stopImmediatePropagation(); if (e.key === 'Escape') lbClose(); else lbStep(e.key === 'ArrowLeft' ? -1 : 1);
+}, true);
 
 // ---------- body tracking (MediaPipe Pose Landmarker, as in METGrind) ----------
 // Only the side nearer the camera is kept: shoulder, elbow, wrist, hip, knee, ankle (video px).
@@ -2643,13 +2731,15 @@ function drawPC() {
   if (p) { const [px, py] = map(p.x, p.y); x.fillStyle = '#ff8c00'; x.strokeStyle = '#fff'; x.lineWidth = 2; x.beginPath(); x.arc(px, py, 7, 0, 7); x.fill(); x.stroke(); }
 }
 function repAt(i) { for (let k = sess.reps.length - 1; k >= 0; k--) if (i >= sess.reps[k].restIdx) return sess.reps[k]; return null; }
+// exactly on a key moment: its name (as on the pictures); in between: the phase
+function phaseName(i, r) { const k = r && PH(r).filter(q => q[1] === i).pop(); return k ? k[0].replace('Full extension', 'Full extension, peak speed') : sess.phaseAt(i); }
 function tip() {
   const S = sess.S, s = S[cur]; if (!s) return;
   const r = repAt(cur), t = s.t - S[0].t;
   let side = '–';
   if (s.q && r) { const b = -r.dir * (s.x - r.x0) * sess.cmX; side = `${Math.abs(b).toFixed(1)} cm ${Math.abs(b) < 0.05 ? '' : b > 0 ? 'toward lifter' : 'away from lifter'}`; }
   const pa = angS(s, r ? r.dir : 1);
-  $('tip').innerHTML = `<b>${t.toFixed(2)} s</b> · ${sess.phaseAt(cur)}${r ? ' (rep ' + r.n + ')' : ''}<br>Height ${s.q ? f0(s.h) + ' cm' : 'not tracked'} · Vertical ${f2(s.cvy)} m/s · Horizontal ${f2(s.cvx)} m/s · From start line ${side}` + (pa ? `<br>Upper arm ${pa.arm == null ? 'hidden' : f0(pa.arm) + '° from hanging'} · Elbow ${pa.elb == null ? 'hidden' : f0(pa.elb) + '°'} · Torso ${pa.torso == null ? 'hidden' : f0(pa.torso) + '° from upright'}` : '');
+  $('tip').innerHTML = `<b>${t.toFixed(2)} s</b> · ${phaseName(cur, r)}${r ? ' (rep ' + r.n + ')' : ''}<br>Height ${s.q ? f0(s.h) + ' cm' : 'not tracked'} · Vertical ${f2(s.cvy)} m/s · Horizontal ${f2(s.cvx)} m/s · From start line ${side}` + (pa ? `<br>Upper arm ${pa.arm == null ? 'hidden' : f0(pa.arm) + '°'} · Elbow ${pa.elb == null ? 'hidden' : f0(pa.elb) + '°'} · Torso ${pa.torso == null ? 'hidden' : f0(pa.torso) + '° from upright'}` : '');
 }
 function curMove(e) {
   if (e.type === 'pointermove' && e.pointerType !== 'mouse' && !e.buttons) return;
@@ -2850,7 +2940,7 @@ let verList = null;
 async function loadVersions() {
   if (verList) return;
   try { verList = await (await fetch('v/versions.json', { cache: 'no-store' })).json(); } catch (e) { return; }
-  $('sVer').innerHTML = '<option value="">Latest (v0.20.1)</option>' + verList.map(o => `<option value="${o.v}">${o.v} · ${o.date.slice(5)} · ${o.note.replace(/[<>&"]/g, '').slice(0, 60)}</option>`).join('');
+  $('sVer').innerHTML = '<option value="">Latest (v0.21.0)</option>' + verList.map(o => `<option value="${o.v}">${o.v} · ${o.date.slice(5)} · ${o.note.replace(/[<>&"]/g, '').slice(0, 60)}</option>`).join('');
 }
 function switchVersion() { const v = $('sVer').value; if (!v) return false; localStorage.setItem('liftgrind.ver', v); location.href = 'v/' + v + '/'; return true; }
 $('sLc').onclick = () => { $('dlg').style.display = 'none'; if (!mode) { setMsg('cam', 'Start the camera or open a video first, then share with LIFTcode from Settings.', 'w'); return; } $('lcBtn').onclick(); };
@@ -3148,7 +3238,7 @@ function redoReps() {
   const old = sess, ns = new LG.Session(sessCfg());
   ns.sid = old.sid; ns.cosYaw = old.cosYaw; ns.Rpx = old.Rpx; ns.cm = old.cm; ns.cmX = old.cmX; ns.floorY = old.floorY;
   for (const s of old.S) ns.add(s.t, s.x, s.y, s.q, vid.videoHeight, s.est);
-  for (const r of old.reps) for (const q of r.snaps || []) if (q.url) URL.revokeObjectURL(q.url);
+  for (const r of old.reps) for (const q of r.snaps || []) dropUrls(q);
   while (buf.length) pool.push(buf.shift().c);
   ns.events = []; sess = ns;
   for (const r of sess.reps) Object.assign(r, poseMetrics(r));
@@ -3231,7 +3321,7 @@ $('anaStop').onclick = () => { ANA.stop = true; ANA.run++; ANA.on = false; PL.bu
 // ---------- new version notice ----------
 // Checks version.json (never cached) on start, when the app comes back to the screen, and every 10 min.
 // A newer number shows a bar with Reload: it updates the offline copy and reloads once.
-const APP_VERSION = '0.20.1';
+const APP_VERSION = '0.21.0';
 const newer = (a, b) => { const x = a.split('.').map(Number), y = b.split('.').map(Number); for (let i = 0; i < 3; i++) if ((x[i] || 0) !== (y[i] || 0)) return (x[i] || 0) > (y[i] || 0); return false; };
 let verSeen = '';
 async function checkVersion() {
