@@ -119,7 +119,7 @@ th{color:var(--mut);font-weight:600}
 </head>
 <body>
 <header>
-  <div class="logo">LIFT<b>Grind</b> <small id="ver" title="App version">v0.18.1</small></div>
+  <div class="logo">LIFT<b>Grind</b> <small id="ver" title="App version">v0.19.0</small></div>
   <select id="lift" aria-label="Lift">
     <option value="clean">Clean</option><option value="pclean">Power clean</option><option value="hclean">Hang clean</option>
     <option value="snatch">Snatch</option><option value="psnatch">Power snatch</option><option value="hsnatch">Hang snatch</option>
@@ -239,7 +239,7 @@ th{color:var(--mut);font-weight:600}
   <label>Lifter stands<select id="sFace"><option value="auto">Auto</option><option value="left">Left of bar</option><option value="right">Right of bar</option></select></label>
   <label>Track point<select id="sRef"><option value="plate">Plate centre</option><option value="sleeve">Sleeve end</option><option value="bar">Bar centre (both ends)</option></select></label>
   <label>Find the whole bar by itself (bar centre)<select id="sAutoBar"><option value="1">On: shown for a check, one tap to use</option><option value="0">Off</option></select></label>
-  <label>Auto lock on the bar end (test)<select id="sAuto"><option value="0">Off (tap to lock)</option><option value="1">On (needs body tracking)</option></select></label>
+  <label>Find the plate by itself (plate centre)<select id="sAuto"><option value="1">On: locks when it is sure</option><option value="0">Off (tap to lock)</option></select></label>
   <label>Body analysis (after the bar, when asked)<select id="sPose"><option value="lite">Lite, fast</option><option value="full">Full, more exact</option><option value="off">Never</option></select></label>
   <label>Body tracking while filming or playing<select id="sLiveBody"><option value="0">Off: bar only (best bar tracking)</option><option value="1">On (live skeleton, uses more power)</option></select></label>
   <label>Camera<select id="sCam"><option value="environment">Back</option><option value="user">Front</option></select></label>
@@ -247,7 +247,8 @@ th{color:var(--mut);font-weight:600}
   <label>Show earlier reps<select id="sOld"><option value="1">Faded</option><option value="0">Hidden</option></select></label>
   <button id="sLc" type="button">LIFTcode: share reps with a coach</button>
   <button id="sTour" type="button">Show intro tour</button>
-  <label>App version (an older one stays until you tap "back to latest")<select id="sVer"><option value="">Latest (v0.18.1)</option></select></label>
+  <label>App version (an older one stays until you tap "back to latest")<select id="sVer"><option value="">Latest (v0.19.0)</option></select></label>
+  <small id="sSpd" style="color:var(--mut,#8a95a3)"></small>
   <div class="row"><button id="sCancel">Cancel</button><button class="pri" id="sSave">Save</button></div>
 </div></div>
 
@@ -648,8 +649,9 @@ const LG = (() => {
     this.cmX = this.cm / (this.cosYaw || 1);
     if (this.floorY == null || y + Rpx > this.floorY) this.floorY = y + Rpx;
   };
-  Session.prototype.add = function (t, x, y, q, frameH) {
+  Session.prototype.add = function (t, x, y, q, frameH, est) { // est: position read from the other end of the bar
     const S = this.S, i = S.length, s = { t, x, y, q, h: NaN, vy: NaN, vx: NaN };
+    if (est) s.est = true;
     if (q) s.h = (this.floorY - y) * this.cm;
     S.push(s);
     if (q) {
@@ -762,6 +764,7 @@ const LG = (() => {
       dir, peakV: pv, peakVIdx: pvIdx, mbIdx: mb, hipIdx, dx1: mbV, dx2, dx3, type, dev, devIdx,
       maxDevCol: dev <= g.green ? 'g' : dev <= g.amber ? 'a' : 'r',
       maxH: r.peakOut ? NaN : Math.max(...S.slice(a, c + 1).filter(s => s.q).map(s => s.h)),
+      maxEst: !!S[r.maxIdx].est,
       catchH: r.peakOut ? NaN : S[c].h,
       turnover: r.peakOut ? NaN : S[r.maxIdx].t - S[pvIdx].t,
     };
@@ -781,86 +784,376 @@ const LG = (() => {
     return 'Set-up';
   };
 
-  // ---------- optical flow plate tracker (pyramidal Lucas-Kanade) ----------
-  // Many small corner points on the plate (logo, sleeve, collar, rim) are followed from frame to frame
-  // through an image pyramid, so a fast bar (50+ px per frame) is still found. Each point is checked by
-  // tracking it back again; the plate's move (shift + spin + size) is fitted to the points that agree,
-  // and the plate centre is moved with it. A spinning plate is fine: the fit includes rotation.
+  // ---------- plate tracker: optical flow on the plate, checked against its round edge ----------
+  // Works on a small cut-out around the plate (get(x, y, w, h) returns that part of the frame as grey,
+  // scaled so the plate radius is ~40 px). Each frame:
+  // 1) small corner points on the plate (logo, collar, hub, rings) are followed with pyramidal
+  //    Lucas-Kanade and checked by following them back again,
+  // 2) shift + spin + size are fitted to the points that agree. Points on the wall behind agree with
+  //    each other too, so the runner-up motion and the plain prediction are kept as candidates,
+  // 3) every candidate is judged on the plate's round edge, its look from hub to rim (the same however
+  //    it spins) and how well it continues the movement; the winner's centre is corrected by the edge.
+  // Only the part of the plate that is in the picture is used, so it keeps going while the plate is half
+  // out of the frame, also with its centre outside. When nothing fits, the plate is lost and circles of
+  // the known size are searched around the place it should be.
   let seed = 12345; const rnd = () => ((seed = (seed * 1103515245 + 12345) & 0x7fffffff) / 0x7fffffff);
-  function pyr(g, w, h, L) { const P = [{ g, w, h }]; for (let l = 1; l < L; l++) { const p = P[l - 1], w2 = p.w >> 1, h2 = p.h >> 1, o = new Float32Array(w2 * h2);
-    for (let y = 0; y < h2; y++) for (let x = 0; x < w2; x++) { const i = 2 * y * p.w + 2 * x; o[y * w2 + x] = (p.g[i] + p.g[i + 1] + p.g[i + p.w] + p.g[i + p.w + 1]) * 0.25; } P.push({ g: o, w: w2, h: h2 }); } return P; }
-  function grad(p) { const { g, w, h } = p, gx = new Float32Array(w * h), gy = new Float32Array(w * h);
-    for (let y = 1; y < h - 1; y++) for (let x = 1; x < w - 1; x++) { const i = y * w + x; gx[i] = (g[i + 1] - g[i - 1]) * 0.5; gy[i] = (g[i + w] - g[i - w]) * 0.5; } p.gx = gx; p.gy = gy; }
-  function bilF(a, w, h, x, y) { const x0 = Math.floor(x), y0 = Math.floor(y); if (x0 < 0 || y0 < 0 || x0 >= w - 1 || y0 >= h - 1) return NaN; const fx = x - x0, fy = y - y0, i = y0 * w + x0;
-    return a[i] * (1 - fx) * (1 - fy) + a[i + 1] * fx * (1 - fy) + a[i + w] * (1 - fx) * fy + a[i + w + 1] * fx * fy; }
-  // track points pts (level-0 coords) from pyramid A to B; guess = initial displacement per point
-  function lk(A, B, pts, guess, win = 5, iters = 12) {
-    const L = A.length, out = [];
-    for (let k = 0; k < pts.length; k++) {
-      let [px, py] = pts[k]; let dx = guess ? guess[k][0] / (1 << (L - 1)) : 0, dy = guess ? guess[k][1] / (1 << (L - 1)) : 0, ok = true;
-      for (let l = L - 1; l >= 0; l--) {
-        const a = A[l], b = B[l], s = 1 / (1 << l), x = px * s, y = py * s;
-        let gxx = 0, gxy = 0, gyy = 0; const n = (2 * win + 1) ** 2, IA = new Float32Array(n), GX = new Float32Array(n), GY = new Float32Array(n); let j = 0;
-        for (let v = -win; v <= win; v++) for (let u = -win; u <= win; u++, j++) { const ix = bilF(a.g, a.w, a.h, x + u, y + v), gx = bilF(a.gx, a.w, a.h, x + u, y + v), gy = bilF(a.gy, a.w, a.h, x + u, y + v);
-          if (ix !== ix) { ok = false; break; } IA[j] = ix; GX[j] = gx; GY[j] = gy; gxx += gx * gx; gxy += gx * gy; gyy += gy * gy; }
-        if (!ok) break;
-        const det = gxx * gyy - gxy * gxy; if (det < 1e-3 * n * n) { ok = false; break; }
-        for (let it = 0; it < iters; it++) { let bx = 0, by = 0; j = 0;
-          for (let v = -win; v <= win; v++) for (let u = -win; u <= win; u++, j++) { const ib = bilF(b.g, b.w, b.h, x + u + dx, y + v + dy); if (ib !== ib) { ok = false; break; } const e = IA[j] - ib; bx += e * GX[j]; by += e * GY[j]; }
-          if (!ok) break; const ux = (gyy * bx - gxy * by) / det, uy = (gxx * by - gxy * bx) / det; dx += ux; dy += uy; if (ux * ux + uy * uy < 0.0009) break; }
-        if (!ok) break; if (l > 0) { dx *= 2; dy *= 2; }
+  const LV = 4, WIN = 5, NP = 121, PB = 14, RAYS = 48; // pyramid levels, half window, window pixels, look bins, edge rays
+  const _I = new Float32Array(NP), _GX = new Float32Array(NP), _GY = new Float32Array(NP), _B = new Float32Array(169);
+  const RC = Float32Array.from({ length: RAYS }, (_, k) => Math.cos(k / RAYS * 2 * Math.PI)), RS = Float32Array.from({ length: RAYS }, (_, k) => Math.sin(k / RAYS * 2 * Math.PI));
+
+  function pyramid(P, g, w, h, ox, oy) { // reuses P's buffers
+    P = P || { l: [] }; P.ox = ox; P.oy = oy;
+    for (let l = 0; l < LV; l++) {
+      const W = w >> l, H = h >> l, n = W * H; let L = P.l[l];
+      if (!L) L = P.l[l] = { g: null, w: 0, h: 0 };
+      if (!L.g || L.g.length < n) L.g = new Float32Array(n);
+      L.w = W; L.h = H; const o = L.g;
+      if (l === 0) { o.set(n === g.length ? g : g.subarray(0, n)); continue; }
+      const p = P.l[l - 1], a = p.g, pw = p.w;
+      for (let y = 0, k = 0; y < H; y++) for (let x = 0, i = 2 * y * pw; x < W; x++, i += 2, k++) o[k] = (a[i] + a[i + 1] + a[i + pw] + a[i + pw + 1]) * 0.25;
+    }
+    return P;
+  }
+  // (2r+1)^2 bilinear samples around (x, y); false when it does not fit in the picture
+  function sample(L, x, y, r, out) {
+    const x0 = Math.floor(x) - r, y0 = Math.floor(y) - r, n = 2 * r + 1, w = L.w, g = L.g;
+    if (!(x0 >= 0 && y0 >= 0 && x0 + n < w && y0 + n < L.h)) return false;
+    const fx = x - Math.floor(x), fy = y - Math.floor(y), a = (1 - fx) * (1 - fy), b = fx * (1 - fy), c = (1 - fx) * fy, d = fx * fy;
+    for (let v = 0, k = 0; v < n; v++) for (let u = 0, i = (y0 + v) * w + x0; u < n; u++, i++, k++) out[k] = a * g[i] + b * g[i + 1] + c * g[i + w] + d * g[i + w + 1];
+    return true;
+  }
+  // follow one point (frame coords) from pyramid A to B, first guess (gx, gy); result in _p
+  const _p = [0, 0];
+  function follow(A, B, px, py, gx, gy, top) {
+    let dx = gx / (1 << top), dy = gy / (1 << top), seen = false;
+    for (let l = top; l >= 0; l--) {
+      const s = 1 / (1 << l), a = A.l[l], b = B.l[l], x = (px - A.ox) * s, y = (py - A.oy) * s, qx = (px - B.ox) * s, qy = (py - B.oy) * s;
+      let ok = sample(a, x, y, WIN + 1, _B);
+      if (ok) {
+        let m = 0, gxx = 0, gxy = 0, gyy = 0;
+        for (let v = 0, k = 0; v < 11; v++) for (let u = 0, i = (v + 1) * 13 + 1; u < 11; u++, i++, k++) {
+          const X = (_B[i + 1] - _B[i - 1]) * 0.5, Y = (_B[i + 13] - _B[i - 13]) * 0.5; _I[k] = _B[i]; m += _B[i]; _GX[k] = X; _GY[k] = Y; gxx += X * X; gxy += X * Y; gyy += Y * Y;
+        }
+        m /= NP; const det = gxx * gyy - gxy * gxy;
+        if (det < 15 * NP) { if (l === 0) return false; ok = false; }
+        else for (let it = 0; it < 10; it++) {
+          if (!sample(b, qx + dx, qy + dy, WIN, _B)) { ok = false; break; }
+          let mb = 0; for (let k = 0; k < NP; k++) mb += _B[k]; mb = m - mb / NP; // brightness may change (glare, shade)
+          let bx = 0, by = 0; for (let k = 0; k < NP; k++) { const e = _I[k] - _B[k] - mb; bx += e * _GX[k]; by += e * _GY[k]; }
+          const ux = (gyy * bx - gxy * by) / det, uy = (gxx * by - gxy * bx) / det; dx += ux; dy += uy;
+          if (!(Math.abs(dx) < 60 && Math.abs(dy) < 60)) return false;
+          if (ux * ux + uy * uy < 0.0009) break;
+        }
       }
-      out.push(ok ? [px + dx, py + dy] : null);
+      // near the edge of the picture the coarse levels do not fit: go on with the finer ones
+      if (!ok && l === 0) return false; if (ok) seen = true;
+      if (l > 0) { dx *= 2; dy *= 2; }
+    }
+    _p[0] = px + dx; _p[1] = py + dy; return seen;
+  }
+  // corner points inside the plate, the best one per small cell so they are spread out
+  function features(P, cx, cy, rx, ry, have, max) {
+    const L = P.l[0], g = L.g, w = L.w, h = L.h, X = cx - P.ox, Y = cy - P.oy, cell = Math.max(4, rx * 0.17), C = new Map(), key = (x, y) => Math.floor((x - X) / cell + 50) * 100 + Math.floor((y - Y) / cell + 50);
+    const taken = new Set(have.map(p => key(p[0] - P.ox, p[1] - P.oy)));
+    for (let y = Math.max(7, Math.round(Y - ry)); y < Math.min(h - 7, Y + ry); y += 2) for (let x = Math.max(7, Math.round(X - rx)); x < Math.min(w - 7, X + rx); x += 2) {
+      if (((x - X) / rx) ** 2 + ((y - Y) / ry) ** 2 > 0.77) continue; // 0.88 of the radius: nothing from behind the plate
+      const k = key(x, y); if (taken.has(k)) continue;
+      let a = 0, b = 0, c = 0;
+      for (let v = -2; v <= 2; v++) for (let u = -2, i = (y + v) * w + x - 2; u <= 2; u++, i++) { const dx = g[i + 1] - g[i - 1], dy = g[i + w] - g[i - w]; a += dx * dx; b += dx * dy; c += dy * dy; }
+      const e = (a + c) / 2 - Math.sqrt(((a - c) / 2) ** 2 + b * b), o = C.get(k); if (e > 150 && (!o || e > o[2])) C.set(k, [x + P.ox, y + P.oy, e]);
+    }
+    return [...C.values()].sort((p, q) => q[2] - p[2]).slice(0, max).map(p => [p[0], p[1]]);
+  }
+  // similarity q = s*R*p + t from point pairs: the two best supported motions
+  function motions(P, Q) {
+    const out = []; let idx = P.map((_, i) => i);
+    const solve = I => { let ax = 0, ay = 0, bx = 0, by = 0; const m = I.length; for (const i of I) { ax += P[i][0]; ay += P[i][1]; bx += Q[i][0]; by += Q[i][1]; } ax /= m; ay /= m; bx /= m; by /= m;
+      let a = 0, b = 0, d = 0; for (const i of I) { const x = P[i][0] - ax, y = P[i][1] - ay, u = Q[i][0] - bx, v = Q[i][1] - by; a += x * u + y * v; b += x * v - y * u; d += x * x + y * y; }
+      if (d < 9) return null; const A = a / d, B = b / d, s = Math.hypot(A, B); return s < 0.8 || s > 1.25 ? null : { A, B, tx: bx - (A * ax - B * ay), ty: by - (B * ax + A * ay), s }; };
+    for (let round = 0; round < 2 && idx.length >= 4; round++) {
+      let best = null;
+      for (let it = 0; it < 50; it++) {
+        const i = idx[rnd() * idx.length | 0], j = idx[rnd() * idx.length | 0]; if (i === j) continue; const T = solve([i, j]); if (!T) continue;
+        const inl = idx.filter(k => (T.A * P[k][0] - T.B * P[k][1] + T.tx - Q[k][0]) ** 2 + (T.B * P[k][0] + T.A * P[k][1] + T.ty - Q[k][1]) ** 2 < 1.7);
+        if (!best || inl.length > best.length) best = inl;
+      }
+      if (!best || best.length < 4) break; const T = solve(best); if (!T) break;
+      T.inl = best; T.share = best.length / P.length; out.push(T); const S = new Set(best); idx = idx.filter(k => !S.has(k));
     }
     return out;
   }
-  // good features (min eigenvalue) inside a disc
-  function corners(p, cx, cy, r, max, minD) {
-    const { w, h, gx, gy } = p, C = [];
-    for (let y = Math.max(3, Math.round(cy - r)); y < Math.min(h - 3, cy + r); y++) for (let x = Math.max(3, Math.round(cx - r)); x < Math.min(w - 3, cx + r); x++) {
-      if ((x - cx) ** 2 + (y - cy) ** 2 > r * r) continue; let a = 0, b = 0, c = 0;
-      for (let v = -2; v <= 2; v++) for (let u = -2; u <= 2; u++) { const i = (y + v) * w + x + u; a += gx[i] * gx[i]; b += gx[i] * gy[i]; c += gy[i] * gy[i]; }
-      const e = (a + c) / 2 - Math.sqrt(((a - c) / 2) ** 2 + b * b); C.push([x, y, e]);
+  // Fit the plate's outline near an expected oval: edges along rays, the ones that agree on a small
+  // shift and size change. Returns {x, y, rx, ry, sup (share of visible rays that agree), vis}.
+  function rim(P, cx, cy, rx, ry, wide) {
+    const L = P.l[0], g = L.g, w = L.w, h = L.h, X = cx - P.ox, Y = cy - P.oy, R = (rx + ry) / 2, span = Math.max(4, Math.round(R * (wide || 0.2))), E = [];
+    let vis = 0;
+    for (let k = 0; k < RAYS; k++) {
+      const c = RC[k], s = RS[k], r0 = 1 / Math.hypot(c / rx, s / ry), ex = X + c * r0, ey = Y + s * r0;
+      if (ex < 2 || ey < 2 || ex > w - 4 || ey > h - 4) { E.push(null); continue; } vis++;
+      let d1 = 0, d2 = 0; const e = [], buf = [];
+      for (let j = -span - 2; j <= span + 2; j++) {
+        const x = X + c * (r0 + j), y = Y + s * (r0 + j), x0 = x | 0, y0 = y | 0;
+        if (x < 1 || y < 1 || x0 >= w - 2 || y0 >= h - 2) { buf.push(NaN); continue; }
+        const fx = x - x0, fy = y - y0, i = y0 * w + x0;
+        buf.push((g[i] * (1 - fx) + g[i + 1] * fx) * (1 - fy) + (g[i + w] * (1 - fx) + g[i + w + 1] * fx) * fy);
+      }
+      const n = buf.length; // steepness of brightness along the ray; its peaks are edges
+      for (let j = 2; j < n + 1; j++) {
+        const d = j < n - 2 ? Math.abs(buf[j + 1] - buf[j - 1] + 0.5 * (buf[j + 2] - buf[j - 2])) || 0 : 0;
+        if (d2 > 9 && d2 >= d1 && d2 > d) { const q = d1 - 2 * d2 + d; e.push([j - 1 - span - 2 + (q ? 0.5 * (d1 - d) / q : 0), d2]); }
+        d1 = d2; d2 = d;
+      }
+      E.push(e);
     }
-    C.sort((p, q) => q[2] - p[2]); const th = C.length ? C[0][2] * 0.03 : 0, out = [];
-    for (const q of C) { if (q[2] < th || out.length >= max) break; if (out.every(o => (o[0] - q[0]) ** 2 + (o[1] - q[1]) ** 2 >= minD * minD)) out.push([q[0], q[1]]); }
-    return out;
+    if (vis < RAYS * 0.2) return null;
+    // least squares for shift (dx, dy) and size (sx, sy) with a pull towards "no change"
+    let dx = 0, dy = 0, sx = 0, sy = 0, n = 0;
+    for (let it = 0; it < 5; it++) {
+      const gate = R * [0.2, 0.14, 0.1, 0.07, 0.055][it], M = [[3, 0, 0, 0, 0], [0, 3, 0, 0, 0], [0, 0, 12, 0, 0], [0, 0, 0, 12, 0]]; n = 0;
+      for (let k = 0; k < RAYS; k++) {
+        const e = E[k]; if (!e) continue; const c = RC[k], s = RS[k], q = dx * c + dy * s + sx * c * c + sy * s * s;
+        let b = null, bd = gate; for (const o of e) { const d = Math.abs(o[0] - q) * (o[1] > 25 ? 1 : 1.3); if (d < bd) { bd = d; b = o; } }
+        if (!b) continue; n++; const f = [c, s, c * c, s * s], wt = Math.min(1, b[1] / 30);
+        for (let i = 0; i < 4; i++) { for (let j = 0; j < 4; j++) M[i][j] += wt * f[i] * f[j]; M[i][4] += wt * f[i] * b[0]; }
+      }
+      if (n < 6) return { x: cx, y: cy, rx, ry, sup: n / vis, vis: vis / RAYS };
+      for (let c = 0; c < 4; c++) for (let r = 0; r < 4; r++) if (r !== c) { const f = M[r][c] / M[c][c]; for (let k = c; k < 5; k++) M[r][k] -= f * M[c][k]; }
+      dx = M[0][4] / M[0][0]; dy = M[1][4] / M[1][1]; sx = M[2][4] / M[2][2]; sy = M[3][4] / M[3][3];
+    }
+    return { x: cx + dx, y: cy + dy, rx: rx + sx, ry: ry + sy, sup: n / vis, vis: vis / RAYS };
   }
-  // similarity from point pairs with RANSAC: q = s*R*p + t
-  function simFit(P, Q) {
-    const n = P.length; if (n < 3) return null; let best = null;
-    const solve = (idx) => { let mpx = 0, mpy = 0, mqx = 0, mqy = 0; for (const i of idx) { mpx += P[i][0]; mpy += P[i][1]; mqx += Q[i][0]; mqy += Q[i][1]; } const m = idx.length; mpx /= m; mpy /= m; mqx /= m; mqy /= m;
-      let a = 0, b = 0, d = 0; for (const i of idx) { const x = P[i][0] - mpx, y = P[i][1] - mpy, u = Q[i][0] - mqx, v = Q[i][1] - mqy; a += x * u + y * v; b += x * v - y * u; d += x * x + y * y; }
-      if (d < 1e-6) return null; const A = a / d, B = b / d; return { A, B, tx: mqx - (A * mpx - B * mpy), ty: mqy - (B * mpx + A * mpy) }; };
-    const ap = (T, p) => [T.A * p[0] - T.B * p[1] + T.tx, T.B * p[0] + T.A * p[1] + T.ty];
-    for (let it = 0; it < 60; it++) { const i = rnd() * n | 0; let j = rnd() * n | 0; if (j === i) j = (j + 1) % n; const T = solve([i, j]); if (!T) continue;
-      const inl = []; for (let k = 0; k < n; k++) { const q = ap(T, P[k]); if ((q[0] - Q[k][0]) ** 2 + (q[1] - Q[k][1]) ** 2 < 2.25) inl.push(k); }
-      if (!best || inl.length > best.length) best = inl; }
-    if (!best || best.length < 3) return null; const T = solve(best); T.inl = best; T.ap = ap; return T;
+  // the plate's look: mean brightness in rings from the hub to just outside the rim
+  function look(P, cx, cy, rx, ry) {
+    const L = P.l[0], g = L.g, w = L.w, h = L.h, X = cx - P.ox, Y = cy - P.oy, o = new Float32Array(PB); let seen = 0;
+    for (let b = 0; b < PB; b++) {
+      const f = (b + 0.7) / PB * 1.0; let s = 0, n = 0;
+      for (let k = 0; k < RAYS; k += 2) { const x = Math.round(X + RC[k] * rx * f), y = Math.round(Y + RS[k] * ry * f); if (x < 0 || y < 0 || x >= w || y >= h) continue; s += g[y * w + x]; n++; }
+      if (n >= 4) { o[b] = s / n; seen++; } else o[b] = NaN;
+    }
+    return seen >= 5 ? o : null;
+  }
+  // 0..1: how alike two looks are, brightness level and shape together
+  function alike(a, b) {
+    if (!a || !b) return 0; let d = 0, m = 0, n = 0; for (let i = 0; i < PB; i++) if (a[i] === a[i] && b[i] === b[i]) { m += a[i] - b[i]; n++; } if (n < 5) return 0; m /= n;
+    for (let i = 0; i < PB; i++) if (a[i] === a[i] && b[i] === b[i]) d += Math.abs(a[i] - b[i] - m);
+    return Math.exp(-(d / n) / 18 - Math.abs(m) / 60);
+  }
+  // circles of about the known size: every edge votes for the centres it could belong to
+  // side: 1 = only circles darker inside than outside, -1 = only brighter, 0 = both
+  function circlesNear(P, rx, ry, max, side) {
+    const l = 1, L = P.l[l], g = L.g, w = L.w, h = L.h, R = (rx + ry) / 4, M = Math.ceil(R * 1.0), W = w + 2 * M, H = h + 2 * M, acc = new Float32Array(W * H), out = [];
+    for (let y = 1; y < h - 1; y++) for (let x = 1; x < w - 1; x++) {
+      const i = y * w + x, X = g[i + 1] - g[i - 1], Y = g[i + w] - g[i - w], m = Math.hypot(X, Y); if (m < 14) continue;
+      const v = Math.min(m, 50) / 50 + 0.5;
+      for (const s of side ? [-side] : [-1, 1]) for (let r = R * 0.88; r <= R * 1.13; r += 1) { const a = Math.round(x + s * X / m * r) + M, b = Math.round(y + s * Y / m * r) + M; if (a > 1 && b > 1 && a < W - 2 && b < H - 2) acc[b * W + a] += v; }
+    }
+    const sm = new Float32Array(W * H);
+    for (let y = 1; y < H - 1; y++) for (let x = 1; x < W - 1; x++) { const i = y * W + x; sm[i] = acc[i] * 2 + acc[i - 1] + acc[i + 1] + acc[i - W] + acc[i + W] + acc[i - W - 1] + acc[i - W + 1] + acc[i + W - 1] + acc[i + W + 1]; }
+    for (let q = 0; q < max; q++) {
+      let b = 0, bi = -1; for (let i = 0; i < sm.length; i++) if (sm[i] > b) { b = sm[i]; bi = i; } if (bi < 0) break;
+      const x = bi % W, y = (bi / W) | 0; out.push([(x - M) * 2 + 0.5 + P.ox, (y - M) * 2 + 0.5 + P.oy]);
+      const z = Math.ceil(R * 0.3); for (let yy = Math.max(0, y - z); yy <= Math.min(H - 1, y + z); yy++) sm.fill(0, yy * W + Math.max(0, x - z), yy * W + Math.min(W - 1, x + z) + 1);
+    }
+    return out;
   }
 
-  function Flow() { this.P = null; this.pts = []; this.c = null; this.R = 0; this.vel = [0, 0]; this.ok = false; }
-  Flow.prototype.make = function (g, w, h) { const P = pyr(Float32Array.from(g), w, h, 4); P.forEach(grad); return P; }; // a copy: the caller may reuse its buffer
-  Flow.prototype.init = function (g, w, h, cx, cy, R) {
-    this.P = this.make(g, w, h); this.c = [cx, cy]; this.R = R; this.vel = [0, 0];
-    this.pts = corners(this.P[0], cx, cy, R * 1.05, 80, Math.max(2, R * 0.12)); this.ok = this.pts.length >= 8; return this.ok;
+  // slide the plate's picture from view K over B at quarter size: the best places [x, y, match 0..1]
+  function slide(K, B, max) {
+    const l = 2, A = K.P.l[l], D = B.l[l], R = (K.r[0] + K.r[1]) / 8, cx = (K.c[0] - K.P.ox) / 4 - 0.375, cy = (K.c[1] - K.P.oy) / 4 - 0.375, ix = Math.round(cx), iy = Math.round(cy), rr = Math.floor(R * 0.9), off = [], val = [];
+    for (let y = -rr; y <= rr; y++) for (let x = -rr; x <= rr; x++) if (x * x + y * y <= rr * rr) { const X = ix + x, Y = iy + y; if (X >= 0 && Y >= 0 && X < A.w && Y < A.h) { off.push(x, y); val.push(A.g[Y * A.w + X]); } }
+    const n = val.length, M = Math.round(rr * 0.6), out = []; if (n < 60) return out;
+    for (let y = -M; y < D.h + M; y++) for (let x = -M; x < D.w + M; x++) {
+      let m = 0, a = 0, b = 0, aa = 0, bb = 0, ab = 0;
+      for (let k = 0; k < n; k++) { const X = x + off[2 * k], Y = y + off[2 * k + 1]; if (X < 0 || Y < 0 || X >= D.w || Y >= D.h) continue; const p = val[k], q = D.g[Y * D.w + X]; m++; a += p; b += q; aa += p * p; bb += q * q; ab += p * q; }
+      if (m < n * 0.4) continue; const va = aa - a * a / m, vb = bb - b * b / m; if (va < 1 || vb < 1) continue;
+      const c = (ab - a * b / m) / Math.sqrt(va * vb) - 0.15 * (1 - m / n); if (c > 0.35) out.push([x, y, c]);
+    }
+    out.sort((p, q) => q[2] - p[2]); const res = [];
+    for (const p of out) { if (res.every(q => Math.hypot(q[0] - p[0], q[1] - p[1]) > R * 0.35)) res.push(p); if (res.length >= max) break; }
+    return res.map(p => [(p[0] + cx - ix + 0.375) * 4 + B.ox, (p[1] + cy - iy + 0.375) * 4 + B.oy, p[2]]);
+  }
+
+  function Plate() { this.ok = false; this.P = null; this.Q = null; this.pts = []; this.n = 0; }
+  // get(x, y, w, h) -> grey Float32Array of that part of the frame; W, H = whole frame (work px)
+  Plate.prototype.cut = function (get, cx, cy, half) {
+    const a = 8, W = this.W, H = this.H; let x0 = Math.max(0, Math.floor((cx - half) / a) * a), y0 = Math.max(0, Math.floor((cy - half) / a) * a);
+    const x1 = Math.min(W, Math.ceil((cx + half) / a) * a), y1 = Math.min(H, Math.ceil((cy + half) / a) * a);
+    x0 = Math.min(x0, Math.max(0, x1 - 32)); y0 = Math.min(y0, Math.max(0, y1 - 32)); const w = Math.max(16, x1 - x0), h = Math.max(16, y1 - y0);
+    const P = pyramid(this.Q, get(x0, y0, w, h), w, h, x0, y0); this.Q = this.P; this.P = P; return P;
   };
-  // returns {x, y, q, n}: q 2 = found, 0 = lost (too few points agree, or the plate left the picture)
-  Flow.prototype.step = function (g, w, h) {
-    const B = this.make(g, w, h), A = this.P; this.P = B;
-    if (!this.ok || !A || A[0].w !== w) { this.ok = false; return { x: NaN, y: NaN, q: 0, n: 0 }; }
-    const pts = this.pts, fw = lk(A, B, pts, pts.map(() => this.vel)), bk = lk(B, A, fw.map(p => p || [0, 0]), null), P = [], Q = [];
-    for (let k = 0; k < pts.length; k++) if (fw[k] && bk[k] && Math.hypot(bk[k][0] - pts[k][0], bk[k][1] - pts[k][1]) <= 1) { P.push(pts[k]); Q.push(fw[k]); }
-    const T = simFit(P, Q), sc = T ? Math.hypot(T.A, T.B) : 1;
-    if (!T || T.inl.length < Math.max(5, P.length * 0.4) || sc < 0.8 || sc > 1.25) { this.ok = false; return { x: NaN, y: NaN, q: 0, n: T ? T.inl.length : 0 }; }
-    const nc = T.ap(T, this.c);
-    if (nc[0] < this.R * 0.3 || nc[1] < this.R * 0.3 || nc[0] > w - this.R * 0.3 || nc[1] > h - this.R * 0.3) { this.ok = false; return { x: NaN, y: NaN, q: 0, n: 0 }; }
-    this.vel = [nc[0] - this.c[0], nc[1] - this.c[1]]; this.c = nc; this.R *= sc; this.pts = T.inl.map(k => Q[k]);
-    // top up the points from the plate as it is now
-    if (this.pts.length < 30) for (const p of corners(B[0], nc[0], nc[1], this.R * 1.05, 80, Math.max(2, this.R * 0.12))) if (this.pts.length < 80 && this.pts.every(o => Math.hypot(o[0] - p[0], o[1] - p[1]) > this.R * 0.1)) this.pts.push(p);
-    return { x: nc[0], y: nc[1], q: 2, n: T.inl.length };
+  Plate.prototype.init = function (get, W, H, cx, cy, rx, ry, t) {
+    this.W = W; this.H = H; this.R0 = [rx, ry || rx]; this.c = [cx, cy]; this.r = [rx, ry || rx]; this.v = [0, 0]; this.t = t; this.lost = 0; this.lt = t; this.lg = [cx, cy];
+    const P = this.cut(get, cx, cy, Math.max(...this.r) * 1.7); const m = rim(P, cx, cy, this.r[0], this.r[1]);
+    if (m && m.sup > 0.6 && Math.hypot(m.x - cx, m.y - cy) < rx * 0.12) this.c = [m.x, m.y];
+    this.look = look(P, this.c[0], this.c[1], this.r[0], this.r[1]); this.look0 = this.look && this.look.slice();
+    this.pts = features(P, this.c[0], this.c[1], this.r[0], this.r[1], [], 45); this.ok = true; this.views = [this.view()]; return true;
   };
-  return { toGray, Flow, measurePlate, findCircles, snapEllipse, Tracker, Session, RW, median, nccAt };
+  Plate.prototype.judge = function (P, x, y, rx, ry, pred, dt, flow) {
+    const R = (rx + ry) / 2, m = rim(P, x, y, rx, ry); if (!m) return null;
+    const lk = look(P, m.x, m.y, m.rx, m.ry), al = Math.max(alike(lk, this.look), 0.9 * alike(lk, this.look0));
+    // how far from where it was heading, against what a bar can do in this time (about 15 m/s2)
+    const off = Math.hypot(m.x - pred[0], m.y - pred[1]) / R / (0.25 + 1.5 * dt + 35 * dt * dt);
+    return { m, lk, al, off, flow, sc: m.sup + 0.9 * al + (flow ? 0.6 * Math.min(1, flow.inl.length / 14) * Math.min(1, flow.share * 1.6) : 0) - 0.45 * Math.min(2, off) };
+  };
+  // one new frame at time t. Returns {x, y, q}: 2 = sure, 1 = partly seen or weak, 0 = lost
+  Plate.prototype.step = function (get, t) {
+    const dt = Math.max(0.005, Math.min(0.5, t - this.t)), [rx, ry] = this.r, R = (rx + ry) / 2; this.t = t; this.n++;
+    if (this.lost) return this.find(get, t);
+    const pred = [this.c[0] + this.v[0] * dt, this.c[1] + this.v[1] * dt], A = this.P;
+    const B = this.cut(get, pred[0], pred[1], R * (1.45 + Math.min(1.6, 0.25 + 30 * dt * dt + 0.5 * Math.hypot(this.v[0], this.v[1]) * dt / R)));
+    const gx = pred[0] - this.c[0], gy = pred[1] - this.c[1], Pp = [], Pq = [];
+    for (const p of this.pts) {
+      if (!follow(A, B, p[0], p[1], gx, gy, LV - 1)) continue; const qx = _p[0], qy = _p[1];
+      if (!follow(B, A, qx, qy, p[0] - qx, p[1] - qy, 1) || Math.hypot(_p[0] - p[0], _p[1] - p[1]) > 0.8) continue;
+      Pp.push(p); Pq.push([qx, qy]);
+    }
+    const cs = []; const add = (x, y, f, s) => { const j = this.judge(B, x, y, rx * s, ry * s, pred, dt, f); if (j) { j.x = x; j.y = y; cs.push(j); } };
+    for (const T of motions(Pp, Pq)) add(T.A * this.c[0] - T.B * this.c[1] + T.tx, T.B * this.c[0] + T.A * this.c[1] + T.ty, T, Math.max(0.94, Math.min(1.06, T.s)));
+    if (!cs.length || cs[0].sc < 1.7) add(pred[0], pred[1], null, 1);
+    let b = null; for (const c of cs) if (!b || c.sc > b.sc) b = c;
+    if (!b || b.sc < 1.15 || b.m.sup < 0.4) { // not convincing: look for the circle around here at once
+      const alt = this.relocate(B, [{ P: A, pts: this.pts, c: this.c, r: this.r }], pred, dt); if (alt && (alt.flow || alt.m.sup >= 0.6) && (!b || alt.sc > b.sc + 0.1)) b = alt;
+    }
+    // weak edge (glare, half out of the picture): fine as long as many points agree and still look like the plate
+    const strong = b && b.flow && b.flow.inl.length >= 8 && b.flow.share > 0.6 && b.al > (Math.hypot(b.x - this.c[0], b.y - this.c[1]) > 1 ? 0.3 : 0.42);
+    if (!b || b.m.vis < 0.33 || !(strong ? b.sc >= 0.8 : b.sc >= 0.95 && b.m.sup >= 0.45)) {
+      this.P = A; this.Q = B; return this.lose(t, pred, this.view()); // keep the last good view
+    }
+    return this.take(B, b, t, dt, b.Pq || Pq);
+  };
+  Plate.prototype.take = function (B, b, t, dt, Pq) {
+    const m = b.m, R = (this.r[0] + this.r[1]) / 2;
+    // points give smooth motion, the edge stops slow drift: mix by how clear the edge is
+    const g = b.flow ? Math.max(0, Math.min(0.5, (m.sup - 0.45) * 1.2)) * (m.vis < 0.6 ? 0.5 : 1) : 1;
+    const x = b.x + (m.x - b.x) * g, y = b.y + (m.y - b.y) * g, k = m.sup > 0.6 && m.vis > 0.6 ? 0.15 : 0, lim = (v, r0) => Math.max(r0 * 0.75, Math.min(r0 * 1.3, v));
+    this.r = [lim(this.r[0] + (m.rx - this.r[0]) * k, this.R0[0]), lim(this.r[1] + (m.ry - this.r[1]) * k, this.R0[1])];
+    const nv = [(x - this.c[0]) / dt, (y - this.c[1]) / dt], a = this.lost ? 1 : 0.75; this.v = [this.v[0] * (1 - a) + nv[0] * a, this.v[1] * (1 - a) + nv[1] * a];
+    this.c = [x, y]; this.lt = t; this.lg = this.c; this.lost = 0;
+    const u = b.flow && b.flow.inl.length >= 12 && b.flow.share > 0.6 ? 0.3 : m.sup > 0.55 ? 0.15 : 0; // glare and shade change the look
+    if (u && b.lk && this.look) for (let i = 0; i < PB; i++) if (b.lk[i] === b.lk[i]) this.look[i] = this.look[i] === this.look[i] ? this.look[i] * (1 - u) + b.lk[i] * u : b.lk[i];
+    let pts = b.flow ? b.flow.inl.map(i => Pq[i]) : [];
+    pts = pts.filter(p => ((p[0] - x) / this.r[0]) ** 2 + ((p[1] - y) / this.r[1]) ** 2 < 0.85);
+    if (pts.length < 28) pts = pts.concat(features(B, x, y, this.r[0], this.r[1], pts, 45 - pts.length));
+    this.pts = pts; this.vis = m.vis; this.sup = m.sup;
+    // remember how the plate looked at different heights, to find it again after losing it
+    if (m.sup > 0.65 && m.vis > 0.9 && pts.length >= 15 && this.views.every(k => Math.abs(k.c[1] - y) > R)) { this.views.push(this.view()); if (this.views.length > 6) this.views.splice(1, 1); }
+    return { x, y, q: m.sup >= 0.5 && m.vis >= 0.6 ? 2 : 1, c: Math.min(1, b.sc / 2.2), sc: b.sc, sup: m.sup, vis: m.vis, n: b.flow ? b.flow.inl.length : 0 };
+  };
+  // Look for the plate anywhere in this cut-out. K = an earlier good view {P, pts, c, r}: its picture is
+  // slid over the new one at quarter size, and the best places are confirmed by following its points there.
+  // Without a K-match, circles of the right size are tried.
+  Plate.prototype.relocate = function (B, Ks, pred, dt) {
+    let b = null; const best = j => { if (j && (!b || j.sc > b.sc)) b = j; };
+    for (const K of Ks) for (const [x, y, c] of slide(K, B, 3)) {
+      const Pp = [], Pq = [];
+      for (const p of K.pts) { if (!follow(K.P, B, p[0], p[1], x - K.c[0], y - K.c[1], 2)) continue; const qx = _p[0], qy = _p[1]; if (!follow(B, K.P, qx, qy, p[0] - qx, p[1] - qy, 1) || Math.hypot(_p[0] - p[0], _p[1] - p[1]) > 0.8) continue; Pp.push(p); Pq.push([qx, qy]); }
+      const T = motions(Pp, Pq)[0]; if (!T || T.inl.length < 6 || T.inl.length < K.pts.length * 0.25) continue;
+      const nx = T.A * K.c[0] - T.B * K.c[1] + T.tx, ny = T.B * K.c[0] + T.A * K.c[1] + T.ty; if (Math.hypot(nx - x, ny - y) > this.r[0] * 0.5) continue;
+      const j = this.judge(B, nx, ny, this.r[0], this.r[1], pred, dt, T); if (j) { j.x = nx; j.y = ny; j.Pq = Pq; j.pic = c; j.sc += 0.3 * c; best(j); }
+    }
+    if (!b || b.sc < 1.2) for (const [x, y] of circlesNear(B, this.r[0], this.r[1], 5)) { const j = this.judge(B, x, y, this.r[0], this.r[1], pred, dt, null); if (j) { j.x = x; j.y = y; best(j); } }
+    return b;
+  };
+  Plate.prototype.view = function () { // a copy of the current good view
+    const P = { ox: this.P.ox, oy: this.P.oy, l: this.P.l.map(L => ({ w: L.w, h: L.h, g: L.g.slice(0, L.w * L.h) })) };
+    return { P, pts: this.pts.slice(), c: this.c.slice(), r: this.r.slice() };
+  };
+  Plate.prototype.lose = function (t, pred, K) { this.lost = 1; this.last = K; this.pts = []; return { x: NaN, y: NaN, q: 0, c: 0, px: pred[0], py: pred[1] }; };
+  // the video was taken back: start again from where the plate was locked
+  Plate.prototype.home = function (t) { this.lost = 1; this.last = this.views[0]; this.pts = []; this.v = [0, 0]; this.lg = this.views[0].c.slice(); this.c = this.lg.slice(); this.r = this.R0.slice(); this.lt = this.t = t; this.look = this.look0 && this.look0.slice(); };
+  Plate.prototype.find = function (get, t) {
+    this.lost++; const gone = t - this.lt, R = (this.r[0] + this.r[1]) / 2, d = Math.min(gone, 0.15);
+    const pred = [this.lg[0] + this.v[0] * d * 0.5, this.lg[1] + this.v[1] * d], miss = { x: NaN, y: NaN, q: 0, c: 0, px: pred[0], py: pred[1] };
+    if (gone > 0.5 && this.lost % (gone > 2 ? 10 : 3)) return miss; // out for longer: look now and then, to save battery
+    // a different older view each time, besides the last one
+    const Ks = [this.last]; this.turn = ((this.turn || 0) + 1) % this.views.length; if (this.views[this.turn] !== this.last) Ks.push(this.views[this.turn]);
+    const B = this.cut(get, pred[0], pred[1], R * Math.min(gone > 2 ? 9 : 4.5, 2.4 + gone * 6)), b = this.relocate(B, Ks, pred, Math.min(0.35, gone));
+    if (!b || (!(b.flow && gone > 2) && Math.abs(b.m.x - this.lg[0]) > R * (0.5 + 2 * Math.min(1, gone)))) return miss;
+    if (b.flow ? b.sc < 1.2 || b.m.sup < 0.4 : b.m.sup < 0.7 || b.al < 0.5 || b.sc < 1.3) return miss;
+    if (gone > 0.15) { this.v = [0, 0]; this.c = [b.x, b.y]; }
+    return this.take(B, b, t, Math.max(0.02, gone), b.Pq || []);
+  };
+  // ---------- find the plate by itself ----------
+  // g: grey picture of the whole frame (long side ~640). Circles are searched in size bands (in one wide
+  // search the many small round things outvote a big plate) and each is judged on what makes a bumper
+  // plate: a round edge nearly all the way, even rubber inside it, rings or a hub around the same centre,
+  // and a different look right outside. Of the good ones the biggest is the near plate.
+  // Made for the start of a lift: circles high up in the picture count less.
+  // Returns the candidates, best first: {cx, cy, r, sc, sup, even, edge, hub}. sc >= 0.5 is a safe find.
+  function findPlate(g, w, h, opt) {
+    opt = opt || {}; const mn = Math.min(w, h), P = pyramid(null, g, w, h, 0, 0), out = [];
+    const nz = []; for (let i = 3; i < w * h - 3; i += 97) nz.push(Math.abs(g[i] - g[i + 3])); nz.sort((a, b) => a - b); const noise = nz[nz.length * 0.3 | 0]; // grain of the picture
+    for (let r0 = opt.rMin || mn * 0.07; r0 < mn * 0.36; r0 *= 1.18) { // each band covers 0.88-1.13 x r0
+      const r = r0; let l = 0; while (r / (1 << l) > 26 && l < 2) l++; // search where the plate is ~13-26 px
+      const V = { ox: 0, oy: 0, l: P.l.slice(l) }; if (V.l.length < 2) continue;
+      const q0 = r / (1 << l);
+      for (const [x, y] of circlesNear(V, q0, q0, 12, 1).concat(circlesNear(V, q0, q0, 6, -1))) {
+        const f = 1 << l, W = { ox: 0, oy: 0, l: P.l.slice(Math.max(0, l - 1)) }, e = 1 << Math.max(0, l - 1);
+        const m0 = rim(W, x * f / e, y * f / e, r / e, r / e, 0.25); if (!m0 || m0.sup < 0.5) continue;
+        const m = rim(W, m0.x, m0.y, m0.rx, m0.ry, 0.12) || m0, cx = m.x * e, cy = m.y * e, rx = m.rx * e, ry = m.ry * e;
+        if (m.vis < 0.7 || m.sup < 0.6 || rx / ry > 1.12 || rx / ry < 0.6 || out.some(o => Math.hypot(o.cx - cx, o.cy - cy) < ry * 0.15 && Math.abs(o.r / ry - 1) < 0.1)) continue;
+        const z = r > 80 ? 2 : r > 36 ? 1 : 0, u = 1 / (1 << z), q = plateLook(P.l[z], cx * u, cy * u, rx * u, ry * u, noise * u); if (q.even < 0.2) continue; out.push(Object.assign({ cx, cy, r: ry, rx, sup: m.sup }, q, { sc: m.sup * 0.6 + q.even * 0.7 + q.edge * 0.9 + q.hub * 0.15 - 1.0 - Math.max(0, 0.4 - cy / h) }));
+      }
+    }
+    // near plate = the biggest of the good ones (its own inner rings score well too)
+    for (const o of out) o.rank = o.sc + 0.25 * Math.log(o.r / (mn * 0.12));
+    out.sort((a, b) => b.rank - a.rank);
+    // a ring inside a plate (raised edge, thick rim seen at an angle): the plate around it is meant
+    const a = out[0], b = a && out.filter(o => o.r > a.r * 1.1 && o.r < a.r * 1.5 && Math.hypot(o.cx - a.cx, o.cy - a.cy) < a.r * 0.4 && o.sup >= 0.8 && o.edge > a.edge && o.sc > a.sc - 0.2).sort((p, q) => q.sc - p.sc)[0];
+    if (b) { b.sc = Math.max(b.sc, a.sc); out.splice(out.indexOf(b), 1); out.unshift(b); }
+    return out;
+  }
+  function plateLook(L, cx, cy, rx, ry, noise) {
+    const { g, w, h } = L, N = 48, at = (f, k) => { const x = Math.round(cx + Math.cos(k / N * 6.2832) * rx * f), y = Math.round(cy + Math.sin(k / N * 6.2832) * ry * f); return x < 0 || y < 0 || x >= w || y >= h ? NaN : g[y * w + x]; };
+    // rubber: along each ring the brightness changes little from one spot to the next (glare changes it
+    // slowly; letters and the sleeve are only a small part, so the median counts)
+    let ev = 0, n = 0; const inner = [];
+    for (const f of [0.6, 0.68, 0.76, 0.84, 0.9]) { const v = []; for (let k = 0; k < N; k++) { const q = Math.abs(at(f, k) - at(f, k + 2)); if (q === q) v.push(q); } if (v.length < 12) continue; v.sort((a, b) => a - b); ev += v[v.length * 0.6 | 0]; n++; }
+    const even = n ? Math.exp(-Math.max(0, ev / n - noise) / 9) : 0;
+    // edge: just inside against just outside, per direction
+    let ed = 0, m = 0; for (let k = 0; k < N; k++) { const a = at(0.9, k), b = at(1.1, k); if (a === a && b === b) { ed += Math.min(1, Math.abs(a - b) / 30); m++; } }
+    // hub: something with another brightness in the middle
+    const c = []; for (const f of [0.05, 0.1, 0.16, 0.22]) for (let k = 0; k < N; k += 3) { const q = at(f, k); if (q === q) c.push(q); } for (let k = 0; k < N; k++) { const q = at(0.72, k); if (q === q) inner.push(q); }
+    const med = median(inner); let far = 0; for (const q of c) if (Math.abs(q - med) > 18) far++;
+    return { even, edge: m ? ed / m : 0, hub: Math.min(1, far / (c.length || 1) * 2) };
+  }
+
+  // ---------- both ends of the bar ----------
+  // near = the plate that is tracked, far = the plate on the other end (found at lock-on, may be null).
+  // Both are followed from the moment the bar moves. When the near end goes out of the picture, the bar's
+  // movement is read from the far end: it looks smaller there by the ratio of the plate sizes. A far
+  // "plate" that does not move with the bar is something else and is dropped.
+  // near, far: {p: Plate, k: its px per video px, get}. step returns the near plate's place in video px.
+  function Ends(near, far) { this.n = near; this.f = far; this.c0 = near.p.c.map(v => v / near.k); if (far) { this.f0 = far.p.c.map(v => v / far.k); this.g0 = this.gain = near.p.r[1] / near.k / (far.p.r[1] / far.k); } this.on = false; this.ref = null; this.sure = 0; this.bad = 0; this.nap = 0; if (!far) this.g0 = 1; }
+  Ends.prototype.step = function (t) {
+    if (t < this.n.p.t - 0.05) { this.n.p.home(t); if (this.f) this.f.p.home(t); this.on = false; this.ref = null; this.sure = 0; }
+    const n = this.n, p = n.p, r = p.step(n.get, t), kn = n.k; if (r.q) { r.x /= kn; r.y /= kn; } else { r.px /= kn; r.py /= kn; }
+    const f = this.f; if (!f) return r;
+    const Rf = f.p.r[1] / f.k, want = r.q ? [this.f0[0] + (r.x - this.c0[0]) / this.gain, this.f0[1] + (r.y - this.c0[1]) / this.gain] : null;
+    if (!this.on) { // asleep while the bar rests where it was locked
+      if (want && Math.hypot(r.x - this.c0[0], r.y - this.c0[1]) * kn < p.r[1] * 0.08) return r;
+      this.on = true; f.p.t = t - 0.03;
+    }
+    if (f.p.lost && want) { const q = f.p; q.lg = want.map(v => v * f.k); q.v = [0, 0]; q.lt = t - 0.05; } // look for it where the bar's movement puts it
+    // while the near plate is clearly seen, every third frame of the far one is enough
+    if (this.on && r.q === 2 && r.vis > 0.9 && !f.p.lost && ++this.nap % 3) return r;
+    const s = f.p.step(f.get, t); if (!s.q) return r;
+    s.x /= f.k; s.y /= f.k;
+    if (r.q && r.vis > 0.45) {
+      // moved with the bar? (bars tilt and turn a little, so some difference is fine)
+      const moved = Math.hypot(r.x - this.c0[0], r.y - this.c0[1]) / this.gain, d = Math.hypot(s.x - want[0], s.y - want[1]);
+      if (d > Rf * 0.5 + moved * 0.25) { if (++this.bad > 6) this.f = null; f.p.lost = f.p.lost || 1; f.p.last = f.p.last || f.p.views[0]; return r; }
+      this.bad = 0; if (moved > Rf * 0.6) this.sure++;
+      // the size ratio is only roughly right: the two paths themselves give it better
+      if (r.vis > 0.7 && Math.abs(s.y - this.f0[1]) > Rf) { const g = (r.y - this.c0[1]) / (s.y - this.f0[1]); if (g > this.g0 * 0.75 && g < this.g0 * 1.5) this.gain += (g - this.gain) * 0.2; }
+      this.ref = [r.x, r.y, s.x, s.y]; r.fx = s.x; r.fy = s.y; return r;
+    }
+    if (r.q || !this.ref || this.sure < 3) return r;
+    const a = this.ref, x = a[0] + (s.x - a[2]) * this.gain, y = a[1] + (s.y - a[3]) * this.gain;
+    p.lg = [x * kn, y * kn]; p.lt = Math.max(p.lt, t - 0.1); p.v = f.p.v.map(v => v / f.k * this.gain * kn); // the near plate is looked for there
+    return { x, y, q: 1, c: 0.5, far: true, vis: 0, fx: s.x, fy: s.y };
+  };
+  return { toGray, Plate, Ends, findPlate, measurePlate, findCircles, snapEllipse, Tracker, Session, RW, median, nccAt };
 })();
 if (typeof module !== 'undefined') module.exports = LG;
 
@@ -871,9 +1164,13 @@ const $ = id => document.getElementById(id);
 const vid = $('vid'), ov = $('ov'), stage = $('stage');
 const COLS = ['#ff8c00', '#3fb6ff', '#3ccf7a', '#ffc53d', '#ff6b9a', '#b388ff'];
 const LIFTS = { clean: 'Clean', pclean: 'Power clean', hclean: 'Hang clean', snatch: 'Snatch', psnatch: 'Power snatch', hsnatch: 'Hang snatch' };
-const DEF = { plate: 450, height: '', green: 5, amber: 10, face: 'auto', rate: 1, old: 1, lift: 'clean', cam: 'environment', name: '', ref: 'plate', pose: 'lite', autoLock: '0', autoBar: '1', liveBody: '0', bar: '20' };
+const DEF = { plate: 450, height: '', green: 5, amber: 10, face: 'auto', rate: 1, old: 1, lift: 'clean', cam: 'environment', name: '', ref: 'plate', pose: 'lite', autoLock: '1', autoBar: '1', liveBody: '0', bar: '20' };
 let cfg = Object.assign({}, DEF);
 try { Object.assign(cfg, JSON.parse(localStorage.getItem('liftgrind.v1') || '{}')); if (!localStorage.getItem('liftgrind.rt1')) { cfg.rate = 1; localStorage.setItem('liftgrind.rt1', '1'); localStorage.setItem('liftgrind.v1', JSON.stringify(cfg)); } } catch (e) {} // 0.18: videos play at normal speed
+// 0.19: finding the plate works without the body model now, so it is on. Older versions saved these three as
+// numbers, which switched them off without telling.
+try { if (!localStorage.getItem('liftgrind.af1')) { if (typeof cfg.liveBody === 'number') cfg.liveBody = '0'; cfg.autoLock = '1'; localStorage.setItem('liftgrind.af1', '1'); localStorage.setItem('liftgrind.v1', JSON.stringify(cfg)); } } catch (e) {}
+cfg.autoBar = String(cfg.autoBar); cfg.autoLock = String(cfg.autoLock); cfg.liveBody = String(cfg.liveBody);
 const save = () => { try { localStorage.setItem('liftgrind.v1', JSON.stringify(cfg)); } catch (e) {} };
 $('lift').value = cfg.lift;
 $('lift').onchange = e => { cfg.lift = e.target.value; save(); if (sess) sess.cfg = sessCfg(); };
@@ -882,10 +1179,9 @@ $('lift').onchange = e => { cfg.lift = e.target.value; save(); if (sess) sess.cf
 let mode = null;            // 'cam' | 'file'
 let stream = null, tracker = null, sess = null, lock = null; // lock: {R, k, ww, wh, adj}
 let work = document.createElement('canvas'), wctx = work.getContext('2d', { willReadFrequently: true });
-let workP = document.createElement('canvas'), wpctx = workP.getContext('2d', { willReadFrequently: true }), grayP = null, ptrk = null;
-// optical flow tracker (plate mode): its own picture, sized so the plate is ~40 px across the radius
-let workF = document.createElement('canvas'), wfctx = workF.getContext('2d', { willReadFrequently: true }), grayF = null, flow = null;
-const FL = { kf: 1, n: 0 };
+// plate tracker: follows the near plate, and the far one as a helper. Each works on a cut-out around its
+// plate, scaled so the plate radius is ~40 px
+let ends = null;
 let meas = document.createElement('canvas'), mctx = meas.getContext('2d', { willReadFrequently: true });
 let gray = null, lastT = -1, cardTimer = 0, tilt = null, msgs = {};
 const sessCfg = () => ({ face: cfg.face, green: +cfg.green, amber: +cfg.amber, hang: /^h/.test(cfg.lift), bodyH: +cfg.height || 175 });
@@ -936,9 +1232,9 @@ $('file').onchange = e => {
   if (stream) { stream.getTracks().forEach(t => t.stop()); stream = null; }
   // a new video is a new scene: drop any lock, leave the results screen, free the old file
   if (vid.src && vid.src.startsWith('blob:')) URL.revokeObjectURL(vid.src);
-  tracker = null; lock = null; ptrk = null; scaleTap = null; $('adjBtn').classList.add('hide'); $('adj').classList.add('hide');
+  tracker = null; lock = null; ends = null; scaleTap = null; $('adjBtn').classList.add('hide'); $('adj').classList.add('hide');
   $('res').style.display = 'none'; $('live').classList.remove('hide'); $('liveBtn').classList.remove('hide');
-  mode = 'file'; vid.srcObject = null; $('flipBtn').classList.add('hide'); vid.src = URL.createObjectURL(f); vid.loop = false;
+  AUTO.seen = null; mode = 'file'; vid.srcObject = null; $('flipBtn').classList.add('hide'); vid.src = URL.createObjectURL(f); vid.loop = false;
   vid.onloadeddata = () => { vid.pause(); vid.currentTime = 0.001; if (cfg.ref === 'bar' && cfg.autoBar !== '0') { setMsg('ring', 'Looking for the bar…'); vid.addEventListener('seeked', async () => { for (let i = 0; i < 60 && cfg.pose !== 'off' && cfg.liveBody === '1' && !PL.lm; i++) await new Promise(r => setTimeout(r, 250)); if (!tracker && !BT.on && !scaleTap && vid.paused) autoBar(); }, { once: true }); } };
   ready();
   ['anaBtn', 'fStart', 'playBtn', 'fBack', 'fFwd', 'spdBtn'].forEach(id => $(id).classList.remove('hide')); spdTxt();
@@ -988,66 +1284,32 @@ function vrect() {
 const cmPx = () => sess ? sess.cm : 0;
 
 
-// ---------- auto lock ----------
-// Uses the body model to know where to look and how big the plate should be: with the bar at rest,
-// the plate centre is near the hands (or a plate radius above the feet), and a 45 cm plate is about
-// half the length of the lifter's leg (thigh + shin). Circle candidates there are measured like a tap,
-// and the same plate has to be found twice in a row before it locks. A tap always overrides.
-const AUTO = { last: 0, prev: null, busy: false, hits: 0 };
+// ---------- find the plate by itself ----------
+// LG.findPlate looks for the round edge, the even rubber and the hub of a plate; no body model needed.
+// A video is looked at once, on the frame it stands on. With the camera the same plate has to be found
+// three times in a row, standing still, before it locks. When it is not sure it only shows a dashed ring
+// to tap. A tap always overrides.
+const AUTO = { last: 0, prev: null, busy: false, hits: 0, seen: null };
 function autoTick() {
-  if (cfg.autoLock !== '1' || RING.on || BT.on || !mode || tracker || scaleTap || !vid.videoWidth || AUTO.busy) return;
-  if (!PL.lm) { if (cfg.pose === 'off') setMsg('auto', null); else loadPose(); return; }
+  if (cfg.autoLock !== '1' || cfg.ref !== 'plate' || RING.on || BT.on || !mode || tracker || scaleTap || !vid.videoWidth || vid.readyState < 2 || vid.seeking || AUTO.busy || ANA.on) return;
   if ($('res').style.display === 'block' || $('tour').style.display === 'flex') return;
-  const now = performance.now(); if (now - AUTO.last < 1000) return; AUTO.last = now;
-  AUTO.busy = true;
-  autoFind().catch(e => console.warn('auto lock', e)).finally(() => { AUTO.busy = false; });
+  if (mode === 'file') { const key = vid.currentSrc + vid.currentTime.toFixed(2); if (!vid.paused || AUTO.seen === key) return; AUTO.seen = key; }
+  else { const now = performance.now(); if (now - AUTO.last < 700) return; AUTO.last = now; }
+  try { autoFind(); } catch (e) { console.warn('auto find', e); }
 }
-async function autoFind() {
-  const vw = vid.videoWidth, vh = vid.videoHeight;
-  if (PL.busy) return; PL.busy = true; PL.ts += 1;
-  let pr; try { pr = await PL.lm.detect(PL.ts); } finally { PL.busy = false; }
-  if (tracker || scaleTap) return; // the user tapped meanwhile
-  const L = pr && pr.L;
-  if (!L) { AUTO.prev = null; setMsg('auto', 'Looking for the lifter and the bar… (or tap the bar end)'); return; }
-  const vis = sd => SIDE[sd].reduce((a, i) => a + (L[i].visibility || 0), 0);
-  const ids = SIDE[vis(0) >= vis(1) ? 0 : 1], P = ids.map(i => [L[i].x * vw, L[i].y * vh]);
-  const [, , wr, hip, kn, an] = P, d = (a, b) => Math.hypot(a[0] - b[0], a[1] - b[1]);
-  const leg = d(hip, kn) + d(kn, an); if (leg < 20) return;
-  // plate radius / leg length: 22.5 cm over ~45 % of body height for thigh+shin; editable plate size
-  const H = +cfg.height || 175, rExp = (+cfg.plate / 20) / (0.5 * H) * leg;
-  const yHand = wr[1], yFloor = an[1] - rExp;
-  // the near plate is closer to the camera than the lifter, so it can look up to ~3x bigger when filmed from close
-  const roi = { x0: wr[0] - 4 * rExp, x1: wr[0] + 4 * rExp, y0: Math.min(yHand, yFloor) - 1.5 * rExp, y1: Math.max(yHand, an[1]) + 1.5 * rExp };
-  const ms = Math.min(1, 640 / Math.max(vw, vh));
-  meas.width = Math.round(vw * ms); meas.height = Math.round(vh * ms);
-  mctx.drawImage(vid, 0, 0, meas.width, meas.height);
-  const g = LG.toGray(mctx.getImageData(0, 0, meas.width, meas.height).data, meas.width, meas.height);
-  const k = 3, w2 = Math.floor(meas.width / k), h2 = Math.floor(meas.height / k), g2 = new Float32Array(w2 * h2);
-  for (let y = 0; y < h2; y++) for (let x = 0; x < w2; x++) { let t = 0; for (let dy = 0; dy < k; dy++) for (let dx = 0; dx < k; dx++) t += g[(y * k + dy) * meas.width + x * k + dx]; g2[y * w2 + x] = t / (k * k); }
-  const sc = ms / k;
-  // candidates inside the search area, best rim coverage first (bigger circles slightly preferred)
-  const cs = LG.findCircles(g2, w2, h2, { rMin: Math.max(3, rExp * 0.7 * sc), rMax: rExp * 3.2 * sc, roi: { x0: roi.x0 * sc, x1: roi.x1 * sc, y0: roi.y0 * sc, y1: roi.y1 * sc } });
-  cs.sort((a, b) => b.cov * Math.sqrt(b.r) - a.cov * Math.sqrt(a.r));
-  const cands = cs.slice(0, 6).map(c => [c.cx / sc, c.cy / sc, c.r / sc]);
-  let best = null;
-  for (const [x, y, rc] of cands) {
-    // measured like a tap, but kept near the size the circle search found
-    const m = LG.measurePlate(g, meas.width, meas.height, x * ms, y * ms, { rMin: rc * 0.75 * ms, rMax: rc * 1.3 * ms }); if (!m) continue;
-    const r = m.r / ms, cx = m.cx / ms, cy = m.cy / ms;
-    // must agree with the circle search (a wrong lock is worse than asking for a tap)
-    if (Math.hypot(cx - x, cy - y) > rc * 0.3 || Math.abs(r / rc - 1) > 0.25) continue;
-    if (r < rExp * 0.7 || r > rExp * 3.2 || m.support < 0.5 || cx < roi.x0 || cx > roi.x1 || cy < roi.y0 || cy > roi.y1) continue;
-    const score = m.support + 0.15 * Math.log(r / rExp); // the near plate is the biggest round thing there
-    if (!best || score > best.score) best = { x: cx, y: cy, r, score };
-  }
-  if (!best) { AUTO.prev = null; AUTO.hits = 0; setMsg('auto', 'Looking for the bar end… (or tap it)'); return; }
-  const same = AUTO.prev && Math.hypot(best.x - AUTO.prev.x, best.y - AUTO.prev.y) < best.r * 0.25 && Math.abs(best.r / AUTO.prev.r - 1) < 0.2;
-  AUTO.hits = same ? AUTO.hits + 1 : 1; AUTO.prev = best;
-  AUTO.cand = best; draw();
-  if (AUTO.hits < 3) { setMsg('auto', 'Bar end found, checking…'); return; }
-  AUTO.prev = null; AUTO.hits = 0; AUTO.cand = null; setMsg('auto', null);
-  doLock(best.x, best.y, best.r);
-  if (tracker) setMsg('aim', 'Locked on automatically. Tap the bar end if the crosshair is not on it.' + (mode === 'file' ? ' Then press Analyse (every frame, most accurate) or Play.' : ''));
+function autoFind() {
+  const vw = vid.videoWidth, vh = vid.videoHeight, ms = Math.min(1, 640 / Math.max(vw, vh));
+  meas.width = Math.round(vw * ms); meas.height = Math.round(vh * ms); mctx.drawImage(vid, 0, 0, meas.width, meas.height);
+  const c = LG.findPlate(LG.toGray(mctx.getImageData(0, 0, meas.width, meas.height).data, meas.width, meas.height), meas.width, meas.height)[0];
+  if (!c || c.sc < 0.35) { AUTO.prev = AUTO.cand = null; AUTO.hits = 0; setMsg('auto', mode === 'file' ? null : 'Looking for the plate… (or tap the bar end)'); draw(); return; }
+  const b = { x: c.cx / ms, y: c.cy / ms, r: c.r / ms }, p = AUTO.prev, safe = c.sc >= 0.5;
+  const same = p && Math.hypot(b.x - p.x, b.y - p.y) < b.r * 0.12 && Math.abs(b.r / p.r - 1) < 0.12;
+  AUTO.hits = safe ? (same ? AUTO.hits + 1 : 1) : 0; AUTO.prev = AUTO.cand = b;
+  if (!safe) { setMsg('auto', 'Is the dashed ring on the plate? Tap its centre to lock on.'); draw(); return; }
+  if (mode !== 'file' && AUTO.hits < 3) { setMsg('auto', 'Plate found, checking…'); draw(); return; }
+  AUTO.prev = AUTO.cand = null; AUTO.hits = 0; setMsg('auto', null);
+  doLock(b.x, b.y, b.r);
+  if (tracker) setMsg('aim', 'Plate found and locked. If the crosshair is not on the bar end, tap the right place.' + (mode === 'file' ? ' Then press Play or Analyse.' : ''), 'g');
 }
 setInterval(autoTick, 250);
 
@@ -1064,7 +1326,6 @@ const AIM = {
   bar: 'Bar centre: press the ring button to find the bar (or lay it by hand), or tap the near plate, then the far plate.'
 };
 const BAR = { cand: null };
-let ftrk = null;
 function barTap(x, y, rHint) {
   if (!scaleTap) {
     const p = measureAt(x, y, rHint);
@@ -1080,10 +1341,9 @@ function barTap(x, y, rHint) {
   lockBar(n, f);
 }
 function lockBar(n, f) {
-  lockTrack(n.cx, n.cy, n.Rt || n.R, n.R, n.cy, n.ell, 'bar', null, n.yaw);
+  lockTrack(n.cx, n.cy, n.Rt || n.R, n.R, n.cy, n.ell, 'bar', null, n.yaw, f);
   if (!tracker) return;
-  const k = lock.k; ftrk = new LG.Tracker();
-  if (!ftrk.lock(gray, work.width, work.height, f.cx * k, f.cy * k, Math.max(5, f.R * k))) ftrk = null;
+  const ftrk = ends.f;
   lock.boff = [f.cx - n.cx, f.cy - n.cy]; lock.Rf = f.R;
   // the bar centre is halfway in depth: its size scale is the harmonic mean of the two plate sizes
   lock.Rs = 2 / (1 / n.R + 1 / f.R);
@@ -1092,7 +1352,7 @@ function lockBar(n, f) {
   const gapMm = Math.abs(lock.boff[0]) * (+cfg.plate / 2) / lock.Rs, L = BAR_L[cfg.bar] || 1380;
   const yb = Math.asin(Math.min(1, gapMm / L)) * 180 / Math.PI;
   if (ftrk && yb < 75) { lock.yaw = yb; lock.cos = Math.cos(yb * Math.PI / 180); sess.cosYaw = lock.cos; }
-  lock.tilt0 = Math.atan2(lock.boff[1], lock.boff[0]) * 180 / Math.PI; lock.far = [f.cx, f.cy];
+  lock.far0 = [f.cx, f.cy]; lock.far = [f.cx, f.cy]; lock.tilt = 0;
   const mx = n.cx + lock.boff[0] / 2, my = n.cy + lock.boff[1] / 2;
   sess.setScale(lock.Rs * lock.adj, +cfg.plate, my);
   const s0 = sess.S[sess.S.length - 1]; if (s0) { s0.x = mx; s0.y = my; }
@@ -1136,22 +1396,22 @@ function findFar(n, side0, all) {
   } catch (e) { return null; }
 }
 // per frame: near end r (work px) -> bar centre; keeps the far end and the bar tilt
-function barStep(r, fk) {
-  const k = lock.k; let rf = ftrk ? ftrk.step(gray, work.width, work.height, fk) : { q: 0 };
-  if (r.q && rf.q) {
-    const o = [(rf.x - r.x) / k, (rf.y - r.y) / k];
-    // the bar has a fixed length: ignore a far-end jump that changes it a lot
-    // (and a bar end cannot swing round): length within 12 %, direction within 8 degrees
+function barStep(r) {
+  const k = lock.k, far = r.q && r.fx != null;
+  if (far) {
+    const o = [r.fx - r.x / k, r.fy - r.y / k];
+    // the far plate is already checked to move with the bar; a low camera makes the gap and the angle in
+    // the picture change a lot on the way up, so only clearly impossible jumps are left out
     const lr = Math.hypot(o[0], o[1]) / Math.hypot(lock.boff[0], lock.boff[1]);
     let da = Math.abs(Math.atan2(o[1], o[0]) - Math.atan2(lock.boff[1], lock.boff[0])) * 180 / Math.PI; if (da > 180) da = 360 - da;
-    if (Math.abs(lr - 1) < 0.12 && da < 8 && rf.c >= 0.5) lock.boff = [lock.boff[0] * 0.85 + o[0] * 0.15, lock.boff[1] * 0.85 + o[1] * 0.15];
-    else rf = { q: 0 };
+    if (lr > 0.7 && lr < 1.4 && da < 25) lock.boff = [lock.boff[0] * 0.5 + o[0] * 0.5, lock.boff[1] * 0.5 + o[1] * 0.5];
   }
-  if (r.q && !rf.q && ftrk) { ftrk.pos = [r.x + lock.boff[0] * k, r.y + lock.boff[1] * k]; ftrk.vel = tracker.vel.slice(); if (ftrk.lostN > 5) ftrk.lostN = 5; }
-  if (!r.q && rf.q) { r = { x: rf.x - lock.boff[0] * k, y: rf.y - lock.boff[1] * k, q: 1, c: rf.c }; tracker.pos = [r.x, r.y]; tracker.vel = ftrk.vel.slice(); if (tracker.lostN > 5) tracker.lostN = 5; }
-  lock.far = rf.q || r.q ? [r.x / k + lock.boff[0], r.y / k + lock.boff[1]] : null; lock.near = r.q ? [r.x / k, r.y / k] : null;
-  lock.tilt = Math.atan2(lock.boff[1], lock.boff[0]) * 180 / Math.PI - lock.tilt0;
-  return r.q ? { x: r.x + lock.boff[0] * k / 2, y: r.y + lock.boff[1] * k / 2, q: rf.q ? r.q : 1, c: r.c } : r;
+  lock.far = r.q ? [r.x / k + lock.boff[0], r.y / k + lock.boff[1]] : null; lock.near = r.q ? [r.x / k, r.y / k] : null;
+  if (r.q) { // tilt = the angle now against the angle a level bar would show at this place in the picture
+    const e = ends, dx = r.x / k - e.c0[0], dy = r.y / k - e.c0[1], f0 = lock.far0, lx = f0[0] + dx / e.g0 - r.x / k, ly = f0[1] + dy / e.g0 - r.y / k;
+    let d = (Math.atan2(lock.boff[1], lock.boff[0]) - Math.atan2(ly, lx)) * 180 / Math.PI; lock.tilt = d > 180 ? d - 360 : d < -180 ? d + 360 : d;
+  }
+  return r.q ? { x: r.x + lock.boff[0] * k / 2, y: r.y + lock.boff[1] * k / 2, q: far || !ends.on ? r.q : 1, c: r.c, far: r.far } : r;
 }
 
 // ---------- ring tool ----------
@@ -1163,7 +1423,7 @@ function ringOpen() {
   if (!mode || !vid.videoWidth) return;
   if (mode === 'file' && !vid.paused) vid.pause();
   const vw = vid.videoWidth, vh = vid.videoHeight;
-  if (tracker && lock) { const p = ptrk && lock.off ? [ptrk.pos[0] / lock.kp, ptrk.pos[1] / lock.kp] : [tracker.pos[0] / lock.k, tracker.pos[1] / lock.k]; const R = (lock.ref === 'sleeve' ? lock.R : lock.R * lock.adj); Object.assign(RING, { cx: p[0], cy: p[1], rx: R / (lock.ell || 1), ry: R, ang: 0 }); }
+  if (tracker && lock) { const p = lock.ref !== 'plate' && ends ? ends.n.p.c.map(v => v / ends.n.k) : [tracker.pos[0] / lock.k, tracker.pos[1] / lock.k]; const R = (lock.ref === 'sleeve' ? lock.R : lock.R * lock.adj); Object.assign(RING, { cx: p[0], cy: p[1], rx: R / (lock.ell || 1), ry: R, ang: 0 }); }
   else if (scaleTap) Object.assign(RING, { cx: scaleTap.cx, cy: scaleTap.cy, rx: scaleTap.R, ry: scaleTap.R, ang: 0 });
   else { const r = Math.min(vw, vh) * 0.15; Object.assign(RING, { cx: vw / 2, cy: vh * 0.62, rx: r, ry: r, ang: 0 }); }
   RING.on = true; RING.ptrs.clear(); setMsg('aim', null);
@@ -1533,41 +1793,36 @@ function doLock(x, y, rHint) {
   lockTrack(p.cx, p.cy, p.Rt || p.R, p.R, p.cy, p.ell, 'plate', null, p.yaw);
 }
 function workGray() { wctx.drawImage(vid, 0, 0, work.width, work.height); gray = LG.toGray(wctx.getImageData(0, 0, work.width, work.height).data, work.width, work.height, gray); }
-function flowGray() {
-  wfctx.drawImage(vid, 0, 0, workF.width, workF.height);
-  return (grayF = LG.toGray(wfctx.getImageData(0, 0, workF.width, workF.height).data, workF.width, workF.height, grayF));
+// Copying the picture out of the video is the slowest step, so both ways are timed on the first frames.
+const CUT = { best: -1, n: 0, ms: [[], []] };
+// one plate for the tracker: p = {cx, cy, rx, ry} in video px. get() copies only the asked part of the
+// frame, which is much less work for the phone than copying all of it
+function plateOf(p, t) {
+  const k = Math.min(1, 40 / Math.max(p.rx, p.ry)); let g = null;
+  // one canvas kept in main memory, one on the graphics chip: which is faster depends on the phone
+  const cs = [true, false].map(f => { const c = document.createElement('canvas'); c.width = c.height = 192; return { c, x: c.getContext('2d', { willReadFrequently: f }) }; });
+  const get = (x, y, w, h) => {
+    const m = CUT.best >= 0 ? CUT.best : CUT.n % 2, { c, x: x2 } = cs[m], t0 = performance.now();
+    if (c.width < w || c.height < h) { c.width = Math.max(w, c.width); c.height = Math.max(h, c.height); }
+    x2.drawImage(vid, x / k, y / k, w / k, h / k, 0, 0, w, h);
+    const d = x2.getImageData(0, 0, w, h).data;
+    if (CUT.best < 0) { CUT.ms[m].push(performance.now() - t0); if (++CUT.n >= 24) { const a = CUT.ms.map(v => LG.median(v.slice(3))); CUT.best = a[1] < a[0] * 0.8 ? 1 : 0; } }
+    if (!g || g.length < w * h) g = new Float32Array(w * h);
+    return LG.toGray(d, w, h, g.subarray(0, w * h));
+  };
+  const T = new LG.Plate(); T.init(get, Math.floor(vid.videoWidth * k), Math.floor(vid.videoHeight * k), p.cx * k, p.cy * k, p.rx * k, p.ry * k, t);
+  return { p: T, k, get };
 }
-function flowInit(cx, cy, R) {
-  if (cx == null) { flow = null; return; }
-  const vw = vid.videoWidth, vh = vid.videoHeight; FL.kf = Math.min(1, 40 / R);
-  workF.width = Math.max(8, Math.round(vw * FL.kf)); workF.height = Math.max(8, Math.round(vh * FL.kf));
-  flow = new LG.Flow(); flow.init(flowGray(), workF.width, workF.height, cx * FL.kf, cy * FL.kf, R * FL.kf); FL.n = 0;
-}
-// put the flow tracker back on (x, y) in video px, on the picture of this frame
-function flowAt(x, y) { if (flow && grayF) flow.init(grayF, workF.width, workF.height, x * FL.kf, y * FL.kf, lock.Rt * FL.kf); }
-// one frame in plate mode: optical flow first (fast, copes with fast bars and a spinning plate);
-// the picture tracker takes over when the flow loses the plate and hands it back once it is sure.
-function trackStep(fk) {
-  const k = lock.k;
-  if (!flow) return tracker.step(gray, work.width, work.height, fk);
-  const gF = flowGray(), w = workF.width, h = workF.height, kf = FL.kf;
-  const f = flow.ok ? flow.step(gF, w, h) : (flow.step(gF, w, h), null);
-  if (f && f.q) {
-    // every 8th frame: if the round plate edge is clear right there, take its centre (no slow drift)
-    if (++FL.n % 8 === 0) {
-      const m = LG.measurePlate(gF, w, h, f.x, f.y, { rMin: flow.R * 0.85, rMax: flow.R * 1.15 });
-      if (m && m.support >= 0.7 && Math.hypot(m.cx - f.x, m.cy - f.y) < flow.R * 0.45) { flow.c = [m.cx, m.cy]; f.x = m.cx; f.y = m.cy; }
-    }
-    const x = f.x / kf * k, y = f.y / kf * k;
-    tracker.vel = [flow.vel[0] / kf * k, flow.vel[1] / kf * k]; tracker.pos = [x, y]; tracker.lastGood = [x, y]; tracker.lostN = 0;
-    return { x, y, q: 2, c: 0.9 };
-  }
-  if (f) workGray(); // the flow was running, so onFrame did not make the picture tracker's image
-  const r = tracker.step(gray, work.width, work.height, fk);
-  if (r.q === 2 && r.c >= 0.6) flow.init(gF, w, h, r.x / k * kf, r.y / k * kf, lock.Rt * kf);
+// near = the plate that is tracked, far = the other end of the bar or null
+function endsInit(near, far) { const t = mediaT(); ends = new LG.Ends(plateOf(near, t), far ? plateOf(far, t) : null); }
+// one frame; the result is in the picture tracker's px like the sleeve tip
+function trackStep(t) {
+  const r = ends.step(t), p = ends.n.p, k = lock.k;
+  if (r.q) { r.x *= k; r.y *= k; }
+  if (lock.ref !== 'sleeve') { tracker.sc = (p.r[0] + p.r[1]) / (p.R0[0] + p.R0[1]); if (r.q) { tracker.pos = [r.x, r.y]; tracker.lostN = 0; } else tracker.lostN++; }
   return r;
 }
-function lockTrack(cx, cy, Rt, R, floorFromY, ell, ref, plate, yaw) {
+function lockTrack(cx, cy, Rt, R, floorFromY, ell, ref, plate, yaw, far) {
   const vw = vid.videoWidth, vh = vid.videoHeight, k = Math.min(1, LG.RW / Rt);
   work.width = Math.max(8, Math.round(vw * k)); work.height = Math.max(8, Math.round(vh * k));
   wctx.drawImage(vid, 0, 0, work.width, work.height);
@@ -1576,16 +1831,16 @@ function lockTrack(cx, cy, Rt, R, floorFromY, ell, ref, plate, yaw) {
   if (!tracker.lock(gray, work.width, work.height, cx * k, cy * k, Rt * k)) { setMsg('aim', 'Too close to the edge of the frame. Move the phone so the bar end is well inside the picture.', 'b'); tracker = null; return; }
   const adj = lock && lock.ref === ref ? lock.adj : 1, old = lock;
   yaw = yaw || 0;
-  flowInit(ref === 'plate' ? cx : null, cy, Rt);
   lock = { R, Rt, k, adj, ell, ref, yaw, cos: Math.cos(yaw * Math.PI / 180), nud: [0, 0] };
-  // sleeve end: the plate is tracked too (big and robust); the tip is searched next to it
-  if (ref !== 'sleeve') ptrk = null;
-  else if (plate) {
-    const kp = Math.min(1, LG.RW / R); workP.width = Math.max(8, Math.round(vw * kp)); workP.height = Math.max(8, Math.round(vh * kp));
-    wpctx.drawImage(vid, 0, 0, workP.width, workP.height); grayP = LG.toGray(wpctx.getImageData(0, 0, workP.width, workP.height).data, workP.width, workP.height, grayP);
-    ptrk = new LG.Tracker(); if (!ptrk.lock(grayP, workP.width, workP.height, plate.cx * kp, plate.cy * kp, R * kp)) ptrk = null;
-    lock.kp = kp; lock.off = ptrk ? [cx - plate.cx, cy - plate.cy] : null;
-  } else if (ptrk && old) { lock.kp = old.kp; lock.off = [cx - ptrk.pos[0] / old.kp, cy - ptrk.pos[1] / old.kp]; }
+  if (ref === 'sleeve') { // the plate is tracked too (big and robust); the tip is searched next to it
+    if (plate) { endsInit({ cx: plate.cx, cy: plate.cy, rx: plate.Rt || R, ry: R }, null); lock.off = [cx - plate.cx, cy - plate.cy]; }
+    else if (ends && old && old.ref === 'sleeve') lock.off = [cx - ends.n.p.c[0] / ends.n.k, cy - ends.n.p.c[1] / ends.n.k];
+    else ends = null;
+  } else {
+    // the other end of the bar helps when this one goes out of the picture; without it nothing changes
+    const n = { cx, cy, R }, f = far || (ref === 'plate' ? findFar(n) : null);
+    endsInit({ cx, cy, rx: Rt, ry: R }, f && { cx: f.cx, cy: f.cy, rx: f.R * Math.min(1, Rt / R), ry: f.R });
+  }
   if (!sess || !sess.S.length) { sess = new LG.Session(sessCfg()); sess.sid = Date.now().toString(36); }
   if (!rec.on) recStart();
   // the bar axis (plate centre or sleeve tip) sits one plate radius above the floor at rest
@@ -1608,7 +1863,7 @@ function refIcon() {
   $('refBtn').setAttribute('aria-label', sl ? 'Track point: sleeve end. Tap for plate centre.' : 'Track point: plate centre. Tap for sleeve end.');
 }
 $('refBtn').onclick = () => {
-  cfg.ref = cfg.ref === 'plate' ? 'sleeve' : cfg.ref === 'sleeve' ? 'bar' : 'plate'; save(); refIcon(); scaleTap = null; BAR.cand = null; ftrk = null;
+  cfg.ref = cfg.ref === 'plate' ? 'sleeve' : cfg.ref === 'sleeve' ? 'bar' : 'plate'; save(); refIcon(); scaleTap = null; BAR.cand = null;
   if (tracker) { tracker = null; lock = null; $('adjBtn').classList.add('hide'); $('adj').classList.add('hide'); resetSet(true); }
   setMsg('aim', AIM[cfg.ref] || AIM.plate);
   draw();
@@ -1659,14 +1914,10 @@ function loop() {
   else requestAnimationFrame(() => { const t = mediaT(); if (t !== lastT) onFrame(t); loop(); });
 }
 const FR = { dt: 0 }; // typical time between frames (s)
+const SPD = { ms: 0, fps: 0 }; // measured on this phone, shown in Settings
 function onFrame(t, force) {
   if (ANA.on && !force) return; // whole-video analysis drives the frames itself
   if (t === lastT) return;
-  // test video: if this phone can't keep up, play slower so no frames are skipped
-  if (mode === 'file' && !vid.paused && tracker && lastT > 0 && t - lastT > 0.06 && t > lastT) {
-    onFrame.miss = (onFrame.miss || 0) + 1;
-    // (no automatic slow-down any more: the flow tracker copes with skipped frames, so the path is drawn in real time)
-  }
   lastT = t;
   const fileOk = force || mode !== 'file' || ((!vid.paused || stepNext) && t > anaT + 0.001);
   stepNext = false;
@@ -1676,33 +1927,32 @@ function onFrame(t, force) {
     const lt = sess.S.length ? sess.S[sess.S.length - 1].t : null, dtt = lt != null ? t - lt : 0;
     if (dtt > 0 && dtt < 0.5) FR.dt = FR.dt ? Math.min(FR.dt * 1.02, Math.max(FR.dt * 0.98, Math.min(FR.dt, dtt) * 0.1 + FR.dt * 0.9)) : dtt;
     const fk = dtt > 0 && FR.dt ? dtt / FR.dt : 1;
-    // the picture tracker's small image is only made when it is needed (the flow tracker has its own)
-    if (!(flow && flow.ok && lock.ref === 'plate' && !(ptrk && lock.off))) workGray();
+    const p0 = performance.now(); if (dtt > 0 && dtt < 0.5 && !vid.paused) SPD.fps = SPD.fps ? SPD.fps * 0.95 + 0.05 / dtt : 1 / dtt;
+    // the picture tracker's small image is only made when it is needed (the plate tracker makes its own)
+    if (!ends || lock.ref === 'sleeve') workGray();
     const k = lock.k; let r;
-    if (ptrk && lock.off) {
-      wpctx.drawImage(vid, 0, 0, workP.width, workP.height);
-      grayP = LG.toGray(wpctx.getImageData(0, 0, workP.width, workP.height).data, workP.width, workP.height, grayP);
-      const rp = ptrk.step(grayP, workP.width, workP.height, fk);
+    if (lock.ref === 'sleeve' && ends && lock.off) {
+      const rp = trackStep(t);
       if (rp.q) {
-        const px = rp.x / lock.kp + lock.off[0], py = rp.y / lock.kp + lock.off[1];
+        const px = rp.x / k + lock.off[0], py = rp.y / k + lock.off[1];
         tracker.pos = [px * k, py * k]; tracker.vel = [0, 0]; tracker.lostN = 0;
         const rt = tracker.step(gray, work.width, work.height, fk);
         if (rt.q && rt.c >= 0.5 && Math.hypot(rt.x / k - px, rt.y / k - py) < lock.Rt * 0.8) {
-          r = rt; const ox = rt.x / k - rp.x / lock.kp, oy = rt.y / k - rp.y / lock.kp;
-          lock.off = [lock.off[0] * 0.8 + ox * 0.2, lock.off[1] * 0.8 + oy * 0.2];
+          r = rt; lock.off = [lock.off[0] * 0.8 + (rt.x - rp.x) / k * 0.2, lock.off[1] * 0.8 + (rt.y - rp.y) / k * 0.2];
         } else { r = { x: px * k, y: py * k, q: 1, c: rt.c }; tracker.pos = [px * k, py * k]; }
       } else r = tracker.step(gray, work.width, work.height, fk);
-    } else r = trackStep(fk);
-    r = capRescue(r, t);
-    if (lock.ref === 'bar') r = barStep(r, fk);
+  } else r = ends ? trackStep(t) : tracker.step(gray, work.width, work.height, fk);
+    if (lock.ref === 'bar') r = barStep(r);
     const last = sess.S[sess.S.length - 1];
-    if (!last || t > last.t) { sess.add(t, r.x / k + lock.nud[0], r.y / k + lock.nud[1], r.q, vid.videoHeight); if (!ANA.on) poseFrame(t, sess.S[sess.S.length - 1]); events(); grab(sess.S.length - 1); }
+    if (!last || t > last.t) { sess.add(t, r.x / k + lock.nud[0], r.y / k + lock.nud[1], r.q, vid.videoHeight, r.far); if (!ANA.on) poseFrame(t, sess.S[sess.S.length - 1]); events(); grab(sess.S.length - 1); }
     else events();
     lostMsg(r);
+    draw(); const e = performance.now() - p0; SPD.ms = SPD.ms ? SPD.ms * 0.95 + e * 0.05 : e; return;
   }
   draw();
 }
 function lostMsg(r) {
+  if (r.far) { setMsg('lost', 'Bar end out of frame: following the other end of the bar, so the numbers are estimates.', 'w'); return; }
   if (r.q) { setMsg('lost', null); return; }
   const lg = [...sess.S].reverse().find(s => s.q);
   if (lg && lg.y < vid.videoHeight * 0.2) setMsg('lost', 'Bar out of frame. Move the phone back so the bar stays in frame overhead.', 'w');
@@ -1722,6 +1972,7 @@ const SNAP = 400, PRE = 0.8, CAP = 240;
 let buf = [], pool = [], pendRec = null;
 function grab(i) {
   const st = sess.state, live = st === 'up' || st === 'drop';
+  if (!live && !pendRec && i % 3) return; // at rest every third frame is enough
   const vw = vid.videoWidth, vh = vid.videoHeight, sc = Math.min(1, SNAP / Math.max(vw, vh));
   let c = pool.pop() || document.createElement('canvas');
   if (c.width !== Math.round(vw * sc)) { c.width = Math.round(vw * sc); c.height = Math.round(vh * sc); }
@@ -2047,7 +2298,7 @@ function showCard(r) {
   const fb = repFb(r);
   c.innerHTML = `<h3>Rep ${r.n} · ${LIFTS[cfg.lift]} · <span class="fbv ${fb.verdict[0]}">${ICO[fb.verdict[0]](20)}${fb.verdict[1]}</span></h3>${fbHtml(fb, 2).replace(/<b class="fbv[^]*?<\/b>/, '')}<dl>
     <dt>Peak speed</dt><dd>${f2(r.peakV)} m/s</dd>
-    <dt>Max height</dt><dd>${r.peakOut ? 'out of frame' : f0(r.maxH) + ' cm' + pctH(r.maxH)}</dd>
+    <dt>Max height</dt><dd>${r.peakOut ? 'out of frame' : (r.maxEst ? '≈ ' : '') + f0(r.maxH) + ' cm' + pctH(r.maxH)}</dd>
     <dt>Catch height</dt><dd>${f0(r.catchH)} cm</dd>
     <dt>Drop under</dt><dd>${f0(r.drop)} cm</dd>
     <dt>Max drift</dt><dd class="${r.maxDevCol}">${f1(r.dev)} cm</dd>
@@ -2065,21 +2316,28 @@ function sizeCanvas(c) {
 function drawPath(x, S, map, fromIdx, opts) {
   // draws reps in colour, the rest thin grey; gaps dashed
   const cur = sess.rep ? sess.rep.n : (sess.reps.length ? sess.reps[sess.reps.length - 1].n : 0);
-  let prev = null;
+  // neighbouring pieces with the same look are one line: a long set stays quick to draw
+  let prev = null, key = null; const end = () => { if (key !== null) x.stroke(); key = null; };
+  x.lineJoin = 'round';
   for (let i = fromIdx; i < S.length; i++) {
     const s = S[i]; if (!s.q) continue;
     if (prev) {
       const gap = i - prev.i > 1, n = s.rep;
-      if (n && !opts.showOld && n !== cur) { prev = { i, s }; continue; }
-      x.globalAlpha = n ? (n === cur || opts.all ? 1 : 0.35) : 0.45;
-      x.strokeStyle = n ? COLS[(n - 1) % COLS.length] : '#c9d1d9';
-      x.lineWidth = n ? (opts.lw || 3) : 1.2;
-      x.setLineDash(gap ? [6, 6] : []);
-      const a = map(prev.s.x, prev.s.y), b = map(s.x, s.y);
-      x.beginPath(); x.moveTo(a[0], a[1]); x.lineTo(b[0], b[1]); x.stroke();
+      if (n && !opts.showOld && n !== cur) { end(); prev = { i, s }; continue; }
+      const kk = n + (gap ? 'g' + i : ''), b = map(s.x, s.y);
+      if (kk !== key) {
+        end(); key = kk;
+        x.globalAlpha = n ? (n === cur || opts.all ? 1 : 0.35) : 0.45;
+        x.strokeStyle = n ? COLS[(n - 1) % COLS.length] : '#c9d1d9';
+        x.lineWidth = n ? (opts.lw || 3) : 1.2;
+        x.setLineDash(gap ? [6, 6] : []);
+        const a = map(prev.s.x, prev.s.y); x.beginPath(); x.moveTo(a[0], a[1]);
+      }
+      x.lineTo(b[0], b[1]);
     }
     prev = { i, s };
   }
+  end();
   x.globalAlpha = 1; x.setLineDash([]);
 }
 function draw() {
@@ -2132,7 +2390,7 @@ function draw() {
     x.stroke(); x.setLineDash([]);
     x.beginPath(); x.arc(cx, cy, 2.5, 0, 7); x.fillStyle = col; x.fill();
   }
-  { const lp = [...S].reverse().find(s => s.P); if (lp && S.length - S.indexOf(lp) < 6) drawSkel(x, lp.P, map, 1, lp.V);
+  { const lp = S.slice(-5).reverse().find(s => s.P); if (lp) drawSkel(x, lp.P, map, 1, lp.V);
   }
   drawRing(x, map, m); drawBarTool(x, map, m); hud(); drawGraph();
 }
@@ -2302,11 +2560,11 @@ const F = { sPlate: 'plate', sHeight: 'height', sGreen: 'green', sAmber: 'amber'
 // IWF bars (20 kg and 15 kg) both have 1310 mm between the inner collars; the first plates' centres
 // sit about 35 mm further out on each side
 const BAR_L = { 20: 1380, 15: 1380 };
-$('setBtn').onclick = () => { for (const id in F) $(id).value = cfg[F[id]]; $('dlg').style.display = 'flex'; $('sVer').value = ''; loadVersions(); };
+$('setBtn').onclick = () => { for (const id in F) $(id).value = cfg[F[id]]; $('dlg').style.display = 'flex'; $('sSpd').textContent = SPD.ms ? `Tracking speed on this phone: ${SPD.ms.toFixed(1)} ms per frame, ${Math.round(SPD.fps)} frames per second followed.` : ''; $('sVer').value = ''; loadVersions(); };
 $('sCancel').onclick = () => $('dlg').style.display = 'none';
 $('sSave').onclick = () => {
   if (switchVersion()) return;
-  for (const id in F) { const v = $(id).value; cfg[F[id]] = ['face', 'cam', 'name', 'ref', 'pose'].includes(F[id]) ? v : v === '' ? '' : +v; }
+  for (const id in F) { const v = $(id).value; cfg[F[id]] = ['face', 'cam', 'name', 'ref', 'pose', 'autoLock', 'autoBar', 'liveBody'].includes(F[id]) ? v : v === '' ? '' : +v; }
   if (!(cfg.plate > 100)) cfg.plate = 450; save(); $('dlg').style.display = 'none';
   if (sess) { sess.cfg = sessCfg(); if (lock) ringAdj(1); }
   if (mode === 'file' && !vid.paused) vid.playbackRate = +cfg.rate;
@@ -2350,7 +2608,7 @@ function packRep(r) {
   const S = sess.S, a = Math.max(0, r.restIdx - 5), b = Math.min(S.length - 1, r.catchIdx + 50), t0 = S[a].t;
   sess.smooth(a, b);
   const rows = []; for (let i = a; i <= b; i++) { const s = S[i]; rows.push([r2(s.t - t0), r2(s.x), r2(s.y), s.q, r2(s.h), r2(s.cvy), r2(s.cvx), s.P ? s.P.map(Math.round) : 0, s.V || 0]); }
-  const m = {}; for (const k of ['peakV', 'maxH', 'catchH', 'drop', 'dev', 'maxDevCol', 'type', 'dx1', 'dx2', 'dx3', 'turnover', 'peakOut', 'dir', 'elbTurn', 'elbSpd', 'rackAng', 'elbHigh', 'lockMs', 'pressOut', 'catchPos', 'depth', 'torso', 'liftWarn', 'torso0', 'hipsUp', 'elbHip', 'hidden']) m[k] = typeof r[k] === 'number' ? r2(r[k]) : r[k];
+  const m = {}; for (const k of ['peakV', 'maxH', 'catchH', 'drop', 'dev', 'maxDevCol', 'type', 'dx1', 'dx2', 'dx3', 'turnover', 'peakOut', 'maxEst', 'dir', 'elbTurn', 'elbSpd', 'rackAng', 'elbHigh', 'lockMs', 'pressOut', 'catchPos', 'depth', 'torso', 'liftWarn', 'torso0', 'hipsUp', 'elbHip', 'hidden']) m[k] = typeof r[k] === 'number' ? r2(r[k]) : r[k];
   const ix = {}; for (const k of ['restIdx', 'liftIdx', 'mbIdx', 'hipIdx', 'peakVIdx', 'maxIdx', 'catchIdx']) ix[k] = r[k] - a;
   return { v: 1, sid: sess.sid, n: r.n, lift: cfg.lift, who: cfg.name || '', at: Date.now(), t0, x0: r2(r.x0), cm: sess.cm, cmX: sess.cmX, yaw: lock ? Math.round(lock.yaw) : 0, vw: vid.videoWidth, vh: vid.videoHeight, green: +cfg.green, amber: +cfg.amber, plate: +cfg.plate, rows, m, ix,
     snaps: (r.snaps || []).map(sn => ({ lab: sn.lab, i: sn.i - a, url: sn.url, blob: sn.blob })) };
@@ -2478,7 +2736,7 @@ let verList = null;
 async function loadVersions() {
   if (verList) return;
   try { verList = await (await fetch('v/versions.json', { cache: 'no-store' })).json(); } catch (e) { return; }
-  $('sVer').innerHTML = '<option value="">Latest (v0.18.1)</option>' + verList.map(o => `<option value="${o.v}">${o.v} · ${o.date.slice(5)} · ${o.note.replace(/[<>&"]/g, '').slice(0, 60)}</option>`).join('');
+  $('sVer').innerHTML = '<option value="">Latest (v0.19.0)</option>' + verList.map(o => `<option value="${o.v}">${o.v} · ${o.date.slice(5)} · ${o.note.replace(/[<>&"]/g, '').slice(0, 60)}</option>`).join('');
 }
 function switchVersion() { const v = $('sVer').value; if (!v) return false; localStorage.setItem('liftgrind.ver', v); location.href = 'v/' + v + '/'; return true; }
 $('sLc').onclick = () => { $('dlg').style.display = 'none'; if (!mode) { setMsg('cam', 'Start the camera or open a video first, then share with LIFTcode from Settings.', 'w'); return; } $('lcBtn').onclick(); };
@@ -2513,7 +2771,7 @@ function coachList() {
     const d = document.createElement('div'), m = p.m; d.className = 'rc';
     const tm = new Date(p.at).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
     d.innerHTML = `<h3><span class="dot" style="background:${COLS[(p.n - 1) % COLS.length]}"></span>Rep ${p.n} · ${LIFTS[p.lift] || ''}<span></span></h3>
-      <div class="mg"><div><small>Peak speed</small><b>${f2(m.peakV)}</b> m/s</div><div><small>Max height</small><b>${m.peakOut ? 'out' : f0(m.maxH)}</b> cm</div><div><small>Catch</small><b>${f0(m.catchH)}</b> cm</div><div><small>Drop</small><b>${f0(m.drop)}</b> cm</div>
+      <div class="mg"><div><small>Peak speed</small><b>${f2(m.peakV)}</b> m/s</div><div><small>Max height</small><b>${m.peakOut ? 'out' : (m.maxEst ? '≈' : '') + f0(m.maxH)}</b> cm</div><div><small>Catch</small><b>${f0(m.catchH)}</b> cm</div><div><small>Drop</small><b>${f0(m.drop)}</b> cm</div>
       <div><small>Max drift</small><b class="${m.maxDevCol}">${f1(m.dev)}</b> cm</div><div><small>Path</small><b><span class="dot d${typeCol(m.type)}"></span>${m.type}</b></div><div><small>DX1 / DX2</small><b>${f1(m.dx1)}/${f1(m.dx2)}</b></div><div><small>Turnover</small><b>${m.turnover == null ? '–' : Math.round(m.turnover * 1000)}</b> ms</div></div>`;
     d.querySelector('h3 span:last-child').textContent = (p.who ? p.who + ' · ' : '') + tm;
     const pc = poseCard(m); if (pc) { const dl = document.createElement('dl'); dl.className = 'pdl'; dl.innerHTML = pc; d.appendChild(dl); }
@@ -2632,7 +2890,10 @@ async function analyseAll() {
     if (n % 3 === 0) await new Promise(r => setTimeout(r, 0)); // let the screen update
   });
   if (run !== ANA.run) return; // cancelled: the UI is already back
-  if (!ANA.stop && lock.ref === 'plate') { // second pass over the same frames: check the bar against the round plate
+  // the plate tracker checks the round edge itself on every frame, so a second pass is only worth its time
+  // when the bar was lost for a while
+  const S1 = sess.S.filter(s => s.t >= tStart), miss = S1.filter(s => !s.q).length;
+  if (!ANA.stop && lock.ref === 'plate' && miss > Math.max(5, S1.length * 0.05)) { // look for the round plate in the same frames again
     const ch = await checkPass(run); if (run !== ANA.run) return;
     if (ch > 0) { redoReps(); await snapsAgain(run); if (run !== ANA.run) return; }
   }
@@ -2688,73 +2949,6 @@ function capBlob(d, W, H, x, y, ms, Rt, cap, loose) {
     if (!best || sc > best.sc) best = { x: bx, y: by, n, sc };
   }
   return best;
-}
-// Quick play tracking: when the picture tracker loses the bar (fast pull, blur in the catch) the
-// coloured end cap is looked for near where the bar should be, and the tracker is put back on it.
-// Quick play tracking: when the picture tracker loses the bar (fast pull, spinning plate, blur in the
-// catch) the round plate edge, or the coloured end cap, is looked for near where the bar should be,
-// and the tracker is put back on it. Same checks as the Analyse plate pass, done at once while playing.
-const RS = { n: 0, bad: 0 };
-function capRescue(r, t) {
-  if (lock.ref !== 'plate') return r;
-  // a sure-looking match is checked now and then too: the picture tracker can settle on the wall
-  // behind a fast bar and look sure about it. No round plate there twice in a row = search again.
-  const sure = r.q && r.c >= 0.5;
-  if (sure) return r; // (checking sure matches as well made it jump to the far plate in tests)
-  const vw = vid.videoWidth, vh = vid.videoHeight, ms = Math.min(1, 360 / Math.max(vw, vh)), k = lock.k, Rt = lock.Rt;
-  const R1 = Math.min(Rt, lock.R) * 0.78 * ms, R2 = Math.max(Rt, lock.R) * 1.22 * ms;
-  let d = null, g = null;
-  const img = () => { if (!d) { meas.width = Math.round(vw * ms); meas.height = Math.round(vh * ms); mctx.drawImage(vid, 0, 0, meas.width, meas.height); d = mctx.getImageData(0, 0, meas.width, meas.height).data; g = LG.toGray(d, meas.width, meas.height); } };
-  if (sure) {
-    img(); const m = LG.measurePlate(g, meas.width, meas.height, r.x / k * ms, r.y / k * ms, { rMin: R1, rMax: R2 });
-    if (m && m.support >= 0.6 && Math.hypot(m.cx / ms - r.x / k, m.cy / ms - r.y / k) < Rt * 0.35) { RS.bad = 0; return r; }
-    if (++RS.bad < 2) return r;
-    RS.bad = 0;
-  }
-  const lg = [...sess.S].reverse().find(s => s.q); if (!lg) return r;
-  const dt = Math.max(0.03, t - lg.t); if (dt > 0.6) return r;
-  // the bar goes mostly straight up and down: stay near the line it has been on (median of recent x)
-  const xs = []; for (let i = sess.S.length - 1; i >= 0 && xs.length < 15; i--) if (sess.S[i].q) xs.push(sess.S[i].x);
-  const xm = LG.median(xs);
-  const near = (x, y) => Math.abs(x - xm) <= Rt * 0.6 && Math.abs(x - lg.x) <= Rt * (0.3 + dt * 1.5) && Math.abs(y - lg.y) <= Rt * Math.min(3, 0.8 + dt * 10);
-  // where to look: the tracker's guess or prediction, else the last good point
-  const gx = r.q ? r.x / k : (r.px != null ? r.px / k : lg.x), gy = r.q ? r.y / k : (r.py != null ? r.py / k : lg.y);
-  img(); let hit = null;
-  // 1) the plate: round however it spins
-  let bs = -9;
-  // the near plate keeps moving the way it went (the far plate, lower and smaller, must not win)
-  const gs = sess.S.filter(s => s.q).slice(-4), v = gs.length > 1 ? (gs[gs.length - 1].y - gs[0].y) / Math.max(0.02, gs[gs.length - 1].t - gs[0].t) : 0;
-  const py = lg.y + v * Math.min(dt, 0.25);
-  const gOk = !sure && near(gx, gy), ax = gOk ? gx : xm, ay = gOk ? gy : py;
-  for (const [dx, dy] of [[0, 0], [0, -0.6], [0, 0.6], [0, -1.2], [0, 1.2], [0, -1.8]]) {
-    const m = LG.measurePlate(g, meas.width, meas.height, (ax + dx * Rt) * ms, (ay + dy * Rt) * ms, { rMin: R1, rMax: R2 });
-    if (!m || m.support < 0.65 || m.r / ms < lock.R * 0.85) continue; const x = m.cx / ms, y = m.cy / ms; if (!near(x, y)) continue;
-    const sc = m.support + (m.r / ms / lock.R - 1) * 1.5 - (Math.abs(x - xm) * 0.6 + Math.abs(y - py) * 0.3) / Rt; if (sc > bs) { bs = sc; hit = { x, y }; }
-  }
-  // 2) the coloured end cap, if there is one
-  if (!hit && lock.cap) {
-    let c = capBlob(d, meas.width, meas.height, gx, gy, ms, Rt * 1.6, lock.cap, true);
-    if (!c) c = capBlob(d, meas.width, meas.height, lg.x, lg.y, ms, Rt * 1.6, lock.cap, true);
-    if (c && near(c.x, c.y)) {
-      hit = c;
-      // the cap sits off the plate centre when seen at an angle: take the plate edge around it if it is there
-      const m = LG.measurePlate(g, meas.width, meas.height, c.x * ms, c.y * ms, { rMin: R1, rMax: R2 });
-      if (m && m.support >= 0.55 && Math.hypot(m.cx / ms - c.x, m.cy / ms - c.y) < Rt * 0.6) hit = { x: m.cx / ms, y: m.cy / ms };
-    }
-  }
-  // nothing found: a guess far off the bar's line is something else (a plate on the wall, a leg)
-  if (!hit) {
-    if (!r.q || gOk || sure) return r;
-    // drop it, and let the tracker search again from the last good point
-    tracker.pos = [lg.x * k, py * k]; tracker.lastGood = [lg.x * k, lg.y * k]; tracker.vel = [0, v * (FR.dt || 0.033) * k];
-    return { x: NaN, y: NaN, q: 0, c: r.c, px: lg.x * k, py: py * k };
-  }
-  if (r.q && Math.hypot(hit.x - r.x / k, hit.y - r.y / k) < Rt * 0.35) return r; // the guess agrees
-
-  const f = Math.max(1, dt / (FR.dt || 0.033));
-  tracker.pos = [hit.x * k, hit.y * k]; tracker.vel = [(hit.x - lg.x) * k / f, (hit.y - lg.y) * k / f]; tracker.lostN = 0;
-  flowAt(hit.x, hit.y);
-  return { x: hit.x * k, y: hit.y * k, q: 1, c: r.c };
 }
 function colourName([r, g, b]) {
   const mx = Math.max(r, g, b), mn = Math.min(r, g, b), d = mx - mn || 1;
@@ -2839,7 +3033,7 @@ async function checkPass(run) {
 function redoReps() {
   const old = sess, ns = new LG.Session(sessCfg());
   ns.sid = old.sid; ns.cosYaw = old.cosYaw; ns.Rpx = old.Rpx; ns.cm = old.cm; ns.cmX = old.cmX; ns.floorY = old.floorY;
-  for (const s of old.S) ns.add(s.t, s.x, s.y, s.q, vid.videoHeight);
+  for (const s of old.S) ns.add(s.t, s.x, s.y, s.q, vid.videoHeight, s.est);
   for (const r of old.reps) for (const q of r.snaps || []) if (q.url) URL.revokeObjectURL(q.url);
   while (buf.length) pool.push(buf.shift().c);
   ns.events = []; sess = ns;
@@ -2922,7 +3116,7 @@ $('anaStop').onclick = () => { ANA.stop = true; ANA.run++; ANA.on = false; PL.bu
 // ---------- new version notice ----------
 // Checks version.json (never cached) on start, when the app comes back to the screen, and every 10 min.
 // A newer number shows a bar with Reload: it updates the offline copy and reloads once.
-const APP_VERSION = '0.18.1';
+const APP_VERSION = '0.19.0';
 const newer = (a, b) => { const x = a.split('.').map(Number), y = b.split('.').map(Number); for (let i = 0; i < 3; i++) if ((x[i] || 0) !== (y[i] || 0)) return (x[i] || 0) > (y[i] || 0); return false; };
 let verSeen = '';
 async function checkVersion() {
@@ -2960,7 +3154,7 @@ draw();
       pic: sv(`<path d="M100 115 C 92 90, 110 60, 104 35 C 100 22, 96 22, 98 30" stroke="${O}" stroke-width="4"/><path d="M100 118V12" stroke="${M}" stroke-dasharray="5 6" stroke-width="2"/>${plate(100, 115, 12)}`) },
     { t: 'Set up the phone', p: 'Put the phone on a tripod <b>side-on</b> to the bar, with the lens at <b>hip height</b> and level. Step back <b>3–4 m</b> so the bar stays in the picture overhead. Use the camera button to switch between the front and back camera.',
       pic: sv(`<rect x="22" y="38" width="26" height="44" rx="5" stroke="${B}"/><path d="M35 82v30M35 96l-12 18M35 96l12 18" stroke="${M}"/><path d="M52 60h52" stroke="${B}" stroke-dasharray="5 6" stroke-width="2"/>${plate(140, 92, 22)}<path d="M120 92h44" stroke="${M}"/><text x="70" y="52" fill="${M}" stroke="none" font-size="13" font-family="system-ui">3–4 m</text>`) },
-    { t: 'Lock on to the bar end', p: 'With the bar on the floor, <b>tap the centre of the end cap</b>. (Auto lock can be switched on in Settings; it is still being tested.) The crosshair and rings follow it. Green rings mean good tracking, amber means unsure, grey means lost. Tap again any time to re-lock. Use the <b>track point</b> button for <b>bar centre</b>: tap the near plate, then the far one (LIFTGrind suggests it with a dashed ring). Hard to hit? Press the <b>ring button</b>: drag the ring onto the plate edge, pinch to resize, press <b>Snap to edge</b>, then <b>Use ring</b>.',
+    { t: 'Lock on to the bar end', p: 'With the bar on the floor, <b>tap the centre of the end cap</b>. (LIFTGrind also looks for the plate by itself and locks when it is sure.) The crosshair and rings follow it. Green rings mean good tracking, amber means unsure, grey means lost. Tap again any time to re-lock. Use the <b>track point</b> button for <b>bar centre</b>: tap the near plate, then the far one (LIFTGrind suggests it with a dashed ring). Hard to hit? Press the <b>ring button</b>: drag the ring onto the plate edge, pinch to resize, press <b>Snap to edge</b>, then <b>Use ring</b>.',
       pic: sv(`${plate(100, 65, 48)}${cross(100, 65, 20, G)}<path d="M150 110l-14-14" stroke="${O}"/><circle cx="133" cy="93" r="4" fill="${O}" stroke="none"/>`) },
     { t: 'Plate centre or sleeve end', p: 'Filming at an angle? Use the <b>track point</b> button to switch to the <b>sleeve end</b>. Tap the plate centre first (for scale), then the very tip of the sleeve.',
       pic: sv(`<ellipse cx="80" cy="65" rx="22" ry="48" stroke="${M}"/><path d="M80 65h70" stroke="${M}" stroke-width="8"/>${cross(156, 65, 12, O)}`) },
