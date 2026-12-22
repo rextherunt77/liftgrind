@@ -19,7 +19,7 @@ Video stays on the phone. Nothing is uploaded.
 - Replay: the set video (recorded in memory with MediaRecorder; a test video uses the file) with the bar path drawn as it plays.
 - LIFTcode: the athlete's phone shares each finished rep (numbers, path, phase pictures) with a coach's phone peer-to-peer, the same way as WOD Code (Trystero over public Nostr relays). Add `?net=local` to test two tabs in one browser.
 - Angle correction: the plate's ellipse gives the camera's side angle; horizontal numbers are corrected for it. Adjust panel nudges the crosshair and ring in small steps.
-- Body tracking (MediaPipe Pose Landmarker, lite or full model, Settings): shoulder, elbow, wrist, hip, knee and ankle on the side nearest the camera. Angles use MediaPipe's 3D world landmarks.
+- Body tracking (MediaPipe Pose Landmarker, heavy model after the bar by default, full or lite in Settings; live tracking uses lite instead of heavy): shoulder, elbow, wrist, hip, knee and ankle on the side seen best over the set. The model is stored on the phone (cache `liftgrind-models`). settlePose/badPoses drop frames whose points cannot be a lifter (feet moving, shins sideways, joints jumping): the lite and full models take a big dark plate for hips and legs and are still sure of it. Angles use MediaPipe's 3D world landmarks.
   - Clean: elbow turnover time (peak bar speed to upper arm ≥70° forward), peak elbow speed (°/s), rack elbows high/low (upper arm ≥75°).
   - Snatch: time to lockout, press-out check.
   - All lifts: catch position (squat/power from hip vs knee height), depth, torso angle.

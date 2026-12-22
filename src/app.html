@@ -291,7 +291,7 @@ th{color:var(--mut);font-weight:600}
   <label>Track point<select id="sRef"><option value="plate">Plate centre</option><option value="sleeve">Sleeve end</option><option value="bar">Bar centre (both ends)</option></select></label>
   <label>Find the whole bar by itself (bar centre)<select id="sAutoBar"><option value="1">On: shown for a check, one tap to use</option><option value="0">Off</option></select></label>
   <label>Find the plate by itself (plate centre)<select id="sAuto"><option value="1">On: locks when it is sure</option><option value="0">Off (tap to lock)</option></select></label>
-  <label>Body analysis (after the bar, when asked)<select id="sPose"><option value="lite">Lite, fast</option><option value="full">Full, more exact</option><option value="off">Never</option></select></label>
+  <label>Body analysis (after the bar, when asked)<select id="sPose"><option value="heavy">Best (30 MB, downloaded once)</option><option value="full">Medium (9 MB)</option><option value="lite">Light, fastest (6 MB)</option><option value="off">Never</option></select></label>
   <label>Body tracking while filming or playing<select id="sLiveBody"><option value="0">Off: bar only (best bar tracking)</option><option value="1">On (live skeleton, uses more power)</option></select></label>
   <label>Camera<select id="sCam"><option value="environment">Back</option><option value="user">Front</option></select></label>
   <label>Test video speed<select id="sRate"><option value="1">Normal</option><option value="0.5">Half</option><option value="0.25">Quarter</option><option value="0.125">Eighth</option></select></label>
@@ -327,12 +327,14 @@ const $ = id => document.getElementById(id);
 const vid = $('vid'), ov = $('ov'), stage = $('stage');
 const COLS = ['#ff8c00', '#3fb6ff', '#3ccf7a', '#ffc53d', '#ff6b9a', '#b388ff'];
 const LIFTS = { clean: 'Clean', pclean: 'Power clean', hclean: 'Hang clean', snatch: 'Snatch', psnatch: 'Power snatch', hsnatch: 'Hang snatch' };
-const DEF = { plate: 450, height: '', green: 5, amber: 10, face: 'auto', rate: 1, old: 1, lift: 'clean', cam: 'environment', name: '', ref: 'plate', pose: 'lite', autoLock: '1', autoBar: '1', liveBody: '0', bar: '20' };
+const DEF = { plate: 450, height: '', green: 5, amber: 10, face: 'auto', rate: 1, old: 1, lift: 'clean', cam: 'environment', name: '', ref: 'plate', pose: 'heavy', autoLock: '1', autoBar: '1', liveBody: '0', bar: '20' };
 let cfg = Object.assign({}, DEF);
 try { Object.assign(cfg, JSON.parse(localStorage.getItem('liftgrind.v1') || '{}')); if (!localStorage.getItem('liftgrind.rt1')) { cfg.rate = 1; localStorage.setItem('liftgrind.rt1', '1'); localStorage.setItem('liftgrind.v1', JSON.stringify(cfg)); } } catch (e) {} // 0.18: videos play at normal speed
 // 0.19: finding the plate works without the body model now, so it is on. Older versions saved these three as
 // numbers, which switched them off without telling.
 try { if (!localStorage.getItem('liftgrind.af1')) { if (typeof cfg.liveBody === 'number') cfg.liveBody = '0'; cfg.autoLock = '1'; localStorage.setItem('liftgrind.af1', '1'); localStorage.setItem('liftgrind.v1', JSON.stringify(cfg)); } } catch (e) {}
+// 0.22.1: the light body model takes a big black plate for hips and legs, so the best one is the standard now
+try { if (!localStorage.getItem('liftgrind.hv1')) { if (cfg.pose !== 'off') cfg.pose = 'heavy'; localStorage.setItem('liftgrind.hv1', '1'); localStorage.setItem('liftgrind.v1', JSON.stringify(cfg)); } } catch (e) {}
 cfg.autoBar = String(cfg.autoBar); cfg.autoLock = String(cfg.autoLock); cfg.liveBody = String(cfg.liveBody);
 const save = () => { try { localStorage.setItem('liftgrind.v1', JSON.stringify(cfg)); } catch (e) {} };
 $('lift').value = cfg.lift;
@@ -1060,7 +1062,7 @@ function lockTrack(cx, cy, Rt, R, floorFromY, ell, ref, plate, yaw, far) {
     // the other end of the bar helps when this one goes out of the picture; without it nothing changes
     const n = { cx, cy, R }, f = far || (ref === 'plate' ? findFar(n) : null);
     // locked on the far plate? Then a clearly bigger plate stands beside it at about the same height
-    const b = ref === 'plate' && !far ? nearerPlate(n) : null; lock.nearer = !!b;
+    const b = ref === 'plate' && !far ? nearerPlate(n) : null; lock.nearer = b && { dx: b.cx - cx, dy: b.cy - cy, x: cx, y: cy, R: b.R, g: b.R / R };
     if (b) { const gap = Math.abs(b.cx - cx) * (+cfg.plate / 2) * (1 / R + 1 / b.R) / 2, y = Math.asin(Math.min(1, gap / (BAR_L[cfg.bar] || 1380))) * 180 / Math.PI; if (y > yaw && y < 75) { yaw = lock.yaw = y; lock.cos = Math.cos(y * Math.PI / 180); } lock.barYaw = true; }
     endsInit({ cx, cy, rx: Rt, ry: R }, f && { cx: f.cx, cy: f.cy, rx: f.R * Math.min(1, Rt / R), ry: f.R });
   }
@@ -1368,7 +1370,7 @@ onmessage = async e => {
     try {
       importScripts(d.cdn + '/vision_bundle.cjs');
       const V = self.exports, fs = await V.FilesetResolver.forVisionTasks(d.cdn + '/wasm');
-      const opts = dl => ({ baseOptions: { modelAssetPath: d.model, delegate: dl }, runningMode: 'VIDEO', numPoses: 1 });
+      const opts = dl => ({ baseOptions: { ...(d.buf ? { modelAssetBuffer: d.buf.slice() } : { modelAssetPath: d.model }), delegate: dl }, runningMode: 'VIDEO', numPoses: 1 });
       try { lm = await V.PoseLandmarker.createFromOptions(fs, opts('GPU')); } catch (er) { lm = await V.PoseLandmarker.createFromOptions(fs, opts('CPU')); }
       const c = new OffscreenCanvas(256, 256); c.getContext('2d').fillRect(0, 0, 256, 256); lm.detectForVideo(c, ++ts);
       postMessage({ ready: true });
@@ -1382,7 +1384,16 @@ onmessage = async e => {
   postMessage({ id: d.id, ms: performance.now() - t0, L: res ? pick(res.landmarks) : null, W: res ? pick(res.worldLandmarks) : null });
 };
 })();`;
-function poseWorker() {
+// The server lets the browser keep a model for an hour only, so the app stores it itself: one download per phone.
+async function modelBuf(key) {
+  const url = MP_MODEL(key);
+  try {
+    const c = await caches.open('liftgrind-models'); let q = await c.match(url);
+    if (!q) { const n = await fetch(url); if (!n.ok) return null; try { await c.put(url, n.clone()); } catch (e) {} q = n; }
+    return new Uint8Array(await q.arrayBuffer());
+  } catch (e) { return null; } // no storage: MediaPipe loads it as before
+}
+function poseWorker(key, buf) {
   return new Promise((ok, bad) => {
     const w = new Worker(URL.createObjectURL(new Blob([POSE_WORKER], { type: 'text/javascript' })));
     const cb = new Map(); let id = 0;
@@ -1397,26 +1408,31 @@ function poseWorker() {
       },
       close() { w.terminate(); }
     };
-    w.postMessage({ init: true, cdn: MP_CDN, model: MP_MODEL(cfg.pose) });
+    w.postMessage({ init: true, cdn: MP_CDN, model: MP_MODEL(key), buf });
   });
 }
-async function poseMain() {
+async function poseMain(key, buf) {
   const mod = await import(MP_CDN + '/vision_bundle.mjs');
   const fs = await mod.FilesetResolver.forVisionTasks(MP_CDN + '/wasm');
-  const opts = d => ({ baseOptions: { modelAssetPath: MP_MODEL(cfg.pose), delegate: d }, runningMode: 'VIDEO', numPoses: 1 });
+  const opts = d => ({ baseOptions: { ...(buf ? { modelAssetBuffer: buf.slice() } : { modelAssetPath: MP_MODEL(key) }), delegate: d }, runningMode: 'VIDEO', numPoses: 1 });
   let lm; try { lm = await mod.PoseLandmarker.createFromOptions(fs, opts('GPU')); } catch (e) { lm = await mod.PoseLandmarker.createFromOptions(fs, opts('CPU')); }
   let ts = 0;
   try { const c = document.createElement('canvas'); c.width = c.height = 256; c.getContext('2d').fillRect(0, 0, 256, 256); lm.detectForVideo(c, ++ts); } catch (e) {}
   return { kind: 'main', async detect(t) { const t0 = performance.now(); ts = Math.max(ts + 1, t); let r = null; try { r = lm.detectForVideo(vid, ts); } catch (e) {} return { ms: performance.now() - t0, L: r && r.landmarks && r.landmarks[0], W: r && r.worldLandmarks && r.worldLandmarks[0] }; }, close() { try { lm.close(); } catch (e) {} } };
 }
 // The body model loads only when it is used: live body tracking (Settings) or "Add body analysis".
-async function loadPose() {
-  if (cfg.pose === 'off' || PL.lm) return;
-  if (PL.loading) { while (PL.loading) await new Promise(r => setTimeout(r, 200)); return; }
-  PL.loading = true; setMsg('pose', 'Loading the body model (a few MB, first time only)…');
+// The best model is too slow to follow live, so live tracking uses the light one instead.
+const poseKey = live => live && cfg.pose === 'heavy' ? 'lite' : cfg.pose;
+function closePose() { try { PL.lm && PL.lm.close(); } catch (e) {} PL.lm = null; PL.key = ''; PL.busy = false; }
+async function loadPose(key = poseKey(true)) {
+  while (PL.loading) await new Promise(r => setTimeout(r, 200));
+  if (cfg.pose === 'off' || (PL.lm && PL.key === key)) return;
+  closePose();
+  PL.loading = true; setMsg('pose', key === 'heavy' ? 'Loading the body model (30 MB, first time only)…' : 'Loading the body model (a few MB, first time only)…');
   try {
-    try { PL.lm = await poseWorker(); } catch (e) { console.warn('pose worker failed, using main thread', e); PL.lm = await poseMain(); }
-    PL.key = cfg.pose; PL.mode = PL.lm.kind; setMsg('pose', null);
+    const buf = await modelBuf(key);
+    try { PL.lm = await poseWorker(key, buf); } catch (e) { console.warn('pose worker failed, using main thread', e); PL.lm = await poseMain(key, buf); }
+    PL.key = key; PL.mode = PL.lm.kind; setMsg('pose', null);
   } catch (e) { setMsg('pose', 'Body model could not load (' + (e.message || e) + '). Bar tracking still works.', 'w'); setTimeout(() => setMsg('pose', null), 6000); }
   PL.loading = false;
 }
@@ -1430,28 +1446,60 @@ function poseFrame(t, s) {
   PL.busy = true; PL.last = now; PL.ts = Math.max(PL.ts + 1, Math.round(t * 1000));
   PL.lm.detect(PL.ts).then(d => { PL.busy = false; PL.ms = PL.ms * 0.8 + (d.ms || 0) * 0.2; applyPose(s, d.L, d.W); }, () => { PL.busy = false; });
 }
-function applyPose(s, L, Wl) {
+function applyPose(s, L, Wl, side) {
   if (!L) return;
   const vis = k => SIDE[k].slice(0, 5).reduce((a, i) => a + (L[i].visibility || 0), 0);
   const v0 = vis(0), v1 = vis(1);
-  if (Math.abs(v0 - v1) > 0.4) PL.side = v0 > v1 ? 0 : 1; // switch side only on a clear difference
+  if (side != null) PL.side = side; else if (Math.abs(v0 - v1) > 0.4) PL.side = v0 > v1 ? 0 : 1; // switch side only on a clear difference
   const ids = SIDE[PL.side], vw = vid.videoWidth, vh = vid.videoHeight;
   // Plates and bar often hide the arm or the hip. Each joint keeps its confidence (V); angles only use
   // joints the model is sure of. The torso uses whichever shoulders and hips are clearly seen, either side.
   const V = ids.map(i => +(L[i].visibility || 0).toFixed(2));
   // the near plate is in front of the lifter: a shoulder or elbow behind it is a guess, however sure the model is
-  const behind = i => lock && lock.ref === 'plate' && !lock.nearer && s.q && Math.hypot(L[i].x * vw - s.x, L[i].y * vh - s.y) < lock.R * 0.9;
+  // (locked on the far plate, the near one moves with it, bigger by the ratio of the plate sizes)
+  const n = lock && lock.ref === 'plate' && s.q ? lock.nearer ? [lock.nearer.x + lock.nearer.dx + (s.x - lock.nearer.x) * lock.nearer.g, lock.nearer.y + lock.nearer.dy + (s.y - lock.nearer.y) * lock.nearer.g, lock.nearer.R] : [s.x, s.y, lock.R] : null;
+  const behind = i => n && Math.hypot(L[i].x * vw - n[0], L[i].y * vh - n[1]) < n[2] * 0.9;
   for (const j of [0, 1]) if (behind(ids[j])) V[j] = 0;
   const mid = (a, b) => { const va = behind(a) ? 0 : L[a].visibility || 0, vb = behind(b) ? 0 : L[b].visibility || 0, A = [], B = [];
     if (va >= CONF) A.push(a); if (vb >= CONF) A.push(b); if (!A.length) return null;
     const avg = (src, f) => A.reduce((t, i) => t + f(src[i]), 0) / A.length;
     return { p: [avg(L, q => q.x * vw), avg(L, q => q.y * vh)], w: Wl ? [avg(Wl, q => q.x), avg(Wl, q => q.y), avg(Wl, q => q.z)] : null }; };
   const sh = mid(11, 12), hp = mid(23, 24), armOk = V[0] >= CONF && V[1] >= CONF && V[2] >= CONF;
-  if (!armOk && !(sh && hp)) return;
+  const legOk = V[3] >= CONF && V[4] >= CONF && V[5] >= CONF;
+  if (!armOk && !legOk && !(sh && hp)) return;
   s.P = ids.flatMap(i => [L[i].x * vw, L[i].y * vh]); s.V = V;
   if (sh && hp) { s.T = [...sh.p, ...hp.p]; if (sh.w) s.Tw = [...sh.w, ...hp.w]; }
   // 3D (metres, hip-centred) for angles: the camera angle does not foreshorten them
   if (Wl) s.W = ids.flatMap(i => [Wl[i].x, Wl[i].y, Wl[i].z]);
+}
+// After the body pass: one side for the whole set (the one seen better over all frames, so the lines never
+// hop between the legs), and frames where the points cannot be a lifter are dropped. The model can take a big
+// dark plate for hips and legs and still be "sure", so its own confidence does not catch this.
+function settlePose(raw) {
+  if (!raw.size) return;
+  const S = sess.S, sum = k => { let a = 0; for (const d of raw.values()) for (const i of SIDE[k].slice(0, 5)) a += d.L[i].visibility || 0; return a; };
+  const side = sum(0) > sum(1) ? 0 : 1, all = [...raw.keys()], drop = s => { delete s.P; delete s.V; delete s.T; delete s.Tw; delete s.W; };
+  const fit = k => { for (const [i, d] of raw) { drop(S[i]); applyPose(S[i], d.L, d.W, k); } return badPoses(S, all); };
+  // when only that side went wrong, the frame is shown from the other one
+  const other = fit(1 - side), seen = new Set(all.filter(i => S[i].P && !other.has(i)));
+  for (const i of fit(side)) { drop(S[i]); if (seen.has(i)) { const d = raw.get(i); applyPose(S[i], d.L, d.W, 1 - side); } }
+  PL.side = side;
+}
+function badPoses(S, idx) {
+  const F = idx.filter(i => S[i].P).sort((a, b) => a - b), bad = new Set(); if (F.length < 5) return bad;
+  const P = i => S[i].P, seg = (p, a, b) => Math.hypot(p[2 * a] - p[2 * b], p[2 * a + 1] - p[2 * b + 1]), med = f => LG.median(F.map(f));
+  const shin = med(i => seg(P(i), 4, 5)), leg = shin + med(i => seg(P(i), 3, 4));
+  F.forEach((i, k) => {
+    const p = P(i), near = F.filter(j => Math.abs(S[j].t - S[i].t) <= 1), m = (j, set) => LG.median(set.map(q => P(q)[j]));
+    // the feet stay about where they are (a jump or a step is well under a third of a leg)
+    if (Math.hypot(p[10] - m(10, near), p[11] - m(11, near)) > leg * 0.35) bad.add(i);
+    // shins point down, and the shoulder is not below the hip
+    if (p[11] - p[9] < shin * 0.35 || p[1] - p[7] > leg * 0.1) bad.add(i);
+    // no jumps of the shoulder, hip or knee against the frames around it
+    const w = F.slice(Math.max(0, k - 3), k + 4).filter(j => Math.abs(S[j].t - S[i].t) <= 0.15);
+    if (w.length >= 5) for (const j of [0, 6, 8]) if (Math.hypot(p[j] - m(j, w), p[j + 1] - m(j + 1, w)) > leg * 0.25) bad.add(i);
+  });
+  return bad;
 }
 const CONF = 0.5; // joint confidence needed to use it
 // angles of one sample; a value is null when its joints were not clearly seen
@@ -2080,7 +2128,7 @@ $('sSave').onclick = () => {
   if (!(cfg.plate > 100)) cfg.plate = 450; save(); $('dlg').style.display = 'none';
   if (sess) { sess.cfg = sessCfg(); if (lock) ringAdj(1); }
   if (mode === 'file' && !vid.paused) vid.playbackRate = +cfg.rate;
-  if (PL.key && PL.key !== cfg.pose) { try { PL.lm && PL.lm.close(); } catch (e) {} PL.lm = null; PL.key = ''; } if (cfg.liveBody === '1') loadPose();
+  if (PL.key && PL.key !== cfg.pose && PL.key !== poseKey(true)) closePose(); if (cfg.liveBody === '1') loadPose();
   if (mode === 'cam' && stream && stream.cam !== cfg.cam) startCam();
   if (lock && lock.ref !== cfg.ref) { cfg.ref = lock.ref; $('refBtn').click(); } else refIcon();
 };
@@ -2571,15 +2619,20 @@ function bodyFrames() {
   for (const r of sess.reps) {
     let a = S.findIndex(q => q.rep === r.n), b = r.catchIdx != null ? r.catchIdx : a; if (a < 0) a = r.peakVIdx || 0;
     const t0 = S[a].t - 0.4, t1 = S[Math.max(a, b)].t + 1.2;
-    S.forEach((q, i) => { if (q.t >= t0 && q.t <= t1) out.add(i); });
+    // the recovery picture can come later than that
+    const pic = (r.snaps || []).filter(q => S[q.i]).map(q => S[q.i].t);
+    S.forEach((q, i) => { if ((q.t >= t0 && q.t <= t1) || pic.some(t => Math.abs(t - q.t) <= 0.12)) out.add(i); });
   }
   return [...out].sort((x, y) => x - y);
 }
 async function bodyPass() {
   $('anaAsk').classList.add('hide'); $('anaStop').classList.remove('hide');
-  if (!PL.lm) { $('anaT').textContent = 'Loading the body model…'; $('anaS').textContent = 'A few MB, first time only.'; await loadPose(); }
+  if (!PL.lm || PL.key !== cfg.pose) {
+    $('anaT').textContent = 'Loading the body model…'; $('anaS').textContent = `${{ heavy: 30, full: 9 }[cfg.pose] || 6} MB, first time only.`; await loadPose(cfg.pose);
+    if (!PL.lm && cfg.pose === 'heavy') await loadPose('full'); // no room or no patience on this phone: the medium one
+  }
   if (!PL.lm) { $('anaT').textContent = 'Body model could not load'; $('anaS').textContent = 'Showing the bar results.'; setTimeout(() => { $('ana').classList.add('hide'); showResults(); }, 1500); return; }
-  ANA.on = true; ANA.stop = false; const run = ++ANA.run, idx = bodyFrames(), S = sess.S, t0 = performance.now(); let fails = 0, k = 0;
+  ANA.on = true; ANA.stop = false; const run = ++ANA.run, idx = bodyFrames(), S = sess.S, t0 = performance.now(), raw = new Map(); let fails = 0, k = 0;
   $('anaBtn').disabled = true; $('playBtn').disabled = true;
   const want = new Set(idx); let j = 0;
   if (idx.length) await walkFrames(S[idx[0]].t, S[idx[idx.length - 1]].t + 0.001, run, async mt => {
@@ -2589,7 +2642,7 @@ async function bodyPass() {
     const i = j++, s = S[i];
     {
       PL.busy = true; PL.ts = Math.max(PL.ts + 1, Math.round(s.t * 1000));
-      try { const d = await within(PL.lm.detect(PL.ts), 3000, null); if (d) { applyPose(s, d.L, d.W); fails = 0; } else fails++; } catch (e) { fails++; }
+      try { const d = await within(PL.lm.detect(PL.ts), 3000, null); if (d) { if (d.L) raw.set(i, d); applyPose(s, d.L, d.W); fails = 0; } else fails++; } catch (e) { fails++; }
       PL.busy = false;
     }
     k++; const f = k / idx.length, el = (performance.now() - t0) / 1000;
@@ -2600,6 +2653,7 @@ async function bodyPass() {
   }, true);
   if (run !== ANA.run) return;
   ANA.on = false; $('anaBtn').disabled = false; $('playBtn').disabled = false;
+  settlePose(raw);
   if (fails >= 3) setMsg('pose', 'Body model is not answering on this phone: results have the bar only.', 'w');
   for (const r of sess.reps) Object.assign(r, poseMetrics(r));
   $('anaT').textContent = 'Analysis done'; $('anaS').textContent = 'Opening the results.'; anaNotify(sess.reps.length);
