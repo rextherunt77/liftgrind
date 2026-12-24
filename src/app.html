@@ -191,7 +191,7 @@ th{color:var(--mut);font-weight:600}
       <ul>
         <li>Phone on a tripod, side-on, lens at hip height and level.</li>
         <li>Step back 3–4 m so the bar stays in frame overhead.</li>
-        <li>With the bar on the floor, tap the centre of the near end cap. Filming at an angle? Switch the track point to the sleeve end.</li>
+        <li>Start with the bar on the floor. LIFTGrind finds the plate by itself; if not, tap its centre.</li>
       </ul>
       <p class="note">Video stays on this phone. Nothing is uploaded. <button id="tourOpen" data-i="help" style="min-height:32px;padding:0 10px;margin-left:4px">Take the tour</button></p>
       <div class="row"><button id="instBtn" data-i="down" class="hide">Install app</button><p class="note hide" id="iosHint">To install: Share, then Add to Home Screen.</p></div>
@@ -254,7 +254,7 @@ th{color:var(--mut);font-weight:600}
   <p class="note">Captured into memory during each rep. They are gone when you start a new set or close the app. Tap one to see it large.</p>
   <div id="snaps"></div>
   <canvas id="pathc"></canvas>
-  <p class="note">Phases come from the bar alone: first pull ends at the bar's furthest point back, second pull at peak speed, turnover at max height. Pose tracking (step 3) will refine them.</p>
+  <p class="note">Phases come from the bar's height and vertical speed: the first pull ends at the short slow-down around the knees, the second pull at peak speed, the turnover at max height.</p>
 </section>
 
 <section id="coach">
@@ -338,7 +338,7 @@ try { if (!localStorage.getItem('liftgrind.hv1')) { if (cfg.pose !== 'off') cfg.
 cfg.autoBar = String(cfg.autoBar); cfg.autoLock = String(cfg.autoLock); cfg.liveBody = String(cfg.liveBody);
 const save = () => { try { localStorage.setItem('liftgrind.v1', JSON.stringify(cfg)); } catch (e) {} };
 $('lift').value = cfg.lift;
-$('lift').onchange = e => { cfg.lift = e.target.value; save(); if (sess) sess.cfg = sessCfg(); };
+$('lift').onchange = e => { cfg.lift = e.target.value; save(); if (sess) { sess.cfg = sessCfg(); refreshReps(); } };
 
 // ---------- state ----------
 let mode = null;            // 'cam' | 'file'
@@ -393,11 +393,18 @@ addEventListener('keydown', e => { if (e.key === 'Escape') { moreOpen(false); ca
 $('camBtn').onclick = async () => {
   try { if (window.DeviceMotionEvent && DeviceMotionEvent.requestPermission) await DeviceMotionEvent.requestPermission(); } catch (e) {}
   if (!(await startCam())) return;
-  try { navigator.wakeLock && navigator.wakeLock.request('screen'); } catch (e) {}
+  keepAwake();
   window.addEventListener('devicemotion', onMotion);
   $('flipBtn').classList.remove('hide');
   ready();
 };
+// The phone drops the wake lock whenever the app leaves the screen: ask again on return
+let awake = null;
+async function keepAwake() {
+  if (!navigator.wakeLock || document.hidden || (awake && !awake.released) || (mode !== 'cam' && !ANA.on)) return;
+  try { awake = await navigator.wakeLock.request('screen'); } catch (e) {}
+}
+document.addEventListener('visibilitychange', keepAwake);
 async function startCam() {
   if (stream) { stream.getTracks().forEach(t => t.stop()); stream = null; }
   try {
@@ -407,6 +414,7 @@ async function startCam() {
     setMsg('cam', 'Camera not available here (' + (e.name || 'blocked') + '). Open LIFTGrind from its own web page, or test with a video.', 'b');
     return false;
   }
+  anaCancel(); vid.onloadeddata = null; // it stops a video on its first frame; the camera has to run
   if (mode === 'file') { vid.pause(); if (vid.src && vid.src.startsWith('blob:')) URL.revokeObjectURL(vid.src); vid.removeAttribute('src'); ['anaBtn', 'fStart', 'playBtn', 'fBack', 'fFwd', 'spdBtn', 'liveBtn'].forEach(id => $(id).classList.add('hide')); tracker = null; lock = null; }
   mode = 'cam'; vid.srcObject = stream; vid.play();
   // the view changed: drop the lock and start a fresh set
@@ -419,6 +427,7 @@ $('vidBtn').onclick = () => $('file').click();
 $('liveBtn').onclick = () => $('camBtn').click();
 $('file').onchange = e => {
   const f = e.target.files[0]; e.target.value = ''; if (!f) return;
+  anaCancel();
   if (stream) { stream.getTracks().forEach(t => t.stop()); stream = null; }
   // a new video is a new scene: drop any lock, leave the results screen, free the old file
   if (vid.src && vid.src.startsWith('blob:')) URL.revokeObjectURL(vid.src);
@@ -444,14 +453,16 @@ $('spdBtn').onclick = () => { const i = SPDS.indexOf(+cfg.rate); cfg.rate = Stri
 let anaT = -1, stepNext = false;
 const FSTEP = 1 / 30;
 function stepFrame(d) {
+  if (ANA.on) return;
   if (!vid.paused) vid.pause();
   if (d > 0) stepNext = true;
   vid.currentTime = Math.max(0, Math.min(vid.duration || 0, vid.currentTime + d * FSTEP));
 }
 $('fStart').onclick = () => { if (ANA.on) return; vid.pause(); vid.currentTime = 0.001; resetSet(true); anaT = -1; lastT = -1; setMsg('lost', null); draw(); };
 $('fBack').onclick = () => stepFrame(-1); $('fFwd').onclick = () => stepFrame(1);
+const atEnd = () => vid.ended || (vid.duration > 0 && vid.currentTime >= vid.duration - 0.05);
 $('playBtn').onclick = () => {
-  if (vid.paused) { if (vid.ended) { vid.currentTime = 0; resetSet(true); anaT = -1; } vid.playbackRate = +cfg.rate; vid.play(); } else vid.pause();
+  if (vid.paused) { if (atEnd()) { vid.currentTime = 0; resetSet(true); anaT = -1; } vid.playbackRate = +cfg.rate; vid.play(); } else vid.pause();
 };
 const PLAY_IC = { Play: '<path d="M7 4v16l13-8z"/>', Pause: '<path d="M6 4h4v16H6zM14 4h4v16h-4z"/>' };
 function playIcon(l) { const b = $('playBtn'); b.innerHTML = `<svg width="22" height="22" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">${PLAY_IC[l]}</svg>`; b.title = l; b.setAttribute('aria-label', l); }
@@ -459,6 +470,12 @@ playIcon('Play');
 vid.addEventListener('play', () => playIcon('Pause'));
 vid.addEventListener('pause', () => { playIcon('Play'); renderMsgs(); });
 // a wide picture leaves empty bands on an upright phone: use that room for the speed graph
+// Turning the phone turns the picture: the old lock points at another place then
+vid.addEventListener('resize', () => {
+  if (mode !== 'cam' || !tracker || !lock || (lock.vw === vid.videoWidth && lock.vh === vid.videoHeight)) return;
+  if ($('res').style.display === 'block') return; // dropped when the results are closed
+  dropLock(); setMsg('aim', 'The phone was turned. Tap the centre of the bar end to lock on again.', 'w');
+});
 vid.addEventListener('resize', () => $('main').classList.toggle('wide', vid.videoWidth > vid.videoHeight && innerHeight > innerWidth));
 new ResizeObserver(() => draw()).observe(stage);
 vid.addEventListener('ended', () => { if (!ANA.on && sess && sess.reps.length) showResults(); });
@@ -1053,7 +1070,7 @@ function lockTrack(cx, cy, Rt, R, floorFromY, ell, ref, plate, yaw, far) {
   if (!tracker.lock(gray, work.width, work.height, cx * k, cy * k, Rt * k)) { setMsg('aim', 'Too close to the edge of the frame. Move the phone so the bar end is well inside the picture.', 'b'); tracker = null; return; }
   const adj = lock && lock.ref === ref ? lock.adj : 1, old = lock;
   yaw = yaw || 0;
-  lock = { R, Rt, k, adj, ell, ref, yaw, cos: Math.cos(yaw * Math.PI / 180), nud: [0, 0] };
+  lock = { R, Rt, k, adj, ell, ref, yaw, vw, vh, cos: Math.cos(yaw * Math.PI / 180), nud: [0, 0] };
   if (ref === 'sleeve') { // the plate is tracked too (big and robust); the tip is searched next to it
     if (plate) { endsInit({ cx: plate.cx, cy: plate.cy, rx: plate.Rt || R, ry: R }, null); lock.off = [cx - plate.cx, cy - plate.cy]; }
     else if (ends && old && old.ref === 'sleeve') lock.off = [cx - ends.n.p.c[0] / ends.n.k, cy - ends.n.p.c[1] / ends.n.k];
@@ -1095,6 +1112,7 @@ function refIcon() {
   $('ringLab').textContent = cfg.ref === 'bar' ? 'Find or lay the bar' : 'Fit ring to plate';
 }
 $('refBtn').onclick = () => {
+  anaCancel();
   cfg.ref = cfg.ref === 'plate' ? 'sleeve' : cfg.ref === 'sleeve' ? 'bar' : 'plate'; save(); refIcon(); scaleTap = null; BAR.cand = null;
   if (tracker) { tracker = null; lock = null; $('adjBtn').classList.add('hide'); $('adj').classList.add('hide'); resetSet(true); }
   setMsg('aim', AIM[cfg.ref] || AIM.plate);
@@ -1122,8 +1140,7 @@ function setupCheck() {
 }
 function ringAdj(f) {
   if (!lock || !sess) return; lock.adj *= f;
-  const R = (lock.Rs || lock.R) * lock.adj; sess.Rpx = R; sess.cm = (+cfg.plate / 20) / R; sess.cmX = sess.cm / (sess.cosYaw || 1); sess.floorY = null;
-  const s0 = sess.S.find(s => s.q); sess.floorY = (sess.rest ? sess.S[sess.rest.i].y : s0 ? s0.y : 0) + R; sess._rescaleH();
+  sess.resize((lock.Rs || lock.R) * lock.adj, +cfg.plate);
   setupCheck(); draw();
 }
 $('ringM').onclick = () => ringAdj(0.97); $('ringP').onclick = () => ringAdj(1.03);
@@ -1816,20 +1833,23 @@ function drawGraph() {
 }
 
 // ---------- set control ----------
+function dropLock() { tracker = null; lock = null; $('adjBtn').classList.add('hide'); $('adj').classList.add('hide'); resetSet(); }
 function resetSet(keepLock) {
   anaT = -1;
-  freeSnaps(); recDrop(); sess = null; cardClear();
+  const old = sess; freeSnaps(); recDrop(); sess = null; cardClear();
   if (tracker && lock) { // keep the lock: new session from the current position
     sess = new LG.Session(sessCfg());
-    const p = tracker.pos; sess.setScale(lock.R * lock.adj, +cfg.plate, p[1] / lock.k, lock.cos); sess.sid = Date.now().toString(36);
+    // the floor is where it was: the bar may be on the shoulders or overhead right now
+    const R = (lock.Rs || lock.R) * lock.adj; if (old && old.S.length) { sess.floorY = old.floorY; sess.floorEst = old.floorEst; }
+    sess.setScale(R, +cfg.plate, old && old.S.length ? old.floorY - R : tracker.pos[1] / lock.k, lock.cos); sess.sid = Date.now().toString(36);
     recStart();
   }
   if (!keepLock && mode === 'file') { tracker = null; lock = null; $('adjBtn').classList.add('hide'); $('adj').classList.add('hide'); }
   hud(); draw();
 }
-$('newBtn').onclick = () => { if (mode === 'file') { vid.pause(); vid.currentTime = 0.001; resetSet(); setMsg('aim', 'Tap the centre of the bar end on the first frame, then press Analyse or play.'); } else resetSet(true); };
-$('finBtn').onclick = () => { if (mode === 'file') vid.pause(); if (sess && sess.S.length) showResults(); else setMsg('aim', 'No set yet. Lock on to the bar end and lift first.', 'w'); };
-$('backBtn').onclick = () => { $('res').style.display = 'none'; $('live').classList.remove('hide'); resetSet(true); draw(); };
+$('newBtn').onclick = () => { anaCancel(); if (mode === 'file') { vid.pause(); vid.currentTime = 0.001; resetSet(); setMsg('aim', 'Tap the centre of the bar end on the first frame, then press Analyse or play.'); } else resetSet(true); };
+$('finBtn').onclick = () => { if (ANA.on) return; if (mode === 'file') vid.pause(); if (sess && sess.S.length) showResults(); else setMsg('aim', 'No set yet. Lock on to the bar end and lift first.', 'w'); };
+$('backBtn').onclick = () => { $('res').style.display = 'none'; $('live').classList.remove('hide'); if (mode === 'cam' && lock && (lock.vw !== vid.videoWidth || lock.vh !== vid.videoHeight)) { dropLock(); setMsg('aim', AIM[cfg.ref] || AIM.plate); } else resetSet(true); draw(); };
 
 // ---------- results ----------
 let snap = null, cur = 0, X0 = 0, X1 = 1, rgMap = null;
@@ -1838,7 +1858,7 @@ function showResults() {
   const vw = vid.videoWidth, vh = vid.videoHeight, s = Math.min(1, 720 / Math.max(vw, vh));
   snap = document.createElement('canvas'); snap.width = Math.round(vw * s); snap.height = Math.round(vh * s);
   snap.getContext('2d').drawImage(vid, 0, 0, snap.width, snap.height); snap.sc = s;
-  sess.smooth(0, sess.S.length - 1);
+  sess.smooth(0, sess.S.length - 1); $('backBtn').lastChild.textContent = mode === 'file' ? 'Back to video' : 'Back to camera';
   recStop();
   $('live').classList.add('hide'); $('res').style.display = 'block';
   repTable(); keyChips(); fixList(); snapStrip();
@@ -1846,17 +1866,25 @@ function showResults() {
   cur = r0 ? r0.peakVIdx : S.length - 1;
   drawRes(); window.scrollTo(0, 0);
 }
+// numbers and tips again after a change of lift, limits, plate or height, also with the results open
+function refreshReps() {
+  if (!sess || !sess.reps.length || ANA.on) return;
+  for (const r of sess.reps) { for (const k of BODY_KEYS) delete r[k]; Object.assign(r, sess.metrics(r), poseMetrics(r)); }
+  showCard(sess.reps[sess.reps.length - 1]);
+  if ($('res').style.display === 'block') { sess.smooth(0, sess.S.length - 1); repTable(); keyChips(); fixList(); drawRes(); }
+}
+const BODY_KEYS = ['elbTurn', 'elbSpd', 'rackAng', 'elbHigh', 'lockMs', 'pressOut', 'depth', 'catchPos', 'torso', 'torso0', 'hipsUp', 'elbHip', 'liftWarn'];
 function repTable() {
   const R = sess.reps;
   const rows = [['Rep', '', 'Peak m/s', 'Max cm', 'Catch cm', 'Drop cm', 'Drift cm', 'Path', 'DX1', 'DX2', 'DX3', 'Turnover', 'Elbows ms', 'Elbow °/s', 'Rack', 'Lockout', 'Catch', 'Depth']];
   const td = R.map(r => [
-    `<span class="dot" style="background:${COLS[(r.n - 1) % COLS.length]}"></span>${r.n}`, (v => `<span class="fbv ${v[0]}" title="${v[1]}">${ICO[v[0]](18)}</span>`)(repFb(r).verdict), f2(r.peakV), r.peakOut ? 'out' : f0(r.maxH), f0(r.catchH), f0(r.drop),
+    `<span class="dot" style="background:${COLS[(r.n - 1) % COLS.length]}"></span>${r.n}`, (v => `<span class="fbv ${v[0]}" title="${v[1]}">${ICO[v[0]](18)}</span>`)(repFb(r).verdict), f2(r.peakV), r.peakOut ? 'out' : (r.maxEst ? '≈ ' : '') + f0(r.maxH), (sess.floorEst ? '≈ ' : '') + f0(r.catchH), f0(r.drop),
     `<span class="${r.maxDevCol}">${f1(r.dev)}</span>`, `<span class="dot d${typeCol(r.type)}"></span>${r.type}`, f1(r.dx1), f1(r.dx2), f1(r.dx3),
     r.turnover === r.turnover ? Math.round(r.turnover * 1000) + ' ms' : '–',
     f0(r.elbTurn), f0(r.elbSpd), r.elbHigh == null ? '–' : `<span class="${r.elbHigh ? 'g' : 'r'}">${r.elbHigh ? 'high' : 'low'}</span>`,
     r.lockMs == null ? '–' : f0(r.lockMs) + ' ms' + (r.pressOut ? ' <span class="r">press-out</span>' : ''), r.catchPos || '–', depthTxt(r.depth)]);
   $('repTable').innerHTML = '<tr>' + rows[0].map(h => `<th>${h}</th>`).join('') + '</tr>' + td.map(r => '<tr>' + r.map(c => `<td>${c}</td>`).join('') + '</tr>').join('');
-  $('resNote').textContent = R.length ? `${R.length} rep${R.length > 1 ? 's' : ''} · ${LIFTS[cfg.lift]} · scale 1 px = ${(sess.cm * 10).toFixed(1)} mm. Path type 1 = bar loops forward past the start line, 2 = comes back to it, 3 = stays behind it.` + (lock && Math.round(lock.yaw) > 0 ? ` Camera ${Math.round(lock.yaw)}° from side-on: sideways numbers are corrected for it${lock.yaw > 30 ? ', but less exact' : ''}.` : '') + (R.some(r => repTilt(r) != null) ? ' Most bar tilt: ' + R.filter(r => repTilt(r) != null).map(r => `rep ${r.n} ${Math.round(Math.abs(repTilt(r)))}°`).join(', ') + '.' : '') : 'No full reps detected. The graph still shows everything tracked.';
+  $('resNote').textContent = R.length ? `${R.length} rep${R.length > 1 ? 's' : ''} · ${LIFTS[cfg.lift]} · scale 1 px = ${(sess.cm * 10).toFixed(1)} mm. Path type 1 = bar loops forward past the start line, 2 = comes back to it, 3 = stays behind it.` + (sess.floorEst ? ' The bar was never seen on the floor, so heights are estimates from your body height.' : '') + (lock && Math.round(lock.yaw) > 0 ? ` Camera ${Math.round(lock.yaw)}° from side-on: sideways numbers are corrected for it${lock.yaw > 30 ? ', but less exact' : ''}.` : '') + (R.some(r => repTilt(r) != null) ? ' Most bar tilt: ' + R.filter(r => repTilt(r) != null).map(r => `rep ${r.n} ${Math.round(Math.abs(repTilt(r)))}°`).join(', ') + '.' : '') : 'No full reps detected. The graph still shows everything tracked.';
 }
 function keyChips() {
   const k = $('keys'); k.innerHTML = '';
@@ -2134,8 +2162,8 @@ $('sCancel').onclick = () => $('dlg').style.display = 'none';
 $('sSave').onclick = () => {
   if (switchVersion()) return;
   for (const id in F) { const v = $(id).value; cfg[F[id]] = ['face', 'cam', 'name', 'ref', 'pose', 'autoLock', 'autoBar', 'liveBody'].includes(F[id]) ? v : v === '' ? '' : +v; }
-  if (!(cfg.plate > 100)) cfg.plate = 450; save(); $('dlg').style.display = 'none';
-  if (sess) { sess.cfg = sessCfg(); if (lock) ringAdj(1); }
+  if (!(cfg.plate > 100)) cfg.plate = 450; if (!(cfg.green > 0)) cfg.green = DEF.green; if (!(cfg.amber > cfg.green)) cfg.amber = Math.max(DEF.amber, cfg.green * 2); save(); spdTxt(); $('dlg').style.display = 'none';
+  if (sess) { sess.cfg = sessCfg(); if (lock) ringAdj(1); refreshReps(); }
   if (mode === 'file' && !vid.paused) vid.playbackRate = +cfg.rate;
   if (PL.key && PL.key !== cfg.pose && PL.key !== poseKey(true)) closePose(); if (cfg.liveBody === '1') loadPose();
   if (mode === 'cam' && stream && stream.cam !== cfg.cam) startCam();
@@ -2285,7 +2313,24 @@ function netJoin(code) {
 const LC = { code: '', net: null, role: '', peers: new Set(), sent: [], got: new Map() };
 const toDataURL = b => new Promise(res => { if (!b) return res(null); const fr = new FileReader(); fr.onload = () => res(fr.result); fr.onerror = () => res(null); fr.readAsDataURL(b); });
 async function wirePack(p) { const q = Object.assign({}, p); q.snaps = []; for (const sn of p.snaps) { const u = await toDataURL(sn.blob); if (u) q.snaps.push({ lab: sn.lab, i: sn.i, url: u }); } return q; }
-function lcSendSoon(r) { if (LC.role !== 'ath') return; setTimeout(async () => { const w = await wirePack(packRep(r)); LC.sent.push(w); LC.net && LC.net.send('rep', w); }, 900); }
+function lcSendSoon(r) {
+  if (LC.role !== 'ath') return; const s0 = sess, net = LC.net;
+  setTimeout(async () => { if (sess !== s0 || !s0.reps.includes(r)) return; const w = await wirePack(packRep(r)); if (LC.net !== net || !net) return; lcKeep(w); net.send('rep', w); }, 900);
+}
+// a rep sent again (with body numbers) takes the place of the first one
+function lcKeep(w) { const k = LC.sent.findIndex(q => q.sid === w.sid && q.n === w.n); if (k < 0) LC.sent.push(w); else LC.sent[k] = w; }
+// Reps come from another phone: only numbers, short plain texts and pictures get through
+function cleanPack(d) {
+  const num = v => typeof v === 'number' && isFinite(v), txt = (v, n) => String(v == null ? '' : v).replace(/[<>&"'`]/g, '').slice(0, n), arr = v => Array.isArray(v) ? v : [];
+  const val = v => num(v) || typeof v === 'boolean' || v == null ? v : Array.isArray(v) ? v.slice(0, 12).map(q => txt(q, 80)) : txt(v, 80), obj = (o, f) => { const q = {}; for (const k in o || {}) if (/^\w{1,16}$/.test(k)) q[k] = f(o[k]); return q; };
+  const rows = arr(d.rows).slice(0, 5000).filter(Array.isArray).map(r => r.slice(0, 9).map(v => Array.isArray(v) ? v.slice(0, 12).map(q => num(q) ? q : 0) : num(v) ? v : null));
+  const p = { rows, m: obj(d.m, val), ix: {}, lift: txt(d.lift, 12), who: txt(d.who, 24), sid: txt(d.sid, 16) };
+  for (const k of ['v', 'n', 'at', 't0', 'x0', 'cm', 'cmX', 'yaw', 'vw', 'vh', 'green', 'amber', 'plate']) p[k] = num(d[k]) ? d[k] : 0;
+  for (const k in d.ix || {}) if (/^\w{1,16}$/.test(k) && Number.isInteger(d.ix[k])) p.ix[k] = Math.max(0, Math.min(rows.length - 1, d.ix[k]));
+  p.m.hidden = arr(p.m.hidden); p.n = Math.max(1, Math.round(p.n));
+  p.snaps = arr(d.snaps).slice(0, 12).filter(s => s && Number.isInteger(s.i) && /^data:image\/jpeg;base64,[\w+/=]+$/.test(s.url)).map(s => ({ lab: txt(s.lab, 40), i: Math.max(0, s.i), url: s.url }));
+  return rows.length && p.ix.liftIdx != null && p.ix.catchIdx != null ? p : null;
+}
 function lcDialog(title, html, btns) {
   $('lcT').textContent = title; $('lcBody').innerHTML = html; const b = $('lcBtns'); b.innerHTML = '';
   for (const [lab, f, pri] of btns) { const e = document.createElement('button'); e.textContent = lab; if (pri) e.className = 'pri'; e.onclick = f; b.appendChild(e); }
@@ -2311,13 +2356,13 @@ function switchVersion() { const v = $('sVer').value; if (!v) return false; loca
 $('sLc').onclick = () => { $('dlg').style.display = 'none'; if (!mode) { setMsg('cam', 'Start the camera or open a video first, then share with LIFTcode from Settings.', 'w'); return; } $('lcBtn').onclick(); };
 $('lcBtn').onclick = () => {
   if (LC.role === 'ath') return lcShowAth();
-  LC.code = lcNew(); LC.role = 'ath'; LC.peers.clear();
+  LC.code = lcNew(); LC.role = 'ath'; LC.peers.clear(); LC.sent = []; // a new code starts empty: the last coach's reps are not for the next one
   try { LC.net = netJoin(LC.code); } catch (e) { lcStop(); lcDialog('LIFTcode', '<p>This browser cannot make peer-to-peer connections.</p>', [['OK', lcClose, 1]]); return; }
   LC.net.onJoin(peer => { LC.peers.add(peer); $('lcSt') && ($('lcSt').textContent = lcAthStatus()); for (const w of LC.sent) LC.net.send('rep', w, peer); setMsg('lc', 'Coach joined your LIFTcode.', 'g'); setTimeout(() => setMsg('lc', null), 4000); });
   LC.net.onLeave(peer => { LC.peers.delete(peer); $('lcSt') && ($('lcSt').textContent = lcAthStatus()); });
   LC.net.on('hi', (d, peer) => { for (const w of LC.sent) LC.net.send('rep', w, peer); });
   // reps already done in this set go too
-  (async () => { if (sess) for (const r of sess.reps) LC.sent.push(await wirePack(packRep(r))); })();
+  (async () => { const net = LC.net, ps = sess ? sess.reps.map(packRep) : []; for (const p of ps) { const w = await wirePack(p); if (LC.net !== net) return; lcKeep(w); if (LC.peers.size) net.send('rep', w); } })();
   $('lcBtn').textContent = 'LIFTcode ' + LC.code; $('lcBtn').classList.remove('hide'); // shown only while sharing
   lcShowAth();
 };
@@ -2328,7 +2373,7 @@ function coachJoin(code) {
   try { LC.net = netJoin(code); } catch (e) { $('cStat').textContent = 'This browser cannot make peer-to-peer connections.'; return true; }
   LC.net.onJoin(peer => { LC.peers.add(peer); LC.net.send('hi', {}, peer); coachStat(); });
   LC.net.onLeave(peer => { LC.peers.delete(peer); coachStat(); });
-  LC.net.on('rep', d => { if (!d || !d.rows) return; LC.got.set(d.sid + ':' + d.n, d); coachList(); });
+  LC.net.on('rep', d => { try { d = d && cleanPack(d); } catch (e) { d = null; } if (!d) return; LC.got.set(d.sid + ':' + d.n, d); coachList(); });
   $('start').classList.add('hide'); $('live').classList.add('hide'); $('coach').style.display = 'block';
   coachStat(); coachList(); return true;
 }
@@ -2445,9 +2490,10 @@ async function analyseAll() {
   if (mode !== 'file' || !vid.duration || ANA.on) return;
   if (!tracker) { setMsg('aim', 'Lock on first: tap the bar end on the first frame, then press Analyse.', 'b'); return; }
   try { if (window.Notification && Notification.permission === 'default') Notification.requestPermission(); } catch (e) {}
-  vid.pause(); ANA.on = true; ANA.stop = false; setMsg('aim', null); const run = ++ANA.run; let poseFails = 0, seekFails = 0;
+  if (atEnd()) { vid.currentTime = 0.001; resetSet(true); } // played or analysed already: from the start again
+  vid.pause(); ANA.on = true; ANA.stop = false; keepAwake(); setMsg('aim', null); const run = ++ANA.run; let poseFails = 0, seekFails = 0;
   $('ana').classList.remove('hide'); $('anaAsk').classList.add('hide'); $('anaStop').classList.remove('hide'); $('anaBtn').disabled = true; $('playBtn').disabled = true;
-  const t0 = performance.now(), dur = vid.duration, tStart = vid.currentTime;
+  const t0 = performance.now(), dur = vid.duration, tStart = atEnd() ? 0 : vid.currentTime;
   let last = sess.S.length ? sess.S[sess.S.length - 1].t : -1, n = 0;
   await walkFrames(tStart, dur, run, async mt => {
     if (mt <= last + 0.001) return; last = mt; n++;
@@ -2664,7 +2710,7 @@ async function bodyPass() {
   ANA.on = false; $('anaBtn').disabled = false; $('playBtn').disabled = false;
   settlePose(raw);
   if (fails >= 3) setMsg('pose', 'Body model is not answering on this phone: results have the bar only.', 'w');
-  for (const r of sess.reps) Object.assign(r, poseMetrics(r));
+  for (const r of sess.reps) { Object.assign(r, poseMetrics(r)); lcSendSoon(r); } // the coach gets the body numbers too
   $('anaT').textContent = 'Analysis done'; $('anaS').textContent = 'Opening the results.'; anaNotify(sess.reps.length);
   setTimeout(() => { $('ana').classList.add('hide'); showResults(); }, 1200);
 }
@@ -2687,7 +2733,8 @@ function anaNotify(nr) {
 }
 $('anaBtn').onclick = analyseAll;
 // Cancel works at once, even while a frame is still being waited for
-$('anaStop').onclick = () => { ANA.stop = true; ANA.run++; ANA.on = false; PL.busy = false; $('ana').classList.add('hide'); $('anaBtn').disabled = false; $('playBtn').disabled = false; setMsg('aim', 'Analysis cancelled. The frames done so far are kept; use More > Back to start to begin again.'); };
+function anaCancel() { if (!ANA.on && $('ana').classList.contains('hide')) return; ANA.stop = true; ANA.run++; ANA.on = false; PL.busy = false; $('ana').classList.add('hide'); $('anaBtn').disabled = false; $('playBtn').disabled = false; vid.pause(); }
+$('anaStop').onclick = () => { anaCancel(); setMsg('aim', 'Analysis cancelled. The frames done so far are kept; use More > Back to start to begin again.'); };
 
 // ---------- new version notice ----------
 // Checks version.json (never cached) on start, when the app comes back to the screen, and every 10 min.
@@ -2706,7 +2753,8 @@ async function checkVersion() {
 $('updGo').onclick = async () => {
   $('updGo').disabled = true; $('updGo').textContent = 'Updating…';
   try { const reg = navigator.serviceWorker && await navigator.serviceWorker.getRegistration(); if (reg) await reg.update(); } catch (e) {}
-  try { for (const k of await caches.keys()) await caches.delete(k); } catch (e) {}
+  // only the app's own old files: not the body model, nor what the other Grind apps on this address saved
+  try { for (const k of await caches.keys()) if (/^liftgrind-[\d.]+$/.test(k)) await caches.delete(k); } catch (e) {}
   location.reload();
 };
 $('updLater').onclick = () => $('upd').classList.add('hide');

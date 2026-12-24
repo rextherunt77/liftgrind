@@ -380,7 +380,7 @@ const LG = (() => {
     if (this.floorY == null || y + Rpx > this.floorY) this.floorY = y + Rpx;
   };
   Session.prototype.add = function (t, x, y, q, frameH, est) { // est: position read from the other end of the bar
-    const S = this.S, i = S.length, s = { t, x, y, q, h: NaN, vy: NaN, vx: NaN };
+    const S = this.S, i = S.length, s = { t, x, y, q, h: NaN, vy: NaN, vx: NaN, cvy: NaN, cvx: NaN };
     if (est) s.est = true;
     if (q) s.h = (this.floorY - y) * this.cm;
     S.push(s);
@@ -404,17 +404,31 @@ const LG = (() => {
   Session.prototype._detect = function (i) {
     const S = this.S, s = S[i], st = this.state;
     const isStill = s.q && this.still(i);
+    if (this.hole != null && s.q && Math.abs(s.h - this.hole) > 15) this.hole = null; // out of the squat
     if (isStill) {
       // floor = lowest rest position + plate radius
-      if (s.y + this.Rpx > this.floorY + this.Rpx * 0.25) { this.floorY = s.y + this.Rpx; this._rescaleH(); }
-      if (st === 'idle' || st === 'recover' || st === 'armed') { this.state = 'armed'; this.rest = { i, x: s.x, h: s.h, t: s.t }; }
+      if (s.y + this.Rpx > this.floorY + this.Rpx * 0.25 || (this.floorEst && s.h < this.Rpx * this.cm + 20)) { this.floorY = s.y + this.Rpx; this.floorEst = false; this._rescaleH(); }
+      // a bar resting on the shoulders or overhead is not the start of a clean or snatch (a jerk starts there)
+      if ((st === 'idle' || st === 'recover' || st === 'armed') && s.h < this._bodyH() * 0.68 && this.hole == null) { this.state = 'armed'; this.rest = { i, x: s.x, h: s.h, t: s.t }; }
+    }
+    // Filmed from the hang on: the first rest was taken for the floor, but then the bar dips below it, which
+    // it cannot do on the floor. The bar hangs at about half the lifter's height: heights are estimates then.
+    if (this.cfg.hang && this.state === 'armed' && s.q && !this.reps.length && !this.floorEst && s.h < this.Rpx * this.cm - 4 && this.rest.h < this.Rpx * this.cm + 2) {
+      this.floorY = S[this.rest.i].y + this._bodyH() * 0.5 / this.cm; this.floorEst = true; this._rescaleH();
+    }
+    // Touch and go: the bar only touches the floor between reps and never lies still. The lowest point after
+    // coming down is the start of the next rep.
+    const w = this.low, floorH = this.Rpx * this.cm + 10;
+    if (w && s.q && this.state !== 'up' && this.state !== 'drop') {
+      if (s.h > w.hi) { w.hi = w.lo = s.h; w.i = i; } else if (s.h <= w.lo) { w.lo = s.h; w.i = i; }
+      if (w.hi - w.lo > 25 && w.lo < floorH && s.h > w.lo + 1) { const m = S[w.i]; this.state = 'armed'; this.rest = { i: w.i, x: m.x, h: m.h, t: m.t }; w.hi = w.lo; }
     }
     // hang lifts start from the hips or thighs: lifting the bar off the floor to get there is not a rep
     const fromFloor = this.rest && this.rest.h < this.Rpx * this.cm + 15;
     if (this.state === 'armed' && s.q && s.vy > 0.4 && s.h > this.rest.h + 3 && !(this.cfg.hang && fromFloor)) {
       let lift = this.rest.i;
       for (let k = this.rest.i; k <= i; k++) if (S[k].q && Math.abs(S[k].h - this.rest.h) > 1.5) { lift = k; break; }
-      this.rep = { n: this.reps.length + 1, restIdx: this.rest.i, liftIdx: lift, x0: this.rest.x, h0: this.rest.h, maxH: s.h, maxIdx: i, peakOut: false, t0: S[lift].t };
+      this.rep = { n: this.reps.length + 1, restIdx: this.rest.i, liftIdx: lift, x0: this.rest.x, h0: this.rest.h, maxH: s.h, maxIdx: i, peakOut: false, belowN: 0, t0: S[lift].t };
       this.state = 'up'; this.events.push({ type: 'start', rep: this.rep });
       for (let k = lift; k < i; k++) S[k].rep = this.rep.n;
       return;
@@ -439,13 +453,31 @@ const LG = (() => {
     }
   };
   Session.prototype._lastGood = function (i) { for (let j = i; j >= 0; j--) if (this.S[j].q) return this.S[j]; return null; };
-  Session.prototype._rescaleH = function () { for (const s of this.S) if (s.q) s.h = (this.floorY - s.y) * this.cm; for (const r of this.reps) Object.assign(r, this.metrics(r)); };
+  Session.prototype._rescaleH = function () {
+    const S = this.S, H = i => S[i].h; for (const s of S) if (s.q) s.h = (this.floorY - s.y) * this.cm;
+    if (this.rest) this.rest.h = H(this.rest.i);
+    if (this.low) { this.low.hi = this.low.lo = H(this.low.i); }
+    if (this.rep) { this.rep.h0 = H(this.rep.restIdx); this.rep.maxH = H(this.rep.maxIdx); if (this.rep.minIdx != null) this.rep.minH = H(this.rep.minIdx); }
+    for (const r of this.reps) { r.h0 = H(r.restIdx); Object.assign(r, this.metrics(r)); }
+  };
+  Session.prototype._bodyH = function () { return this.cfg.bodyH || 175; };
+  // another plate size in px (ring adjusted) or mm: the floor stays under the plate where the bar lay
+  Session.prototype.resize = function (Rpx, plateMm) {
+    this.floorY += Rpx - this.Rpx; this.Rpx = Rpx; this.cm = (plateMm / 20) / Rpx; this.cmX = this.cm / (this.cosYaw || 1); this._rescaleH();
+  };
   Session.prototype._finish = function (catchIdx) {
     const r = this.rep; r.catchIdx = catchIdx; this.state = 'recover'; this.rep = null;
+    this.hole = this.S[catchIdx].h > this.Rpx * this.cm + 15 ? this.S[catchIdx].h : null; // resting in the squat is not a new start
+    this.low = { hi: r.maxH, lo: this.S[catchIdx].h, i: catchIdx };
     if (!r.peakOut && r.maxH - r.h0 < 20) { for (const s of this.S) if (s.rep === r.n) s.rep = 0; return; } // too small to be a lift
     // a pull to the hips (deadlift up to the hang start) never reaches the shoulders: not a rep. The
     // standing position it ended in is the start of the next lift (e.g. the dip of a hang clean).
-    const top = (this.cfg.bodyH || 175) * 0.6;
+    const top = this._bodyH() * 0.6;
+    // standing up from the squat after a pause, or a front squat: starts above the floor and is slow
+    if (r.h0 > this.Rpx * this.cm + 15) {
+      this.smooth(r.liftIdx, r.maxIdx); let v = 0; for (let i = r.liftIdx; i <= r.maxIdx; i++) if (this.S[i].cvy > v) v = this.S[i].cvy;
+      if (v < 1) { for (const s of this.S) if (s.rep === r.n) s.rep = 0; return; }
+    }
     if (!r.peakOut && r.maxH < top) {
       for (const s of this.S) if (s.rep === r.n) s.rep = 0;
       const m = this.S[r.maxIdx]; this.state = 'armed'; this.rest = { i: r.maxIdx, x: m.x, h: m.h, t: m.t }; return;
@@ -509,7 +541,7 @@ const LG = (() => {
       yaw: Math.round(Math.acos(Math.min(1, this.cosYaw || 1)) * 180 / Math.PI), dir, peakV: pv, peakVIdx: pvIdx, mbIdx: mb, fpIdx: fp, hang, hipIdx, dx1: mbV, dx2, dx3, type, dev, devIdx, fwdIdx, dx3Idx,
       maxDevCol: dev <= g.green ? 'g' : dev <= g.amber ? 'a' : 'r',
       maxH: r.peakOut ? NaN : Math.max(...S.slice(a, c + 1).filter(s => s.q).map(s => s.h)),
-      maxEst: !!S[r.maxIdx].est,
+      maxEst: !!S[r.maxIdx].est || !!this.floorEst,
       catchH: r.peakOut ? NaN : S[c].h,
       turnover: r.peakOut ? NaN : S[r.maxIdx].t - S[pvIdx].t,
     };
