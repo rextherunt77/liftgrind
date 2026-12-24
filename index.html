@@ -185,7 +185,7 @@ body>header{height:48px;padding:2px 10px}body>header select,body>header button{m
 </head>
 <body>
 <header>
-  <div class="logo">LIFT<b>Grind</b> <small id="ver" title="App version">v0.23.0</small></div>
+  <div class="logo">LIFT<b>Grind</b> <small id="ver" title="App version">v0.23.1</small></div>
   <select id="lift" aria-label="Lift">
     <option value="clean">Clean</option><option value="pclean">Power clean</option><option value="hclean">Hang clean</option>
     <option value="snatch">Snatch</option><option value="psnatch">Power snatch</option><option value="hsnatch">Hang snatch</option>
@@ -332,7 +332,7 @@ body>header{height:48px;padding:2px 10px}body>header select,body>header button{m
   <button id="sLc" data-i="share" type="button">LIFTcode: share reps with a coach</button>
   <button id="sTour" data-i="help" type="button">Show intro tour</button>
   <button id="sRep" data-i="flag" type="button">Report a problem</button>
-  <label>App version (an older one stays until you tap "back to latest")<select id="sVer"><option value="">Latest (v0.23.0)</option></select></label>
+  <label>App version (an older one stays until you tap "back to latest")<select id="sVer"><option value="">Latest (v0.23.1)</option></select></label>
   <small id="sSpd" style="color:var(--mut,#8a95a3)"></small>
   <div class="row"><button id="sCancel" data-i="x">Cancel</button><button class="pri" id="sSave" data-i="check">Save</button></div>
 </div></div>
@@ -1352,7 +1352,7 @@ addEventListener('unhandledrejection', e => note('ERROR ' + (e.reason && (e.reas
 const doing = () => mode ? [mode, ANA.on ? 'analysing' : $('res').style.display === 'block' ? 'results' : 'lift screen', sess ? sess.S.length + ' frames ' + sess.reps.length + ' reps' : ''].join(', ') : 'start screen';
 const mark = on => { try { on ? localStorage.setItem('liftgrind.run', doing()) : localStorage.removeItem('liftgrind.run'); } catch (e) {} };
 try { const was = localStorage.getItem('liftgrind.run'); if (was) { LOG.crashed = true; note('CRASH? The app was cut off last time: ' + was); } } catch (e) {}
-note('start v0.23.0');
+note('start v0.23.1');
 addEventListener('pagehide', () => mark(0)); document.addEventListener('visibilitychange', () => mark(!document.hidden)); setInterval(() => { if (!document.hidden && mode) mark(1); }, 2000);
 const vid = $('vid'), ov = $('ov'), stage = $('stage');
 const COLS = ['#ff8c00', '#3fb6ff', '#3ccf7a', '#ffc53d', '#ff6b9a', '#b388ff'];
@@ -1464,7 +1464,7 @@ $('file').onchange = e => {
   tracker = null; lock = null; ends = null; scaleTap = null; $('adjBtn').classList.add('hide'); $('adj').classList.add('hide');
   $('res').style.display = 'none'; $('live').classList.remove('hide'); $('liveBtn').classList.remove('hide');
   for (const k of TIP_ONCE) delete dismissed[k]; AUTO.seen = null; mode = 'file'; vid.srcObject = null; $('flipBtn').classList.add('hide'); vid.src = URL.createObjectURL(f); vid.loop = false; vid.fat = f.lastModified; { let h = 5381; for (const q of f.name + f.size + f.lastModified) h = (h * 33 ^ q.charCodeAt(0)) >>> 0; vid.fid = h.toString(36) + f.size.toString(36); } $('sKg').value = ''; note('video ' + (f.size / 1e6).toFixed(1) + ' MB ' + f.type);
-  vid.onloadeddata = () => { vid.pause(); vid.currentTime = 0.001; if (cfg.ref === 'bar' && cfg.autoBar !== '0') { setMsg('ring', 'Looking for the bar…'); vid.addEventListener('seeked', async () => { for (let i = 0; i < 60 && cfg.pose !== 'off' && cfg.liveBody === '1' && !PL.lm; i++) await new Promise(r => setTimeout(r, 250)); if (!tracker && !BT.on && !scaleTap && vid.paused) autoBar(); }, { once: true }); } };
+  vid.onloadeddata = () => { if (ANA.reload) return; vid.pause(); vid.currentTime = 0.001; if (cfg.ref === 'bar' && cfg.autoBar !== '0') { setMsg('ring', 'Looking for the bar…'); vid.addEventListener('seeked', async () => { for (let i = 0; i < 60 && cfg.pose !== 'off' && cfg.liveBody === '1' && !PL.lm; i++) await new Promise(r => setTimeout(r, 250)); if (!tracker && !BT.on && !scaleTap && vid.paused) autoBar(); }, { once: true }); } };
   ready();
   ['anaBtn', 'fStart', 'playBtn', 'fBack', 'fFwd', 'spdBtn'].forEach(id => $(id).classList.remove('hide')); spdTxt();
 };
@@ -3542,7 +3542,7 @@ let verList = null;
 async function loadVersions() {
   if (verList) return;
   try { verList = await (await fetch('v/versions.json', { cache: 'no-store' })).json(); } catch (e) { return; }
-  $('sVer').innerHTML = '<option value="">Latest (v0.23.0)</option>' + verList.map(o => `<option value="${o.v}">${o.v} · ${o.date.slice(5)} · ${o.note.replace(/[<>&"]/g, '').slice(0, 60)}</option>`).join('');
+  $('sVer').innerHTML = '<option value="">Latest (v0.23.1)</option>' + verList.map(o => `<option value="${o.v}">${o.v} · ${o.date.slice(5)} · ${o.note.replace(/[<>&"]/g, '').slice(0, 60)}</option>`).join('');
 }
 function switchVersion() { const v = $('sVer').value; if (!v) return false; localStorage.setItem('liftgrind.ver', v); location.href = 'v/' + v + '/'; return true; }
 $('sLc').onclick = () => { $('dlg').style.display = 'none'; if (!mode) { setMsg('cam', 'Start the camera or open a video first, then share with LIFTcode from Settings.', 'w'); return; } $('lcBtn').onclick(); };
@@ -3617,62 +3617,84 @@ function seekFrame(t) {
     if (hasRVFC) vid.requestVideoFrameCallback((now, meta) => fin(meta.mediaTime));
     vid.addEventListener('seeked', () => setTimeout(() => fin(vid.currentTime), hasRVFC ? 120 : 30), { once: true });
     vid.currentTime = t;
-  }), 2000, null).then(mt => mt == null ? (vid.readyState >= 2 ? vid.currentTime : null) : mt);
+  // a seek that is still going on has not changed the picture: its time must not be used for the old frame
+  }), 4000, null).then(mt => mt == null ? (vid.readyState >= 2 && !vid.seeking ? vid.currentTime : null) : mt);
 }
 // Visit every frame from t0 to t1 in order, calling fn(frameTime) for each new picture.
 // Phones seek slowly (each seek decodes from the last key frame, and some never finish), so the video
 // is played instead, paused on each frame while it is worked on, then played on. Without the frame
 // callback (old browsers) it falls back to seeking frame by frame.
-let noRVFC = false; // set when this phone's frame callback turns out not to fire
+let noRVFC = false; // set when this phone's frame callback turns out not to fire at all
+// The video player itself can stop in the middle (seen on Harri's phone, issue 11): it shows the same frame
+// again on every play(), or nothing more, and seeks never finish. Loading the video again gives a new
+// decoder, so that is tried from the same frame; then frame by frame; then it gives up and says so.
+// Returns the time it gave up at, or undefined when all frames were visited or it was cancelled.
 async function walkFrames(t0, t1, run, fn, hold) {
   const live = () => !ANA.stop && run === ANA.run;
   if (!hasRVFC || noRVFC) return seekWalk(t0, t1, run, fn, -1);
-  const lastDone = await playWalk(t0, t1, run, fn, hold);
-  if (lastDone !== true && live()) { noRVFC = true; return seekWalk(Math.max(t0, lastDone), t1, run, fn, lastDone); }
+  let last = -1, from = -1, tries = 0;
+  for (;;) {
+    const r = await playWalk(last < 0 ? t0 : last, t1, run, fn, hold, last);
+    if (r.ok || !live()) return;
+    last = r.last;
+    note(`video stopped at ${Math.max(0, last).toFixed(2)} of ${t1.toFixed(2)} s (${r.why}), paused ${vid.paused}, ready ${vid.readyState}, seeking ${vid.seeking}${document.hidden ? ', app hidden' : ''}${vid.error ? ', error ' + vid.error.code + ' ' + vid.error.message : ''}`);
+    if (document.hidden || r.why === 'ended') break; // no frame callbacks in the background: seek
+    if (last > from + 0.3) tries = 0; from = last;
+    if (++tries > 2) { if (last < 0) noRVFC = true; break; }
+    $('anaS').textContent = 'The video stopped on this phone. Starting it again…';
+    if (!await reloadVid()) note('video did not load again'); if (!live()) return;
+  }
+  return seekWalk(Math.max(t0, last), t1, run, fn, last);
+}
+async function reloadVid() {
+  ANA.reload = true;
+  try { return await within(new Promise(res => { vid.addEventListener('loadeddata', () => res(true), { once: true }); vid.load(); }), 6000, false); } finally { ANA.reload = false; }
 }
 async function seekWalk(t0, t1, run, fn, last) {
   const live = () => !ANA.stop && run === ANA.run;
-  {
-    let t = t0, fails = 0;
-    while (live() && t < t1 - 0.001) {
-      t = Math.min(t1, t + 1 / 60);
-      let mt; try { mt = await seekFrame(t); } catch (e) { mt = null; }
-      if (!live()) return;
-      if (mt == null) { if (++fails > 20) return; continue; } fails = 0;
-      if (mt <= last + 0.001) continue; last = mt; await fn(mt);
+  let t = t0, fails = 0, loads = 0;
+  while (live() && t < t1 - 0.001) {
+    t = Math.min(t1, t + 1 / 60);
+    let mt; try { mt = await seekFrame(t); } catch (e) { mt = null; }
+    if (!live()) return;
+    if (mt == null) {
+      if (++fails === 2 && ++loads < 4) { await reloadVid(); if (!live()) return; }
+      if (fails > 4 || loads > 3) { note(`seeking failed at ${t.toFixed(2)} s`); return Math.max(0, last); }
+      continue;
     }
+    fails = 0; if (mt <= last + 0.001) continue; last = mt; await fn(mt);
   }
 }
-// returns true when done, or the last frame time when the frame callback stopped coming
+// returns { ok } when done, or the last frame time and why when no new frame comes any more
 // hold = pause on each frame until fn is done (body pass: every frame needed). Otherwise the video just
 // plays at half speed and frames that come while one is being worked on are skipped: pausing and
 // playing again on every frame froze some Android phones (0.18 on Harri's phone).
-async function playWalk(t0, t1, run, fn, hold) {
+async function playWalk(t0, t1, run, fn, hold, last) {
   const live = () => !ANA.stop && run === ANA.run;
-  if (t0 > 0.001) await seekFrame(t0); else { await seekFrame(0.001); }
-  if (!live()) return true;
+  await seekFrame(Math.max(0.001, t0));
+  if (!live()) return { ok: true };
   const wasMuted = vid.muted; vid.muted = true; vid.playbackRate = 0.5;
   return await new Promise(res => {
-    let last = -1, done = false, seen = performance.now(), nudges = 0;
-    const finish = (ok = true) => { if (done) return; done = true; clearInterval(wd); vid.removeEventListener('ended', onEnd); vid.pause(); vid.playbackRate = 1; vid.muted = wasMuted; res(ok === true ? true : last); };
-    const onEnd = () => finish(last >= t1 - 0.5 ? true : false);
+    let done = false, seen = performance.now(), nudges = 0, busy = false, same = 0;
+    const finish = why => { if (done) return; done = true; clearInterval(wd); vid.removeEventListener('ended', onEnd); vid.pause(); vid.playbackRate = 1; vid.muted = wasMuted; res({ ok: !why, why, last }); };
+    const onEnd = () => finish(last >= t1 - 0.5 ? '' : 'ended');
     const cb = async (now, meta) => {
       if (done) return; if (!live()) return finish();
       if (hold) vid.pause();
-      seen = performance.now(); nudges = 0;
       const mt = meta.mediaTime;
-      if (mt > last + 0.001) { last = mt; try { await fn(mt); } catch (e) { console.warn('frame', e); } }
-      if (!live()) return finish();
+      // only a new frame counts as progress: a stopped player can give the same one for ever
+      if (mt > last + 0.001) { last = mt; nudges = same = 0; busy = true; try { await fn(mt); } catch (e) { console.warn('frame', e); } busy = false; seen = performance.now(); } else same++;
+      if (done) return; if (!live()) return finish();
       if (mt >= t1 - 0.001 || vid.ended) return finish();
-      seen = performance.now(); vid.requestVideoFrameCallback(cb); if (hold || vid.paused) vid.play().catch(() => {});
+      vid.requestVideoFrameCallback(cb); if (hold || vid.paused) vid.play().catch(() => {});
     };
     vid.addEventListener('ended', onEnd);
-    // watchdog: no new frame for 3 s -> nudge play again; at the end -> done
+    // watchdog: no new frame for 3 s -> play again; at the end -> done
     const wd = setInterval(() => {
       if (!live()) return finish();
-      if (performance.now() - seen < 3000) return;
-      if (vid.ended || vid.currentTime >= t1 - 0.02) return finish();
-      if (++nudges > 2) return finish(false); // the frame callback does not come on this phone: seek instead
+      if (busy || performance.now() - seen < 3000) return;
+      if (vid.ended || (vid.currentTime >= t1 - 0.02 && last >= t1 - 0.5)) return finish();
+      if (++nudges > 1) return finish(same ? 'same frame ' + same + ' times' : 'no frames');
       seen = performance.now(); vid.play().catch(() => {});
     }, 1000);
     vid.requestVideoFrameCallback(cb); vid.play().catch(() => {});
@@ -3721,7 +3743,7 @@ async function analyseAll() {
   $('ana').classList.remove('hide'); $('anaAsk').classList.add('hide'); $('anaStop').classList.remove('hide'); $('anaBtn').disabled = true; $('playBtn').disabled = true;
   const t0 = performance.now(), dur = vid.duration, tStart = atEnd() ? 0 : vid.currentTime;
   let last = sess.S.length ? sess.S[sess.S.length - 1].t : -1, n = 0;
-  await walkFrames(tStart, dur, run, async mt => {
+  const cut = await walkFrames(tStart, dur, run, async mt => {
     if (mt <= last + 0.001) return; last = mt; n++;
     try { onFrame(mt, true); } catch (e) { console.warn('analyse frame', e); }
     const f = (mt - tStart) / Math.max(0.01, dur - tStart), el = (performance.now() - t0) / 1000;
@@ -3734,14 +3756,16 @@ async function analyseAll() {
   // the plate tracker checks the round edge itself on every frame, so a second pass is only worth its time
   // when the bar was lost for a while
   const S1 = sess.S.filter(s => s.t >= tStart), miss = S1.filter(s => !s.q).length;
-  if (!ANA.stop && lock.ref === 'plate' && miss > Math.max(5, S1.length * 0.05)) { // look for the round plate in the same frames again
-    const ch = await checkPass(run); if (run !== ANA.run) return;
+  if (!ANA.stop && cut == null && lock.ref === 'plate' && miss > Math.max(5, S1.length * 0.05)) { // look for the round plate in the same frames again
+    note('second pass, ' + miss + ' of ' + S1.length + ' frames lost'); const ch = await checkPass(run); if (run !== ANA.run) return;
     if (ch > 0) { redoReps(); await snapsAgain(run); if (run !== ANA.run) return; }
   }
   ANA.on = false; $('anaBtn').disabled = false; $('playBtn').disabled = false;
   if (ANA.stop) { $('ana').classList.add('hide'); return; }
-  $('anaT').textContent = 'Bar analysis done'; $('anaBar').firstChild.style.width = '100%';
+  $('anaT').textContent = cut == null ? 'Bar analysis done' : `Analysis stopped at ${cut.toFixed(1)} of ${dur.toFixed(1)} s`; if (cut == null) $('anaBar').firstChild.style.width = '100%';
   const nr = sess ? sess.reps.length : 0;
+  note('analysed ' + S1.length + ' frames, ' + nr + ' reps in ' + ((performance.now() - t0) / 1000).toFixed(0) + ' s');
+  if (cut != null && !nr) { $('anaS').textContent = 'The phone stopped playing the video and it could not be started again. Close other apps, open the video again and retry.'; $('ana').classList.remove('hide'); setTimeout(() => { if (run === ANA.run) $('ana').classList.add('hide'); }, 9000); return; }
   anaNotify(nr);
   if (nr && cfg.pose !== 'off') { // ask: body second, only if wanted
     const fr = bodyFrames().length;
@@ -3966,7 +3990,7 @@ $('anaStop').onclick = () => { anaCancel(); setMsg('aim', 'Analysis cancelled. T
 // ---------- new version notice ----------
 // Checks version.json (never cached) on start, when the app comes back to the screen, and every 10 min.
 // A newer number shows a bar with Reload: it updates the offline copy and reloads once.
-const APP_VERSION = '0.23.0';
+const APP_VERSION = '0.23.1';
 const newer = (a, b) => { const x = a.split('.').map(Number), y = b.split('.').map(Number); for (let i = 0; i < 3; i++) if ((x[i] || 0) !== (y[i] || 0)) return (x[i] || 0) > (y[i] || 0); return false; };
 let verSeen = '';
 async function checkVersion() {
