@@ -1,6 +1,6 @@
 // LIFTGrind offline support: the app opens without internet after the first visit.
 // Network first (so a new version shows up at once when online), the saved copy when offline.
-const CACHE = 'liftgrind-0.22.2';
+const CACHE = 'liftgrind-0.23.0';
 // 'liftgrind-models' holds the downloaded body models (app.html, modelBuf) and is kept over updates;
 // the other Grind apps share this address, so only LIFTGrind's own old copies are removed
 const FILES = ['./', './index.html', './trystero.js', './manifest.webmanifest', './icons/icon-192.png', './icons/icon-512.png', './icons/icon-maskable-512.png', './icons/apple-touch-icon-180.png', './icons/liftgrind-icon.svg'];

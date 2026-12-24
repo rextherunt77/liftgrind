@@ -420,8 +420,12 @@ const LG = (() => {
     // coming down is the start of the next rep.
     const w = this.low, floorH = this.Rpx * this.cm + 10;
     if (w && s.q && this.state !== 'up' && this.state !== 'drop') {
+      if (s.h > w.stand) w.stand = s.h;
       if (s.h > w.hi) { w.hi = w.lo = s.h; w.i = i; } else if (s.h <= w.lo) { w.lo = s.h; w.i = i; }
       if (w.hi - w.lo > 25 && w.lo < floorH && s.h > w.lo + 1) { const m = S[w.i]; this.state = 'armed'; this.rest = { i: w.i, x: m.x, h: m.h, t: m.t }; w.hi = w.lo; }
+      // the same at the hang: stood up with the bar, let it down to the thighs and straight into the next lift.
+      // A front squat looks alike but is slower; _finish drops it.
+      else if (this.cfg.hang && w.stand > this._bodyH() * 0.68 && w.hi - w.lo > 25 && w.lo > floorH && w.lo < this._bodyH() * 0.58 && s.h > w.lo + 1) { const m = S[w.i]; this.state = 'armed'; this.rest = { i: w.i, x: m.x, h: m.h, t: m.t }; w.hi = w.lo; w.stand = 0; }
     }
     // hang lifts start from the hips or thighs: lifting the bar off the floor to get there is not a rep
     const fromFloor = this.rest && this.rest.h < this.Rpx * this.cm + 15;
@@ -468,7 +472,7 @@ const LG = (() => {
   Session.prototype._finish = function (catchIdx) {
     const r = this.rep; r.catchIdx = catchIdx; this.state = 'recover'; this.rep = null;
     this.hole = this.S[catchIdx].h > this.Rpx * this.cm + 15 ? this.S[catchIdx].h : null; // resting in the squat is not a new start
-    this.low = { hi: r.maxH, lo: this.S[catchIdx].h, i: catchIdx };
+    this.low = { hi: r.maxH, lo: this.S[catchIdx].h, i: catchIdx, stand: this.S[catchIdx].h };
     if (!r.peakOut && r.maxH - r.h0 < 20) { for (const s of this.S) if (s.rep === r.n) s.rep = 0; return; } // too small to be a lift
     // a pull to the hips (deadlift up to the hang start) never reaches the shoulders: not a rep. The
     // standing position it ended in is the start of the next lift (e.g. the dip of a hang clean).
@@ -476,7 +480,7 @@ const LG = (() => {
     // standing up from the squat after a pause, or a front squat: starts above the floor and is slow
     if (r.h0 > this.Rpx * this.cm + 15) {
       this.smooth(r.liftIdx, r.maxIdx); let v = 0; for (let i = r.liftIdx; i <= r.maxIdx; i++) if (this.S[i].cvy > v) v = this.S[i].cvy;
-      if (v < 1) { for (const s of this.S) if (s.rep === r.n) s.rep = 0; return; }
+      if (v < 1) { for (const s of this.S) if (s.rep === r.n) s.rep = 0; this.low.stand = r.maxH; return; }
     }
     if (!r.peakOut && r.maxH < top) {
       for (const s of this.S) if (s.rep === r.n) s.rep = 0;
@@ -500,7 +504,10 @@ const LG = (() => {
     let pv = -1, pvIdx = a;
     for (let i = a; i <= r.maxIdx; i++) if (S[i].q && S[i].cvy > pv) { pv = S[i].cvy; pvIdx = i; }
     // direction toward the lifter: from settings, else from first-pull drift
-    let dir = g.face === 'left' ? -1 : g.face === 'right' ? 1 : 0; // lifter on the left of bar => toward lifter is -x
+    let dir = g.face === 'left' ? 1 : g.face === 'right' ? -1 : 0; // the way the lifter faces along image x: standing left of the bar = facing right
+    // Without that the direction is only a guess (a camera that is not quite side-on or level tilts the path),
+    // so nothing is said about toward or away: the drift is the largest distance either way.
+    const dirSure = dir !== 0;
     if (!dir) {
       let sum = 0, n = 0; const hLim = r.h0 + 0.35 * (r.maxH - r.h0);
       for (let i = a; i <= pvIdx; i++) if (S[i].q && S[i].h < hLim) { sum += S[i].x - r.x0; n++; }
@@ -517,12 +524,17 @@ const LG = (() => {
       dx2 = Math.max(dx2, back(mb) - back(i)); minBack2 = Math.min(minBack2, back(i));
     }
     let dx3 = 0, dx3Idx = c; for (let i = fwdIdx; i <= c; i++) if (S[i].q && back(i) - back(fwdIdx) > dx3) { dx3 = back(i) - back(fwdIdx); dx3Idx = i; }
-    let dev = 0, devIdx = a; for (let i = a; i <= c; i++) if (S[i].q) { const d = Math.abs(S[i].x - r.x0) * cm; if (d > dev) { dev = d; devIdx = i; } }
-    const type = fwdMax > 1 ? 1 : minBack2 < 1.5 ? 2 : 3;
+    let dev = 0, devIdx = a; for (let i = a; i <= c; i++) if (S[i].q) { const d = dirSure ? -back(i) : Math.abs(back(i)); if (d > dev) { dev = d; devIdx = i; } }
+    const hang = r.h0 > (g.bodyH || 175) * 0.33;
+    // the path types compare with a start line on the floor, so they do not fit a lift from the hang
+    const type = !dirSure || hang ? null : fwdMax > 1 ? 1 : minBack2 < 1.5 ? 2 : 3;
+    // Receiving the bar: it falls faster and faster until the lifter takes its weight. That is where the
+    // falling speed peaks; the lowest point comes later, at the bottom of the squat.
+    let recvIdx = c; { let m = -1; for (let i = r.maxIdx + 1; i <= c; i++) { if (!S[i].q || S[i].cvy !== S[i].cvy) continue; if (m < 0 || S[i].cvy < S[m].cvy) m = i; else if (S[m].cvy < -0.3 && S[i].cvy > S[m].cvy * 0.85) break; } if (m >= 0) recvIdx = m; }
     // Phases from height and vertical speed only: sideways movement is not reliable when the camera is not
     // side-on. v = speed over neighbouring frames (gaps skipped).
     const H = g.bodyH || 175, val = i => S[i].q && S[i].cvy === S[i].cvy, V = i => S[i].cvy;
-    const hang = r.h0 > H * 0.33; let fp = a;
+    let fp = a;
     if (hang) { for (let i = a; i <= pvIdx; i++) if (val(i) && (!val(fp) || S[i].h <= S[fp].h)) fp = i; } // lowest point of the dip
     else {
       // end of the first pull: the bar slows for a moment as the knees go back under it, around knee height;
@@ -538,14 +550,15 @@ const LG = (() => {
       const acc = (V(i + 1) - V(i - 1)) / (S[i + 1].t - S[i - 1].t); if (acc > best) { best = acc; hipIdx = i; }
     }
     const out = {
-      yaw: Math.round(Math.acos(Math.min(1, this.cosYaw || 1)) * 180 / Math.PI), dir, peakV: pv, peakVIdx: pvIdx, mbIdx: mb, fpIdx: fp, hang, hipIdx, dx1: mbV, dx2, dx3, type, dev, devIdx, fwdIdx, dx3Idx,
+      yaw: Math.round(Math.acos(Math.min(1, this.cosYaw || 1)) * 180 / Math.PI), dir, dirSure, recvIdx, peakV: pv, peakVIdx: pvIdx, mbIdx: mb, fpIdx: fp, hang, hipIdx, dx1: dirSure && !hang ? mbV : null, dx2: dirSure ? dx2 : null, dx3: dirSure ? dx3 : null, type, dev, devIdx, fwdIdx, dx3Idx,
       maxDevCol: dev <= g.green ? 'g' : dev <= g.amber ? 'a' : 'r',
       maxH: r.peakOut ? NaN : Math.max(...S.slice(a, c + 1).filter(s => s.q).map(s => s.h)),
       maxEst: !!S[r.maxIdx].est || !!this.floorEst,
       catchH: r.peakOut ? NaN : S[c].h,
+      recvH: r.peakOut ? NaN : S[recvIdx].h,
       turnover: r.peakOut ? NaN : S[r.maxIdx].t - S[pvIdx].t,
     };
-    out.drop = out.maxH - out.catchH;
+    out.drop = out.maxH - out.recvH;
     return out;
   };
   Session.prototype.phaseAt = function (i) {
@@ -555,6 +568,7 @@ const LG = (() => {
       if (i < r.fpIdx) return r.hang ? 'Dip' : 'First pull';
       if (i < r.peakVIdx) return 'Second pull';
       if (i < r.maxIdx) return 'Turnover';
+      if (i < r.recvIdx) return 'Pull under';
       if (i <= r.catchIdx) return 'Catch';
       return 'Recovery';
     }

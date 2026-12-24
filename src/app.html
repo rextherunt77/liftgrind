@@ -140,9 +140,29 @@ th{color:var(--mut);font-weight:600}
 #rpC{flex:1;width:100%;min-height:0;display:block;touch-action:none}
 #rpG{width:100%;height:70px;display:block;touch-action:none}
 #rpTip{font-size:13px;padding:4px 10px;min-height:2.6em;font-variant-numeric:tabular-nums}
-#rpStep{display:flex;gap:8px;align-items:center;justify-content:center;padding:0 10px 10px}#rpStep button{flex:1;max-width:160px}#rpFr{min-width:90px;text-align:center;color:var(--mut,#9aa4b2);font-size:13px}
+#rpStep{display:flex;gap:8px;align-items:center;justify-content:center;padding:0 10px 10px}#rpStep button{flex:1 1 auto;max-width:160px;white-space:nowrap;padding:0 9px;font-size:14px}#rpFr{min-width:78px;text-align:center;color:var(--mut,#9aa4b2);font-size:13px}
 #rpBar{display:flex;gap:6px;align-items:center;padding:6px 10px 10px}#rpBar input[type=range]{flex:1;accent-color:var(--acc);min-height:44px}
-#coach{display:none;padding:0 10px 30px}
+#coach,#hist{display:none;padding:0 10px 30px}
+#faceRow,#setRow,#hTop{display:flex;gap:8px;align-items:center;margin:0 0 8px;flex-wrap:wrap}#faceRow button{min-height:40px}#sKg{width:90px;font-size:16px}
+#hC{width:100%;height:200px;display:block;background:var(--card);border-radius:12px;touch-action:pan-y}#hTop select{flex:1}
+#hCmp canvas{width:100%;height:300px;display:block;background:var(--card);border-radius:12px}#hCmp table{margin-bottom:8px}
+.rc .row{display:flex;gap:6px;flex-wrap:wrap}.rc .row button{min-height:40px;padding:0 12px;font-size:14px}
+#log{width:100%;max-height:30vh;overflow:auto;font:11px/1.4 ui-monospace,Menlo,monospace;background:var(--bg);border-radius:10px;padding:8px;margin:8px 0;white-space:pre-wrap;word-break:break-word}#repTxt{width:100%;min-height:70px;font:inherit;font-size:16px;color:var(--txt);background:var(--bg);border:1px solid var(--line);border-radius:12px;padding:8px}
+/* phone on its side: picture on the left, everything else in a column on the right */
+@media (orientation:landscape) and (max-height:520px){
+body{max-width:none;padding-left:env(safe-area-inset-left);padding-right:env(safe-area-inset-right)}
+body>header{height:48px;padding:2px 10px}body>header select,body>header button{min-height:42px}
+#main,#main.wide{display:grid;grid-template-columns:minmax(0,1fr) 312px;grid-template-rows:auto minmax(0,1fr) auto;min-height:0;height:calc(100svh - 48px - env(safe-area-inset-top) - env(safe-area-inset-bottom))}
+#stage{grid-column:1;grid-row:1/4}#hud{grid-column:2;grid-row:1}#repRow{grid-column:2;grid-row:2;align-self:start}#dock{grid-column:2;grid-row:3}
+#main:not(:has(#hud:not(.hide))) #stage{grid-column:1/3}#start{justify-content:flex-start;overflow-y:auto;gap:8px;padding:10px 20px}
+#controls{flex-wrap:wrap}#controls button{flex:1 1 30%}#controls .ic{flex:1 1 30%}
+#more{max-height:calc(100svh - 190px);overflow-y:auto}.tool{flex-wrap:wrap}#adj .ic{flex:1 1 40px}
+#rp[style*=flex]{display:grid!important;grid-template-columns:minmax(0,1fr) 340px;grid-template-rows:auto auto auto minmax(0,1fr) auto}
+#rpC{grid-column:1;grid-row:1/6;height:100%}#rp header,#rpG,#rpTip,#rpBar,#rpStep{grid-column:2}#rpStep{flex-wrap:wrap}#rpStep button{padding:0 8px}
+#lb[style*=flex]{display:grid!important;grid-template-columns:minmax(0,1fr) 320px;grid-template-rows:auto minmax(0,1fr) auto}
+#lbPic{grid-column:1;grid-row:1/4}#lbTop,#lbNum,#lbNav{grid-column:2}
+.fix,.fix:only-child{width:min(88%,250px)}
+}
 .rc{background:var(--card);border:1px solid var(--line);border-radius:14px;padding:10px;margin:10px 0}
 .rc h3{margin:0 0 6px;font-size:17px;display:flex;gap:8px;align-items:center}.rc h3 span{margin-left:auto;font-size:13px;color:var(--mut);font-weight:400}
 .mg{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:6px;margin-bottom:6px}.mg div{background:var(--bg);border-radius:10px;padding:4px 8px}.mg small{display:block;color:var(--mut);font-size:12px}.mg b{font-size:17px;font-variant-numeric:tabular-nums}
@@ -151,6 +171,7 @@ th{color:var(--mut);font-weight:600}
 .hide{display:none!important}
 #ana{position:fixed;left:8px;right:8px;bottom:calc(12px + env(safe-area-inset-bottom));z-index:24;display:flex;gap:10px;align-items:center;background:var(--card);border:1px solid var(--acc2);border-radius:14px;padding:10px 12px;box-shadow:0 6px 24px rgba(0,0,0,.5)}#ana>div{flex:1}#ana small{color:var(--mut)}
 #anaBar{height:8px;background:var(--line);border-radius:4px;margin:6px 0 4px;overflow:hidden}#anaBar i{display:block;height:100%;width:0;background:var(--acc2);transition:width .2s}#ana.hide{display:none!important}
+#crash{position:fixed;left:8px;right:8px;bottom:calc(12px + env(safe-area-inset-bottom));z-index:8;display:flex;gap:8px;align-items:center;background:var(--card);border:1px solid var(--warn);border-radius:14px;padding:8px 10px}#crash span{flex:1}
 #upd{position:fixed;left:8px;right:8px;top:calc(8px + env(safe-area-inset-top));z-index:25;display:flex;gap:8px;align-items:center;background:var(--card);border:1px solid var(--acc);border-radius:14px;padding:8px 10px;box-shadow:0 6px 24px rgba(0,0,0,.5)}#upd span{flex:1}#upd.hide{display:none!important}
 #tour{position:fixed;inset:0;z-index:20;background:rgba(0,0,0,.72);display:none;align-items:center;justify-content:center;padding:16px}
 #tour>div{background:var(--card);border:1px solid var(--line);border-radius:18px;padding:18px;width:min(420px,100%);max-height:100%;overflow:auto;display:flex;flex-direction:column;gap:10px}
@@ -187,7 +208,7 @@ th{color:var(--mut);font-weight:600}
     <div id="start">
       <h1>LIFT<b>Grind</b></h1>
       <p>Live bar path, speed and reps from the end of the barbell.</p>
-      <div class="row"><button class="pri" id="camBtn" data-i="cam">Start camera</button><button id="fileBtn" data-i="video">Test with a video</button><button id="joinBtn" data-i="share">Coach: join LIFTcode</button></div>
+      <div class="row"><button class="pri" id="camBtn" data-i="cam">Start camera</button><button id="fileBtn" data-i="video">Test with a video</button><button id="histBtn" data-i="graph">History</button><button id="joinBtn" data-i="share">Coach: join LIFTcode</button></div>
       <ul>
         <li>Phone on a tripod, side-on, lens at hip height and level.</li>
         <li>Step back 3–4 m so the bar stays in frame overhead.</li>
@@ -216,6 +237,7 @@ th{color:var(--mut);font-weight:600}
     <button id="adjBtn" class="hide"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M12 3v18M3 12h18M9 6l3-3 3 3M9 18l3 3 3-3M6 9l-3 3 3 3M18 9l3 3-3 3"/></svg>Adjust</button>
     <button id="ringBtn"><svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><ellipse cx="12" cy="12" rx="7" ry="9"/><circle cx="19" cy="12" r="1.8" fill="#ff8c00" stroke="#ff8c00"/><circle cx="12" cy="3" r="1.8" fill="#ff8c00" stroke="#ff8c00"/><path d="M12 10v4M10 12h4" stroke="#ff8c00"/></svg><span id="ringLab">Fit ring to plate</span></button>
     <button id="refBtn" data-keep></button>
+    <button id="histBtn2" data-i="graph">History</button>
     <button id="lcBtn" data-i="share" class="hide">LIFTcode</button>
     <button id="newBtn"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg>New set</button>
   </div>
@@ -244,6 +266,8 @@ th{color:var(--mut);font-weight:600}
   <div style="display:flex;align-items:center;gap:8px"><h2 style="margin-right:auto">Set results</h2><button id="backBtn" data-i="back">Back to camera</button></div>
   <div class="scroll"><table id="repTable"></table></div>
   <p class="note" id="resNote"></p>
+  <div id="faceRow" class="hide"><span class="note" id="faceT"></span><button data-f="right">← Left</button><button data-f="left">Right →</button></div>
+  <div id="setRow" class="hide"><label class="note" for="sKg">Weight on the bar</label><input id="sKg" type="number" inputmode="decimal" min="0" max="400" step="0.5" placeholder="kg"><span class="note" id="setSt"></span></div>
   <canvas id="rg"></canvas>
   <div class="leg"><span><i style="background:var(--acc2)"></i>Vertical m/s</span><span><i style="background:var(--warn)"></i>Horizontal m/s</span><span><i style="background:#6b7684"></i>Height</span></div>
   <div id="tip">Drag along the graph.</div>
@@ -255,6 +279,15 @@ th{color:var(--mut);font-weight:600}
   <div id="snaps"></div>
   <canvas id="pathc"></canvas>
   <p class="note">Phases come from the bar's height and vertical speed: the first pull ends at the short slow-down around the knees, the second pull at peak speed, the turnover at max height.</p>
+</section>
+
+<section id="hist">
+  <div style="display:flex;align-items:center;gap:8px"><h2 style="margin:14px auto 6px 0">History</h2><button id="hBack" data-i="back">Back</button></div>
+  <div id="hTop"><select id="hLift" aria-label="Lift"></select><select id="hKey" aria-label="Number in the graph"></select></div>
+  <canvas id="hC" role="img" aria-label="The best rep of each set over time"></canvas>
+  <p class="note" id="hTip"></p>
+  <div id="hCmp"></div>
+  <div id="hList"></div>
 </section>
 
 <section id="coach">
@@ -269,7 +302,7 @@ th{color:var(--mut);font-weight:600}
   <canvas id="rpG"></canvas>
   <div id="rpTip"></div>
   <div id="rpBar"><button id="rpStart" class="ic" aria-label="Back to the start">&#9198;</button><button id="rpPlay" class="pri" style="min-width:76px">Play</button><input id="rpPos" type="range" min="0" max="1000" value="0" aria-label="Replay position"><select id="rpSpd" aria-label="Replay speed"><option value="1">1×</option><option value="0.5">½×</option><option value="0.25" selected>¼×</option><option value="0.125">⅛×</option></select></div>
-  <div id="rpStep"><button id="rpPrev" aria-label="Previous frame">&#9664;&#8201;| Frame</button><span id="rpFr"></span><button id="rpNext" aria-label="Next frame">Frame |&#8201;&#9654;</button></div>
+  <div id="rpStep"><button id="rpPrev" aria-label="Previous frame">&#9664;&#8201;| Frame</button><span id="rpFr"></span><button id="rpSave" data-i="down" aria-label="Save the video with the bar path">Save</button><button id="rpNext" aria-label="Next frame">Frame |&#8201;&#9654;</button></div>
   <video id="rpVid" playsinline muted class="hide"></video>
 </div>
 
@@ -298,6 +331,7 @@ th{color:var(--mut);font-weight:600}
   <label>Show earlier reps<select id="sOld"><option value="1">Faded</option><option value="0">Hidden</option></select></label>
   <button id="sLc" data-i="share" type="button">LIFTcode: share reps with a coach</button>
   <button id="sTour" data-i="help" type="button">Show intro tour</button>
+  <button id="sRep" data-i="flag" type="button">Report a problem</button>
   <label>App version (an older one stays until you tap "back to latest")<select id="sVer"><option value="">Latest (v__VERSION__)</option></select></label>
   <small id="sSpd" style="color:var(--mut,#8a95a3)"></small>
   <div class="row"><button id="sCancel" data-i="x">Cancel</button><button class="pri" id="sSave" data-i="check">Save</button></div>
@@ -305,6 +339,8 @@ th{color:var(--mut);font-weight:600}
 
 <div id="ana" class="hide" role="status"><div><b id="anaT">Analysing…</b><div id="anaBar"><i></i></div><small id="anaS"></small><div id="anaAsk" class="hide" style="display:flex;gap:6px;margin-top:6px"><button class="pri" id="anaBody" data-i="body">Add body analysis</button><button id="anaRes" data-i="graph">Results</button></div></div><button id="anaStop" data-i="x">Cancel</button></div>
 <div id="upd" class="hide" role="status"><span>New version <b id="updV"></b> is ready.</span><button id="updLater">Later</button><button class="pri" id="updGo" data-i="replay">Reload</button></div>
+
+<div id="crash" class="hide" role="status"><span>LIFTGrind closed unexpectedly last time.</span><button id="crashNo">Close</button><button class="pri" id="crashGo">Report</button></div>
 
 <div id="tour" role="dialog" aria-modal="true" aria-labelledby="tourT"><div>
   <div id="tourPic" aria-hidden="true"></div>
@@ -324,6 +360,20 @@ th{color:var(--mut);font-weight:600}
 <script>
 {
 const $ = id => document.getElementById(id);
+// what happened last, for a problem report; see "crash log" further down
+const LOG = { list: [], crashed: false };
+try { LOG.list = JSON.parse(localStorage.getItem('liftgrind.log') || '[]').slice(-60); } catch (e) {}
+function note(t) { LOG.list.push(new Date().toISOString().slice(0, 19).replace('T', ' ') + ' ' + String(t).replace(/(blob|file|content):\S+/g, '$1').slice(0, 300)); if (LOG.list.length > 60) LOG.list.shift(); try { localStorage.setItem('liftgrind.log', JSON.stringify(LOG.list)); } catch (e) {} }
+addEventListener('error', e => note('ERROR ' + (e.message || 'load') + ' @' + (e.lineno || 0) + ':' + (e.colno || 0) + (e.error && e.error.stack ? ' ' + e.error.stack.split('\n').slice(1, 4).map(q => q.trim().replace(/https?:\/\/[^)]*\//, '')).join(' < ') : '')));
+addEventListener('unhandledrejection', e => note('ERROR ' + (e.reason && (e.reason.stack || e.reason.message) || e.reason)));
+{ const w = console.warn; console.warn = (...a) => { note('warn ' + a.map(q => q && q.message || q).join(' ')); w.apply(console, a); }; }
+// While the app is on the screen a mark says what it is doing. Closing or leaving it takes the mark away, so
+// a mark found at the start means the app was cut off (crash, out of memory).
+const doing = () => mode ? [mode, ANA.on ? 'analysing' : $('res').style.display === 'block' ? 'results' : 'lift screen', sess ? sess.S.length + ' frames ' + sess.reps.length + ' reps' : ''].join(', ') : 'start screen';
+const mark = on => { try { on ? localStorage.setItem('liftgrind.run', doing()) : localStorage.removeItem('liftgrind.run'); } catch (e) {} };
+try { const was = localStorage.getItem('liftgrind.run'); if (was) { LOG.crashed = true; note('CRASH? The app was cut off last time: ' + was); } } catch (e) {}
+note('start v__VERSION__');
+addEventListener('pagehide', () => mark(0)); document.addEventListener('visibilitychange', () => mark(!document.hidden)); setInterval(() => { if (!document.hidden && mode) mark(1); }, 2000);
 const vid = $('vid'), ov = $('ov'), stage = $('stage');
 const COLS = ['#ff8c00', '#3fb6ff', '#3ccf7a', '#ffc53d', '#ff6b9a', '#b388ff'];
 const LIFTS = { clean: 'Clean', pclean: 'Power clean', hclean: 'Hang clean', snatch: 'Snatch', psnatch: 'Power snatch', hsnatch: 'Hang snatch' };
@@ -338,7 +388,7 @@ try { if (!localStorage.getItem('liftgrind.hv1')) { if (cfg.pose !== 'off') cfg.
 cfg.autoBar = String(cfg.autoBar); cfg.autoLock = String(cfg.autoLock); cfg.liveBody = String(cfg.liveBody);
 const save = () => { try { localStorage.setItem('liftgrind.v1', JSON.stringify(cfg)); } catch (e) {} };
 $('lift').value = cfg.lift;
-$('lift').onchange = e => { cfg.lift = e.target.value; save(); if (sess) { sess.cfg = sessCfg(); refreshReps(); } };
+$('lift').onchange = e => { cfg.lift = e.target.value; save(); if (sess) { sess.cfg = sessCfg(); refreshReps(); histSave(); } };
 
 // ---------- state ----------
 let mode = null;            // 'cam' | 'file'
@@ -349,7 +399,7 @@ let work = document.createElement('canvas'), wctx = work.getContext('2d', { will
 let ends = null;
 let meas = document.createElement('canvas'), mctx = meas.getContext('2d', { willReadFrequently: true });
 let gray = null, lastT = -1, tilt = null, msgs = {};
-const sessCfg = () => ({ face: cfg.face, green: +cfg.green, amber: +cfg.amber, hang: /^h/.test(cfg.lift), bodyH: +cfg.height || 175 });
+const sessCfg = () => ({ face: cfg.face !== 'auto' ? cfg.face : (lock && lock.face) || 'auto', green: +cfg.green, amber: +cfg.amber, hang: /^h/.test(cfg.lift), bodyH: +cfg.height || 175 });
 
 // ---------- messages ----------
 // One tip at a time, on a strip over the picture, so nothing moves when it comes or goes. Errors first,
@@ -416,7 +466,7 @@ async function startCam() {
   }
   anaCancel(); vid.onloadeddata = null; // it stops a video on its first frame; the camera has to run
   if (mode === 'file') { vid.pause(); if (vid.src && vid.src.startsWith('blob:')) URL.revokeObjectURL(vid.src); vid.removeAttribute('src'); ['anaBtn', 'fStart', 'playBtn', 'fBack', 'fFwd', 'spdBtn', 'liveBtn'].forEach(id => $(id).classList.add('hide')); tracker = null; lock = null; }
-  mode = 'cam'; vid.srcObject = stream; vid.play();
+  note('camera'); mode = 'cam'; vid.srcObject = stream; vid.play();
   // the view changed: drop the lock and start a fresh set
   if (tracker) { tracker = null; lock = null; $('adjBtn').classList.add('hide'); $('adj').classList.add('hide'); resetSet(); setMsg('aim', 'Camera switched. Tap the centre of the bar end to lock on.'); }
   return true;
@@ -433,7 +483,7 @@ $('file').onchange = e => {
   if (vid.src && vid.src.startsWith('blob:')) URL.revokeObjectURL(vid.src);
   tracker = null; lock = null; ends = null; scaleTap = null; $('adjBtn').classList.add('hide'); $('adj').classList.add('hide');
   $('res').style.display = 'none'; $('live').classList.remove('hide'); $('liveBtn').classList.remove('hide');
-  for (const k of TIP_ONCE) delete dismissed[k]; AUTO.seen = null; mode = 'file'; vid.srcObject = null; $('flipBtn').classList.add('hide'); vid.src = URL.createObjectURL(f); vid.loop = false;
+  for (const k of TIP_ONCE) delete dismissed[k]; AUTO.seen = null; mode = 'file'; vid.srcObject = null; $('flipBtn').classList.add('hide'); vid.src = URL.createObjectURL(f); vid.loop = false; vid.fat = f.lastModified; { let h = 5381; for (const q of f.name + f.size + f.lastModified) h = (h * 33 ^ q.charCodeAt(0)) >>> 0; vid.fid = h.toString(36) + f.size.toString(36); } $('sKg').value = ''; note('video ' + (f.size / 1e6).toFixed(1) + ' MB ' + f.type);
   vid.onloadeddata = () => { vid.pause(); vid.currentTime = 0.001; if (cfg.ref === 'bar' && cfg.autoBar !== '0') { setMsg('ring', 'Looking for the bar…'); vid.addEventListener('seeked', async () => { for (let i = 0; i < 60 && cfg.pose !== 'off' && cfg.liveBody === '1' && !PL.lm; i++) await new Promise(r => setTimeout(r, 250)); if (!tracker && !BT.on && !scaleTap && vid.paused) autoBar(); }, { once: true }); } };
   ready();
   ['anaBtn', 'fStart', 'playBtn', 'fBack', 'fFwd', 'spdBtn'].forEach(id => $(id).classList.remove('hide')); spdTxt();
@@ -1070,7 +1120,7 @@ function lockTrack(cx, cy, Rt, R, floorFromY, ell, ref, plate, yaw, far) {
   if (!tracker.lock(gray, work.width, work.height, cx * k, cy * k, Rt * k)) { setMsg('aim', 'Too close to the edge of the frame. Move the phone so the bar end is well inside the picture.', 'b'); tracker = null; return; }
   const adj = lock && lock.ref === ref ? lock.adj : 1, old = lock;
   yaw = yaw || 0;
-  lock = { R, Rt, k, adj, ell, ref, yaw, vw, vh, cos: Math.cos(yaw * Math.PI / 180), nud: [0, 0] };
+  lock = { R, Rt, k, adj, ell, ref, yaw, vw, vh, face: old && old.face, cos: Math.cos(yaw * Math.PI / 180), nud: [0, 0] };
   if (ref === 'sleeve') { // the plate is tracked too (big and robust); the tip is searched next to it
     if (plate) { endsInit({ cx: plate.cx, cy: plate.cy, rx: plate.Rt || R, ry: R }, null); lock.off = [cx - plate.cx, cy - plate.cy]; }
     else if (ends && old && old.ref === 'sleeve') lock.off = [cx - ends.n.p.c[0] / ends.n.k, cy - ends.n.p.c[1] / ends.n.k];
@@ -1195,7 +1245,7 @@ function onFrame(t, force) {
   } else r = ends ? trackStep(t) : tracker.step(gray, work.width, work.height, fk);
     if (lock.ref === 'bar') r = barStep(r);
     const last = sess.S[sess.S.length - 1];
-    if (!last || t > last.t) { sess.add(t, r.x / k + lock.nud[0], r.y / k + lock.nud[1], r.q, vid.videoHeight, r.far); if (lock.ref === 'bar' && r.q) sess.S[sess.S.length - 1].tilt = lock.tilt; if (!ANA.on) poseFrame(t, sess.S[sess.S.length - 1]); events(); grab(sess.S.length - 1); }
+    if (!last || t > last.t) { sess.add(t, r.x / k + lock.nud[0], r.y / k + lock.nud[1], r.q, vid.videoHeight, r.far); if (lock.ref === 'bar' && r.q) sess.S[sess.S.length - 1].tilt = lock.tilt; if (!ANA.on) poseFrame(t, sess.S[sess.S.length - 1]); events(); grab(sess.S.length - 1); recTick(t); }
     else events();
     lostMsg(r);
     draw(); const e = performance.now() - p0; SPD.ms = SPD.ms ? SPD.ms * 0.95 + e * 0.05 : e; return;
@@ -1205,7 +1255,7 @@ function onFrame(t, force) {
 function lostMsg(r) {
   if (r.far) { setMsg('lost', 'Bar end out of frame: following the other end of the bar, so the numbers are estimates.', 'w'); return; }
   if (r.q) { setMsg('lost', null); return; }
-  const lg = [...sess.S].reverse().find(s => s.q);
+  const lg = sess._lastGood(sess.S.length - 1);
   if (lg && lg.y < vid.videoHeight * 0.2) setMsg('lost', 'Bar out of frame. Move the phone back so the bar stays in frame overhead.', 'w');
   else setMsg('lost', 'Bar lost. It picks up again when the plate is back in view, or tap the bar end.', 'w');
 }
@@ -1236,7 +1286,7 @@ function grab(i) {
   if (pendRec && (st === 'armed' || tNow - pendRec.t > 4)) { const r = pendRec.rep; pendRec = null; addSnap(r, 'Recovery', i, buf[buf.length - 1]); }
 }
 function frameAt(i) { let b = null; for (const f of buf) { if (f.i <= i) b = f; else break; } return b || buf[0]; }
-const PH = r => [['Set-up', r.restIdx], ['Lift-off', r.liftIdx], [r.hang ? 'Bottom of the dip' : 'End of first pull', r.fpIdx], ['Hip contact', r.hipIdx], ['Full extension', r.peakVIdx], [r.peakOut ? 'Top (out of frame)' : 'Max height', r.maxIdx], ['Catch', r.catchIdx]];
+const PH = r => [['Set-up', r.restIdx], ['Lift-off', r.liftIdx], [r.hang ? 'Bottom of the dip' : 'End of first pull', r.fpIdx], ['Hip contact', r.hipIdx], ['Full extension', r.peakVIdx], [r.peakOut ? 'Top (out of frame)' : 'Max height', r.maxIdx], ...(r.recvIdx != null && r.recvIdx < r.catchIdx - 1 ? [['Receive', r.recvIdx], ['Bottom', r.catchIdx]] : [['Catch', r.catchIdx]])];
 function makeSnaps(r) {
   r.snaps = [];
   for (const [lab, i] of PH(r)) addSnap(r, lab, i, frameAt(i));
@@ -1300,7 +1350,7 @@ async function sharpen1(sn) {
 async function sharpenNow(sn) {
   const S0 = sess, r = sess && sess.reps.find(q => q.n === sn.n), s = sess && sess.S[sn.i];
   if (sn.hd || sn.tried || !r || !s || !sn.sig) return;
-  const src = recVideo(); for (let k = 0; k < 8 && !src.url; k++) await new Promise(q => setTimeout(q, 250)); // a camera set is still being saved
+  const src = recVideo(s.t); for (let k = 0; k < 8 && !src.url; k++) await new Promise(q => setTimeout(q, 250)); // a camera set is still being saved
   const v = src.url && sess === S0 ? await hdOpen(src.url) : null; if (!v || sess !== S0) return;
   const t = s.t - src.t0 + 0.005, sc = Math.min(1, HDMAX / Math.max(v.videoWidth, v.videoHeight)), k = v.videoWidth / vid.videoWidth;
   if (Math.abs(v.videoHeight / vid.videoHeight / k - 1) > 0.02) { sn.tried = true; return; } // the camera was turned or changed
@@ -1356,8 +1406,8 @@ function showLb() {
   $('lbImg').src = sn.hd || sn.url; $('lbImg').alt = `Rep ${sn.n} ${sn.lab}`; cur = sn.i; drawRes();
   const dt = s.t - S[r.liftIdx].t; // time from lift-off
   $('lbT').textContent = `Rep ${sn.n} · ${sn.lab}`; $('lbS').textContent = `${lbK + 1} of ${n} · ${Math.abs(dt).toFixed(2)} s ${dt < 0 ? 'before' : 'after'} lift-off`;
-  const b = s.q ? -r.dir * (s.x - r.x0) * sess.cmX : NaN, cell = (l, v, un) => `<div><small>${l}</small><b>${v}</b>${v === '–' ? '' : `<i>${un}</i>`}</div>`, deg = v => v == null ? '–' : f0(v);
-  let h = `<div class="mg">${cell('Height', s.q ? f0(s.h) : '–', 'cm')}${cell('Vertical', f2(s.cvy), 'm/s')}${cell('Horizontal', f2(s.cvx), 'm/s')}${cell(b !== b || Math.abs(b) < 0.05 ? 'From line' : b > 0 ? 'Toward you' : 'Away from you', b === b ? Math.abs(b).toFixed(1) : '–', 'cm')}</div>`;
+  const b = s.q ? (r.dirSure ? -r.dir : 1) * (s.x - r.x0) * sess.cmX : NaN, cell = (l, v, un) => `<div><small>${l}</small><b>${v}</b>${v === '–' ? '' : `<i>${un}</i>`}</div>`, deg = v => v == null ? '–' : f0(v);
+  let h = `<div class="mg">${cell('Height', s.q ? f0(s.h) : '–', 'cm')}${cell('Vertical', f2(s.cvy), 'm/s')}${cell('Horizontal', f2(s.cvx), 'm/s')}${cell(!r.dirSure || b !== b || Math.abs(b) < 0.05 ? 'From line' : b > 0 ? 'Toward you' : 'Away from you', b === b ? Math.abs(b).toFixed(1) : '–', 'cm')}</div>`;
   if (lbList.some(q => S[q.i] && S[q.i].P)) { const a = angS(s, r.dir) || {}; h += `<div class="mg">${cell('Upper arm', deg(a.arm), '°')}${cell('Elbow', deg(a.elb), '°')}${cell('Torso lean', deg(a.torso), '°')}</div>`; }
   $('lbNum').innerHTML = h;
   // this picture first, then its neighbours
@@ -1427,9 +1477,9 @@ function poseWorker(key, buf) {
     w.onerror = e => { w.terminate(); bad(new Error(e.message || 'worker')); };
     const api = {
       kind: 'worker',
-      async detect(ts) {
+      async detect(ts, pic) {
         const vw = vid.videoWidth, vh = vid.videoHeight, sc = Math.min(1, 480 / Math.max(vw, vh));
-        let bmp; try { bmp = await createImageBitmap(vid, { resizeWidth: Math.round(vw * sc), resizeHeight: Math.round(vh * sc), resizeQuality: 'low' }); } catch (e) { bmp = await createImageBitmap(vid); }
+        let bmp = pic; if (!bmp) try { bmp = await createImageBitmap(vid, { resizeWidth: Math.round(vw * sc), resizeHeight: Math.round(vh * sc), resizeQuality: 'low' }); } catch (e) { bmp = await createImageBitmap(vid); }
         return new Promise(res => { const k = ++id; cb.set(k, d => res(d)); w.postMessage({ id: k, ts, bmp }, [bmp]); });
       },
       close() { w.terminate(); }
@@ -1444,7 +1494,7 @@ async function poseMain(key, buf) {
   let lm; try { lm = await mod.PoseLandmarker.createFromOptions(fs, opts('GPU')); } catch (e) { lm = await mod.PoseLandmarker.createFromOptions(fs, opts('CPU')); }
   let ts = 0;
   try { const c = document.createElement('canvas'); c.width = c.height = 256; c.getContext('2d').fillRect(0, 0, 256, 256); lm.detectForVideo(c, ++ts); } catch (e) {}
-  return { kind: 'main', async detect(t) { const t0 = performance.now(); ts = Math.max(ts + 1, t); let r = null; try { r = lm.detectForVideo(vid, ts); } catch (e) {} return { ms: performance.now() - t0, L: r && r.landmarks && r.landmarks[0], W: r && r.worldLandmarks && r.worldLandmarks[0] }; }, close() { try { lm.close(); } catch (e) {} } };
+  return { kind: 'main', async detect(t, pic) { const t0 = performance.now(); ts = Math.max(ts + 1, t); let r = null; try { r = lm.detectForVideo(pic || vid, ts); } catch (e) {} return { ms: performance.now() - t0, L: r && r.landmarks && r.landmarks[0], W: r && r.worldLandmarks && r.worldLandmarks[0] }; }, close() { try { lm.close(); } catch (e) {} } };
 }
 // The body model loads only when it is used: live body tracking (Settings) or "Add body analysis".
 // The best model is too slow to follow live, so live tracking uses the light one instead.
@@ -1650,13 +1700,16 @@ function feedback(m, lift, best, green, amber) {
   // filmed too much from the front or back: sideways movement in the picture is not the bar's drift
   const side = !(m.yaw > 25), hidden = (m.hidden || []).filter(h => !(m.yaw > 25) || h !== 'arm bend').concat(side ? [] : [`arm bend and sideways movement (camera ${m.yaw}° from side-on)`]);
   if (side && m.dev === m.dev && m.dev != null) {
-    if (m.dev > amber) add('r', `Bar drifted ${cm(m.dev)} from its start line. Keep it closer to you all the way up.`, 0, 'dev');
-    else if (m.dev > green) add('a', `Bar drifted ${cm(m.dev)}. Aim for under ${green} cm: keep it close at the hips.`, 0, 'dev');
-    else add('g', `Bar stayed within ${cm(Math.max(1, m.dev))} of the start line.`, 0, 'dev');
+    // only away from the lifter counts, once it is known which way that is
+    const aw = m.dirSure ? 'went ' + cm(m.dev) + ' away from you' : 'drifted ' + cm(m.dev) + ' from its start line';
+    if (m.dev > amber) add('r', `Bar ${aw}. Keep it closer to you all the way up.`, 0, 'dev');
+    else if (m.dev > green) add('a', `Bar ${aw}. Aim for under ${green} cm: keep it close at the hips.`, 0, 'dev');
+    else add('g', m.dirSure ? `Bar stayed close: at most ${cm(Math.max(1, m.dev))} away from you.` : `Bar stayed within ${cm(Math.max(1, m.dev))} of the start line.`, 0, 'dev');
   }
   if (side) {
   if (m.type === 1) add('r', 'Bar looped forward past the start line. Stay over the bar longer and keep it close as it passes the hips.', 0, 'type');
-  if (m.dx2 > 10) add('r', `Bar bounced ${cm(m.dx2)} away at hip contact. Brush the bar, don't bang it: finish up, not forward.`, 0, 'dx2');
+  const told = m.hang && m.dev > green; // from the hang both start at the thighs: the same thing said twice
+  if (told) {} else if (m.dx2 > 10) add('r', `Bar bounced ${cm(m.dx2)} away at hip contact. Brush the bar, don't bang it: finish up, not forward.`, 0, 'dx2');
   else if (m.dx2 > 6) add('a', `Bar moved ${cm(m.dx2)} forward at hip contact. Keep it closer as you extend.`, 0, 'dx2');
   if (m.dx1 != null && m.dx1 < 1) add('a', 'Bar did not come back toward you off the floor. Sweep it in with straight arms and lats on.', 0, 'sweep');
   else if (m.dx1 > 10) add('a', `Bar swung back ${cm(m.dx1)} in the first pull. Keep the shoulders over the bar; don't rock back early.`, 0, 'dx1');
@@ -1704,10 +1757,11 @@ function showCard(r) {
   b.disabled = false;
   b.innerHTML = `<span class="num">Rep ${r.n}</span>${ICO[fb.verdict[0]](18)}<span class="v ${fb.verdict[0]}">${VSHORT[fb.verdict[1]] || fb.verdict[1]}</span><span class="num">· ${f2(r.peakV)} m/s · ${r.peakOut ? 'top out of frame' : (r.maxEst ? '≈ ' : '') + f0(r.maxH) + ' cm'}</span><svg class="chev" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" aria-hidden="true"><path d="M5 15l7-7 7 7"/></svg>`;
   $('card').innerHTML = `${fbHtml(fb, n).replace(/<b class="fbv[^]*?<\/b>/, '')}<dl>
-    <dt>Catch height</dt><dd>${f0(r.catchH)} cm</dd>
+    <dt>Receive height</dt><dd>${f0(r.recvH)} cm</dd>
+    <dt>Bottom height</dt><dd>${f0(r.catchH)} cm</dd>
     <dt>Drop under</dt><dd>${f0(r.drop)} cm</dd>${fb.cues.slice(0, n).some(c => c.k === 'dev') ? '' : `
     <dt>Max drift</dt><dd class="${r.yaw > 25 ? '' : r.maxDevCol}">${f1(r.dev)} cm</dd>`}
-    <dt>Bar path</dt><dd><span class="dot d${typeCol(r.type)}"></span>Type ${r.type}</dd>
+    <dt>Bar path</dt><dd>${r.type == null ? '–' : `<span class="dot d${typeCol(r.type)}"></span>Type ${r.type}`}</dd>
     <dt>Turnover (bar)</dt><dd>${r.turnover === r.turnover ? Math.round(r.turnover * 1000) + ' ms' : '–'}</dd>${cfg.height && !r.peakOut ? `
     <dt>Top vs height</dt><dd>${Math.round(r.maxH / cfg.height * 100)}%</dd>` : ''}${tl == null ? '' : `
     <dt>Bar tilt</dt><dd class="${tiltCol(tl)}">${Math.round(Math.abs(tl))}°</dd>`}${poseCard(r)}</dl>`;
@@ -1780,9 +1834,10 @@ function draw() {
     x.strokeStyle = 'rgba(255,255,255,.75)'; x.lineWidth = 1.5; x.setLineDash([8, 6]);
     x.beginPath(); x.moveTo(X, 0); x.lineTo(X, H); x.stroke(); x.setLineDash([]);
   }
-  drawPath(x, S, map, 0, { showOld: +cfg.old });
+  // a long camera set: the last five reps are enough, and quick to draw on every frame
+  drawPath(x, S, map, sess.reps.length > 5 ? sess.reps[sess.reps.length - 5].restIdx : mode === 'cam' && !sess.reps.length ? Math.max(0, S.length - 900) : 0, { showOld: +cfg.old });
   // crosshair with rings on the bar end
-  const last = S[S.length - 1], lg = last && last.q ? last : [...S].reverse().find(s => s.q);
+  const last = S[S.length - 1], lg = sess._lastGood(S.length - 1);
   if (lg) {
     const q = last.q, col = q === 2 ? '#3ccf7a' : q === 1 ? '#ffc53d' : '#8a95a3';
     if (lock.ref === 'bar' && lock.near && lock.far) { // the bar, end to end
@@ -1858,43 +1913,44 @@ function showResults() {
   const vw = vid.videoWidth, vh = vid.videoHeight, s = Math.min(1, 720 / Math.max(vw, vh));
   snap = document.createElement('canvas'); snap.width = Math.round(vw * s); snap.height = Math.round(vh * s);
   snap.getContext('2d').drawImage(vid, 0, 0, snap.width, snap.height); snap.sc = s;
-  sess.smooth(0, sess.S.length - 1); $('backBtn').lastChild.textContent = mode === 'file' ? 'Back to video' : 'Back to camera';
+  sess.cfg = sessCfg(); refreshReps(); sess.smooth(0, sess.S.length - 1); $('backBtn').lastChild.textContent = mode === 'file' ? 'Back to video' : 'Back to camera';
   recStop();
-  $('live').classList.add('hide'); $('res').style.display = 'block';
+  note('results ' + sess.reps.length + ' reps'); $('live').classList.add('hide'); $('res').style.display = 'block';
   repTable(); keyChips(); fixList(); snapStrip();
   const S = sess.S, r0 = sess.reps[0];
   cur = r0 ? r0.peakVIdx : S.length - 1;
   drawRes(); window.scrollTo(0, 0);
+  if (!sess.kgSeen) $('sKg').value = ''; $('setSt').textContent = ''; faceRow(); histSave(); findFacing();
 }
 // numbers and tips again after a change of lift, limits, plate or height, also with the results open
 function refreshReps() {
   if (!sess || !sess.reps.length || ANA.on) return;
   for (const r of sess.reps) { for (const k of BODY_KEYS) delete r[k]; Object.assign(r, sess.metrics(r), poseMetrics(r)); }
   showCard(sess.reps[sess.reps.length - 1]);
-  if ($('res').style.display === 'block') { sess.smooth(0, sess.S.length - 1); repTable(); keyChips(); fixList(); drawRes(); }
+  if ($('res').style.display === 'block') { sess.smooth(0, sess.S.length - 1); repTable(); keyChips(); fixList(); drawRes(); faceRow(); }
 }
 const BODY_KEYS = ['elbTurn', 'elbSpd', 'rackAng', 'elbHigh', 'lockMs', 'pressOut', 'depth', 'catchPos', 'torso', 'torso0', 'hipsUp', 'elbHip', 'liftWarn'];
 function repTable() {
   const R = sess.reps;
-  const rows = [['Rep', '', 'Peak m/s', 'Max cm', 'Catch cm', 'Drop cm', 'Drift cm', 'Path', 'DX1', 'DX2', 'DX3', 'Turnover', 'Elbows ms', 'Elbow °/s', 'Rack', 'Lockout', 'Catch', 'Depth']];
+  const rows = [['Rep', '', 'Peak m/s', 'Max cm', 'Receive cm', 'Bottom cm', 'Drop cm', 'Drift cm', 'Path', 'DX1', 'DX2', 'DX3', 'Turnover', 'Elbows ms', 'Elbow °/s', 'Rack', 'Lockout', 'Catch', 'Depth']];
   const td = R.map(r => [
-    `<span class="dot" style="background:${COLS[(r.n - 1) % COLS.length]}"></span>${r.n}`, (v => `<span class="fbv ${v[0]}" title="${v[1]}">${ICO[v[0]](18)}</span>`)(repFb(r).verdict), f2(r.peakV), r.peakOut ? 'out' : (r.maxEst ? '≈ ' : '') + f0(r.maxH), (sess.floorEst ? '≈ ' : '') + f0(r.catchH), f0(r.drop),
-    `<span class="${r.maxDevCol}">${f1(r.dev)}</span>`, `<span class="dot d${typeCol(r.type)}"></span>${r.type}`, f1(r.dx1), f1(r.dx2), f1(r.dx3),
+    `<span class="dot" style="background:${COLS[(r.n - 1) % COLS.length]}"></span>${r.n}`, (v => `<span class="fbv ${v[0]}" title="${v[1]}">${ICO[v[0]](18)}</span>`)(repFb(r).verdict), f2(r.peakV), r.peakOut ? 'out' : (r.maxEst ? '≈ ' : '') + f0(r.maxH), (sess.floorEst ? '≈ ' : '') + f0(r.recvH), (sess.floorEst ? '≈ ' : '') + f0(r.catchH), f0(r.drop),
+    `<span class="${r.maxDevCol}">${f1(r.dev)}</span>`, r.type == null ? '–' : `<span class="dot d${typeCol(r.type)}"></span>${r.type}`, f1(r.dx1), f1(r.dx2), f1(r.dx3),
     r.turnover === r.turnover ? Math.round(r.turnover * 1000) + ' ms' : '–',
     f0(r.elbTurn), f0(r.elbSpd), r.elbHigh == null ? '–' : `<span class="${r.elbHigh ? 'g' : 'r'}">${r.elbHigh ? 'high' : 'low'}</span>`,
     r.lockMs == null ? '–' : f0(r.lockMs) + ' ms' + (r.pressOut ? ' <span class="r">press-out</span>' : ''), r.catchPos || '–', depthTxt(r.depth)]);
   $('repTable').innerHTML = '<tr>' + rows[0].map(h => `<th>${h}</th>`).join('') + '</tr>' + td.map(r => '<tr>' + r.map(c => `<td>${c}</td>`).join('') + '</tr>').join('');
-  $('resNote').textContent = R.length ? `${R.length} rep${R.length > 1 ? 's' : ''} · ${LIFTS[cfg.lift]} · scale 1 px = ${(sess.cm * 10).toFixed(1)} mm. Path type 1 = bar loops forward past the start line, 2 = comes back to it, 3 = stays behind it.` + (sess.floorEst ? ' The bar was never seen on the floor, so heights are estimates from your body height.' : '') + (lock && Math.round(lock.yaw) > 0 ? ` Camera ${Math.round(lock.yaw)}° from side-on: sideways numbers are corrected for it${lock.yaw > 30 ? ', but less exact' : ''}.` : '') + (R.some(r => repTilt(r) != null) ? ' Most bar tilt: ' + R.filter(r => repTilt(r) != null).map(r => `rep ${r.n} ${Math.round(Math.abs(repTilt(r)))}°`).join(', ') + '.' : '') : 'No full reps detected. The graph still shows everything tracked.';
+  $('resNote').textContent = R.length ? `${R.length} rep${R.length > 1 ? 's' : ''} · ${LIFTS[cfg.lift]} · scale 1 px = ${(sess.cm * 10).toFixed(1)} mm. Receive = where you take the bar's weight, bottom = the lowest point of the squat.` + (R.some(r => r.type != null) ? ' Path type 1 = bar loops forward past the start line, 2 = comes back to it, 3 = stays behind it.' : '') + (R[0].dirSure ? ' Drift counts only away from you.' : ' Drift is the largest distance either way, until you set which way you face.') + (sess.floorEst ? ' The bar was never seen on the floor, so heights are estimates from your body height.' : '') + (lock && Math.round(lock.yaw) > 0 ? ` Camera ${Math.round(lock.yaw)}° from side-on: sideways numbers are corrected for it${lock.yaw > 30 ? ', but less exact' : ''}.` : '') + (R.some(r => repTilt(r) != null) ? ' Most bar tilt: ' + R.filter(r => repTilt(r) != null).map(r => `rep ${r.n} ${Math.round(Math.abs(repTilt(r)))}°`).join(', ') + '.' : '') : 'No full reps detected. The graph still shows everything tracked.';
 }
 function keyChips() {
   const k = $('keys'); k.innerHTML = '';
   for (const r of sess.reps) {
     const d = document.createElement('div');
     d.innerHTML = `<span class="dot" style="background:${COLS[(r.n - 1) % COLS.length]}"></span><b>Rep ${r.n}</b>`;
-    for (const [lab, idx] of [['Lift-off', r.liftIdx], ['Hip contact', r.hipIdx], ['Peak speed', r.peakVIdx], [r.peakOut ? 'Top (out of frame)' : 'Max height', r.maxIdx], ['Catch', r.catchIdx]]) {
+    for (const [lab, idx] of [['Lift-off', r.liftIdx], ['Hip contact', r.hipIdx], ['Peak speed', r.peakVIdx], [r.peakOut ? 'Top (out of frame)' : 'Max height', r.maxIdx], ['Receive', r.recvIdx], ['Bottom', r.catchIdx]]) {
       const b = document.createElement('button'); b.textContent = lab; b.onclick = () => { cur = idx; drawRes(); }; d.appendChild(b);
     }
-    const rb = document.createElement('button'); rb.className = 'pri'; rb.dataset.i = 'replay'; rb.textContent = 'Replay'; rb.onclick = () => openReplay(packRep(r), recVideo()); d.appendChild(rb);
+    const rb = document.createElement('button'); rb.className = 'pri'; rb.dataset.i = 'replay'; rb.textContent = 'Replay'; rb.onclick = () => openReplay(packRep(r), recVideo(sess.S[r.liftIdx].t)); d.appendChild(rb);
     k.appendChild(d);
   }
 }
@@ -1949,7 +2005,7 @@ function tip() {
   const S = sess.S, s = S[cur]; if (!s) return;
   const r = repAt(cur), t = s.t - S[0].t;
   let side = '–';
-  if (s.q && r) { const b = -r.dir * (s.x - r.x0) * sess.cmX; side = `${Math.abs(b).toFixed(1)} cm ${Math.abs(b) < 0.05 ? '' : b > 0 ? 'toward lifter' : 'away from lifter'}`; }
+  if (s.q && r) { const b = (r.dirSure ? -r.dir : 1) * (s.x - r.x0) * sess.cmX; side = `${Math.abs(b).toFixed(1)} cm ${Math.abs(b) < 0.05 ? '' : !r.dirSure ? (b > 0 ? 'right' : 'left') : b > 0 ? 'toward lifter' : 'away from lifter'}`; }
   const pa = angS(s, r ? r.dir : 1);
   $('tip').innerHTML = `<b>${t.toFixed(2)} s</b> · ${phaseName(cur, r)}${r ? ' (rep ' + r.n + ')' : ''}<br>Height ${s.q ? f0(s.h) + ' cm' : 'not tracked'} · Vertical ${f2(s.cvy)} m/s · Horizontal ${f2(s.cvx)} m/s · From start line ${side}` + (pa ? `<br>Upper arm ${pa.arm == null ? 'hidden' : f0(pa.arm) + '°'} · Elbow ${pa.elb == null ? 'hidden' : f0(pa.elb) + '°'} · Torso ${pa.torso == null ? 'hidden' : f0(pa.torso) + '° from upright'}` : '');
 }
@@ -2103,7 +2159,7 @@ function fixLoad(c) {
   });
 }
 async function fixCut(c, live) {
-  const S = sess.S, i = c.spot.i, src = recVideo(), W = 2 * CLIP_W, H = 2.5 * CLIP_W;
+  const S = sess.S, i = c.spot.i, src = recVideo(S[i].t), W = 2 * CLIP_W, H = 2.5 * CLIP_W;
   for (let k = 0; k < 8 && !src.url; k++) await new Promise(q => setTimeout(q, 250)); // a camera set is still being saved
   if (!live()) return;
   let v = src.url ? await hdOpen(src.url) : null; if (!live()) return;
@@ -2172,32 +2228,53 @@ $('sSave').onclick = () => {
 
 // ---------- set video for replay (kept in memory only) ----------
 // Camera: MediaRecorder records the set from lock-on to Finish set. Test video: the file itself.
-const rec = { on: false, mr: null, chunks: [], t0: 0, url: null };
+// The camera is recorded in pieces: while the bar rests, a new piece is started about every 20 s and the old
+// one is thrown away if there was no lift in it. So memory grows with the lifts, not with the time between.
+// The two overlap for a few seconds, so a lift that starts just then is in one of them from its beginning.
+const rec = { on: false, segs: [], cur: null, next: null, live: 0 }, REC_ROLL = 20, REC_LAP = 3, REC_AFTER = 6, REC_MAX = 250e6;
+function segStart() {
+  const types = ['video/mp4;codecs=avc1', 'video/mp4', 'video/webm;codecs=vp9', 'video/webm;codecs=vp8', 'video/webm'];
+  const mime = types.find(t => { try { return MediaRecorder.isTypeSupported(t); } catch (e) { return false; } }), now = performance.now() / 1000;
+  const g = { mr: null, chunks: [], size: 0, t0: now, t1: Infinity, url: null, keep: false, gone: false };
+  try { g.mr = new MediaRecorder(stream, Object.assign({ videoBitsPerSecond: 2500000 }, mime ? { mimeType: mime } : {})); } catch (e) { return null; }
+  g.mr.ondataavailable = e => { if (e.data && e.data.size && !g.gone) { g.chunks.push(e.data); g.size += e.data.size; } };
+  g.mr.onstart = () => { g.t0 = performance.now() / 1000; };
+  try { g.mr.start(1000); } catch (e) { note('recorder: ' + e); return null; }
+  return g;
+}
+function segEnd(g) { // keeps the piece
+  if (!g || g.t1 !== Infinity) return; g.t1 = performance.now() / 1000;
+  g.mr.onstop = () => { if (!g.gone) g.url = URL.createObjectURL(new Blob(g.chunks, { type: g.mr.mimeType || 'video/webm' })); g.chunks = []; };
+  try { g.mr.stop(); } catch (e) {}
+}
+function segDrop(g) {
+  if (!g) return; g.gone = true; g.chunks = []; g.size = 0; try { if (g.mr.state !== 'inactive') { g.mr.onstop = null; g.mr.stop(); } } catch (e) {}
+  if (g.url) URL.revokeObjectURL(g.url); g.url = null;
+}
 function recStart() {
   recDrop();
   if (mode !== 'cam' || !stream || !window.MediaRecorder) return;
-  const types = ['video/mp4;codecs=avc1', 'video/mp4', 'video/webm;codecs=vp9', 'video/webm;codecs=vp8', 'video/webm'];
-  const mime = types.find(t => { try { return MediaRecorder.isTypeSupported(t); } catch (e) { return false; } });
-  try { rec.mr = new MediaRecorder(stream, Object.assign({ videoBitsPerSecond: 2500000 }, mime ? { mimeType: mime } : {})); } catch (e) { rec.mr = null; return; }
-  rec.chunks = []; rec.on = true;
-  rec.mr.ondataavailable = e => { if (e.data && e.data.size) rec.chunks.push(e.data); };
-  rec.mr.onstart = () => { rec.t0 = performance.now() / 1000; };
-  rec.t0 = performance.now() / 1000;
-  rec.mr.start(1000);
+  rec.cur = segStart(); if (!rec.cur) return; rec.segs = [rec.cur]; rec.on = true; rec.live = 0;
 }
-function recStop() {
-  if (!rec.mr || rec.mr.state === 'inactive') return;
-  rec.mr.onstop = () => { rec.url = URL.createObjectURL(new Blob(rec.chunks, { type: rec.mr.mimeType || 'video/webm' })); rec.chunks = []; };
-  try { rec.mr.stop(); } catch (e) {}
-  rec.on = false;
+function recTick(t) { // on every camera frame
+  if (!rec.on || mode !== 'cam' || !sess) return; const c = rec.cur, n = rec.next, live = sess.state === 'up' || sess.state === 'drop';
+  if (live) {
+    rec.live = t; if (!c.keep) c.keep = true;
+    if (n) { segDrop(n); rec.next = null; } // the old piece has the start of the lift: go on with it
+    return;
+  }
+  if (n) { if (t - n.t0 > REC_LAP) { rec.next = null; rec.cur = n; if (c.keep) segEnd(c); else { segDrop(c); rec.segs = rec.segs.filter(g => g !== c); } rec.segs.push(n);
+      // a very long set: the oldest lifts lose their video, the numbers and pictures stay
+      const K = rec.segs.filter(g => g !== n && !g.gone); let sum = K.reduce((a, g) => a + g.size, 0); while (sum > REC_MAX && K.length > 1) { const g = K.shift(); sum -= g.size; segDrop(g); } } return; }
+  if (t - rec.live > REC_AFTER && t - c.t0 > (c.keep ? REC_AFTER : REC_ROLL)) rec.next = segStart();
 }
-function recDrop() {
-  try { if (rec.mr && rec.mr.state !== 'inactive') { rec.mr.onstop = null; rec.mr.stop(); } } catch (e) {}
-  if (rec.url) URL.revokeObjectURL(rec.url);
-  rec.mr = null; rec.chunks = []; rec.url = null; rec.on = false;
+function recStop() { if (!rec.on) return; segDrop(rec.next); rec.next = null; segEnd(rec.cur); rec.on = false; }
+function recDrop() { segDrop(rec.next); for (const g of rec.segs) segDrop(g); rec.segs = []; rec.cur = rec.next = null; rec.on = false; }
+// the video that shows sample time t: {url, t0}; t0 maps session time to video time: video t = sample t - t0
+function recVideo(t) {
+  if (mode === 'file') return { url: vid.currentSrc || vid.src, t0: 0 };
+  const g = rec.segs.find(q => t >= q.t0 - 0.3 && t <= q.t1 + 0.3 && !q.gone); return { get url() { return g ? g.url : null; }, t0: g ? g.t0 : 0, none: !g };
 }
-// returns {url, t0} or a promise-like getter; t0 maps session time to video time: video t = sample t - t0
-function recVideo() { return mode === 'file' ? { url: vid.currentSrc || vid.src, t0: 0 } : { get url() { return rec.url; }, t0: rec.t0 }; }
 
 // ---------- rep packs: one rep, self-contained (used by replay and LIFTcode) ----------
 const r2 = v => v === v && v != null ? Math.round(v * 100) / 100 : null;
@@ -2205,12 +2282,12 @@ function packRep(r) {
   const S = sess.S, a = Math.max(0, r.restIdx - 5), b = Math.min(S.length - 1, r.catchIdx + 50), t0 = S[a].t;
   sess.smooth(a, b);
   const rows = []; for (let i = a; i <= b; i++) { const s = S[i]; rows.push([r2(s.t - t0), r2(s.x), r2(s.y), s.q, r2(s.h), r2(s.cvy), r2(s.cvx), s.P ? s.P.map(Math.round) : 0, s.V || 0]); }
-  const m = {}; for (const k of ['peakV', 'maxH', 'catchH', 'drop', 'dev', 'maxDevCol', 'type', 'dx1', 'dx2', 'dx3', 'turnover', 'peakOut', 'maxEst', 'yaw', 'dir', 'elbTurn', 'elbSpd', 'rackAng', 'elbHigh', 'lockMs', 'pressOut', 'catchPos', 'depth', 'torso', 'liftWarn', 'torso0', 'hipsUp', 'elbHip', 'hidden']) m[k] = typeof r[k] === 'number' ? r2(r[k]) : r[k];
-  const ix = {}; for (const k of ['restIdx', 'liftIdx', 'mbIdx', 'fpIdx', 'hipIdx', 'peakVIdx', 'maxIdx', 'catchIdx']) if (r[k] != null) ix[k] = r[k] - a;
+  const m = {}; for (const k of ['peakV', 'maxH', 'recvH', 'catchH', 'drop', 'dirSure', 'hang', 'dev', 'maxDevCol', 'type', 'dx1', 'dx2', 'dx3', 'turnover', 'peakOut', 'maxEst', 'yaw', 'dir', 'elbTurn', 'elbSpd', 'rackAng', 'elbHigh', 'lockMs', 'pressOut', 'catchPos', 'depth', 'torso', 'liftWarn', 'torso0', 'hipsUp', 'elbHip', 'hidden']) m[k] = typeof r[k] === 'number' ? r2(r[k]) : r[k];
+  const ix = {}; for (const k of ['restIdx', 'liftIdx', 'mbIdx', 'fpIdx', 'hipIdx', 'peakVIdx', 'maxIdx', 'recvIdx', 'catchIdx']) if (r[k] != null) ix[k] = r[k] - a;
   return { v: 1, sid: sess.sid, n: r.n, lift: cfg.lift, who: cfg.name || '', at: Date.now(), t0, x0: r2(r.x0), cm: sess.cm, cmX: sess.cmX, yaw: lock ? Math.round(lock.yaw) : 0, vw: vid.videoWidth, vh: vid.videoHeight, green: +cfg.green, amber: +cfg.amber, plate: +cfg.plate, rows, m, ix,
     snaps: (r.snaps || []).map(sn => ({ lab: sn.lab, i: sn.i - a, url: sn.url, blob: sn.blob })) };
 }
-const PHN = p => [['Set-up', p.ix.restIdx], ['First pull', p.ix.liftIdx], ['Second pull', p.ix.fpIdx != null ? p.ix.fpIdx : p.ix.mbIdx], ['Turnover', p.ix.peakVIdx], ['Catch', p.ix.maxIdx], ['Recovery', p.ix.catchIdx + 1]];
+const PHN = p => [['Set-up', p.ix.restIdx], ['First pull', p.ix.liftIdx], ['Second pull', p.ix.fpIdx != null ? p.ix.fpIdx : p.ix.mbIdx], ['Turnover', p.ix.peakVIdx], ['Pull under', p.ix.maxIdx], ['Catch', p.ix.recvIdx != null ? p.ix.recvIdx : p.ix.maxIdx], ['Recovery', p.ix.catchIdx + 1]];
 function phaseOf(p, i) { let lab = 'Set-up'; for (const [l, k] of PHN(p)) if (i >= k) lab = l; return lab; }
 
 // ---------- replay player ----------
@@ -2222,9 +2299,10 @@ function openReplay(p, video) {
   const rv = $('rpVid');
   const url = video && video.url;
   if (url) { RP.v = { t0: video.t0 }; rv.src = url; rv.load(); rv.onloadeddata = () => seekRp(RP.t); } else { rv.removeAttribute('src'); rv.load(); }
+  $('rpSave').classList.toggle('hide', !url || !window.MediaRecorder || !HTMLCanvasElement.prototype.captureStream); RP.url = url;
   $('rpT').textContent = `Rep ${p.n} · ${LIFTS[p.lift] || ''}${p.who ? ' · ' + p.who : ''}`;
   $('rp').style.display = 'flex'; $('rpPlay').textContent = 'Play';
-  if (!url && video && mode === 'cam') $('rpTip').textContent = 'The set video is still being saved. Close and open the replay again in a moment.';
+  if (!url && video && !video.none && mode === 'cam') $('rpTip').textContent = 'The set video is still being saved. Close and open the replay again in a moment.';
   requestAnimationFrame(drawRp);
 }
 function seekRp(t) { RP.t = Math.max(0, Math.min(RP.dur, t)); const rv = $('rpVid'); if (RP.v && rv.readyState >= 1) { const vt = RP.p.t0 + RP.t - RP.v.t0; if (Math.abs(rv.currentTime - vt) > 0.02) rv.currentTime = Math.max(0, vt); } }
@@ -2253,6 +2331,29 @@ $('rpClose').onclick = () => { RP.play = false; const rv = $('rpVid'); rv.pause(
 $('rpVid').addEventListener('seeked', () => { if (!RP.play) drawRp(); });
 function rpG(e) { if (e.type === 'pointermove' && !e.buttons) return; const c = $('rpG'), r = c.getBoundingClientRect(); if (RP.play) $('rpPlay').click(); seekRp((e.clientX - r.left) / r.width * RP.dur); drawRp(); }
 $('rpG').addEventListener('pointerdown', e => { $('rpG').setPointerCapture(e.pointerId); rpG(e); }); $('rpG').addEventListener('pointermove', rpG);
+// start line, drift limits, the path up to row ci, body and bar
+function paintPath(x, p, ci, map, s, oy, u) {
+  const R = p.rows, col = COLS[(p.n - 1) % COLS.length];
+  // start line and drift bands
+  const X = map(p.x0, 0)[0], cmPx = s / (p.cmX || p.cm);
+  x.lineWidth = u;
+  for (const [d, cl] of [[p.green, 'rgba(60,207,122,.45)'], [p.amber, 'rgba(255,197,61,.4)']]) { x.strokeStyle = cl; x.setLineDash([2, 6]); x.beginPath(); x.moveTo(X - d * cmPx, oy); x.lineTo(X - d * cmPx, oy + p.vh * s); x.moveTo(X + d * cmPx, oy); x.lineTo(X + d * cmPx, oy + p.vh * s); x.stroke(); }
+  x.strokeStyle = 'rgba(255,255,255,.8)'; x.setLineDash([8, 6]); x.lineWidth = 1.5 * u; x.beginPath(); x.moveTo(X, oy); x.lineTo(X, oy + p.vh * s); x.stroke(); x.setLineDash([]);
+  // path up to now
+  x.strokeStyle = col; x.lineWidth = 3 * u; let prev = -1;
+  for (let i = p.ix.liftIdx; i <= ci; i++) { if (!R[i][3]) continue; if (prev >= 0) { const a = map(R[prev][1], R[prev][2]), b = map(R[i][1], R[i][2]); x.setLineDash(i - prev > 1 ? [6, 6] : []); x.beginPath(); x.moveTo(a[0], a[1]); x.lineTo(b[0], b[1]); x.stroke(); } prev = i; }
+  x.setLineDash([]);
+  if (R[ci][7]) drawSkel(x, R[ci][7], map, 1, R[ci][8] || null);
+  let pi = ci; while (pi > 0 && !R[pi][3]) pi--;
+  if (R[pi][3]) { const [a, b] = map(R[pi][1], R[pi][2]); x.fillStyle = col; x.strokeStyle = '#fff'; x.lineWidth = 2 * u; x.beginPath(); x.arc(a, b, 7 * u, 0, 7); x.fill(); x.stroke(); }
+}
+// one picture of the saved video: frame, path and a line of numbers
+function rowAt(p, t) { const R = p.rows; let lo = 0, hi = R.length - 1; while (hi - lo > 1) { const m = (lo + hi) >> 1; if (R[m][0] < t) lo = m; else hi = m; } return Math.abs(R[lo][0] - t) <= Math.abs(R[hi][0] - t) ? lo : hi; }
+function paintRep(x, W, H, p, t, src, u) {
+  const s = W / p.vw, ci = rowAt(p, t), r = p.rows[ci]; x.drawImage(src, 0, 0, W, H); paintPath(x, p, ci, (a, b) => [a * s, b * s], s, 0, u);
+  const h = 44 * u; x.fillStyle = 'rgba(11,13,16,.72)'; x.fillRect(0, H - h, W, h); x.textBaseline = 'middle'; x.font = `700 ${14 * u}px system-ui, sans-serif`;
+  x.fillStyle = '#fff'; x.fillText(`${r[3] ? f0(r[4]) : '–'} cm   ${f2(r[5])} m/s`, 12 * u, H - h / 2); x.font = `600 ${11 * u}px system-ui, sans-serif`; x.fillStyle = '#ff8c00'; const a = `LIFTGrind · peak ${f2(p.m.peakV)} m/s`; x.fillText(a, W - 12 * u - x.measureText(a).width, H - h / 2);
+}
 function drawRp() {
   const p = RP.p; if (!p) return;
   const c = $('rpC'), x = sizeCanvas(c), W = c.clientWidth, H = c.clientHeight; x.fillStyle = '#000'; x.fillRect(0, 0, W, H);
@@ -2260,18 +2361,7 @@ function drawRp() {
   const R = p.rows, ci = rpIdx(RP.t), rv = $('rpVid'), col = COLS[(p.n - 1) % COLS.length];
   if (RP.v && rv.readyState >= 2) x.drawImage(rv, ox, oy, p.vw * s, p.vh * s);
   else { let bg = null; for (const o of RP.imgs) if (o.i <= ci && o.im.complete && o.im.naturalWidth) bg = o.im; if (!bg) bg = RP.imgs.find(o => o.im.complete && o.im.naturalWidth); if (bg) { x.globalAlpha = 0.9; x.drawImage(bg.im || bg, ox, oy, p.vw * s, p.vh * s); x.globalAlpha = 1; } }
-  // start line and drift bands
-  const X = map(p.x0, 0)[0], cmPx = s / (p.cmX || p.cm);
-  x.lineWidth = 1;
-  for (const [d, cl] of [[p.green, 'rgba(60,207,122,.45)'], [p.amber, 'rgba(255,197,61,.4)']]) { x.strokeStyle = cl; x.setLineDash([2, 6]); x.beginPath(); x.moveTo(X - d * cmPx, oy); x.lineTo(X - d * cmPx, oy + p.vh * s); x.moveTo(X + d * cmPx, oy); x.lineTo(X + d * cmPx, oy + p.vh * s); x.stroke(); }
-  x.strokeStyle = 'rgba(255,255,255,.8)'; x.setLineDash([8, 6]); x.lineWidth = 1.5; x.beginPath(); x.moveTo(X, oy); x.lineTo(X, oy + p.vh * s); x.stroke(); x.setLineDash([]);
-  // path up to now
-  x.strokeStyle = col; x.lineWidth = 3; let prev = -1;
-  for (let i = p.ix.liftIdx; i <= ci; i++) { if (!R[i][3]) continue; if (prev >= 0) { const a = map(R[prev][1], R[prev][2]), b = map(R[i][1], R[i][2]); x.setLineDash(i - prev > 1 ? [6, 6] : []); x.beginPath(); x.moveTo(a[0], a[1]); x.lineTo(b[0], b[1]); x.stroke(); } prev = i; }
-  x.setLineDash([]);
-  if (R[ci][7]) drawSkel(x, R[ci][7], map, 1, R[ci][8] || null);
-  let pi = ci; while (pi > 0 && !R[pi][3]) pi--;
-  if (R[pi][3]) { const [a, b] = map(R[pi][1], R[pi][2]); x.fillStyle = col; x.strokeStyle = '#fff'; x.lineWidth = 2; x.beginPath(); x.arc(a, b, 7, 0, 7); x.fill(); x.stroke(); }
+  paintPath(x, p, ci, map, s, oy, 1);
   // graph with cursor
   const g = $('rpG'), y = sizeCanvas(g), gw = g.clientWidth, gh = g.clientHeight, Xg = t => t / RP.dur * gw, Yg = v => 6 + (2.5 - v) / 4.5 * (gh - 12);
   y.fillStyle = '#1b2027'; y.fillRect(0, 0, gw, gh); y.strokeStyle = '#3a4350'; y.lineWidth = 1; y.beginPath(); y.moveTo(0, Yg(0)); y.lineTo(gw, Yg(0)); y.stroke();
@@ -2284,12 +2374,134 @@ function drawRp() {
   $('rpFr').textContent = `${rpIdx(RP.t) + 1} / ${RP.p.rows.length} · ${RP.t.toFixed(2)} s`;
 }
 
+// ---------- save the video with the bar path ----------
+// The rep is played once at the chosen replay speed into a canvas with the path and the numbers, and that is
+// recorded. It takes as long as the clip lasts.
+const EX = { on: false, stop: false };
+async function exportRep(p, url, t0, spd) {
+  const v = document.createElement('video'); v.muted = true; v.playsInline = true; v.preload = 'auto';
+  const ok = await within(new Promise(r => { v.onloadeddata = () => r(true); v.onerror = () => r(false); v.src = url; v.load(); }), 8000, false); if (!ok) throw new Error('the video could not be opened');
+  const sc = Math.min(1, 1280 / Math.max(p.vw, p.vh)), W = Math.round(p.vw * sc / 2) * 2, H = Math.round(p.vh * sc / 2) * 2, c = document.createElement('canvas'); c.width = W; c.height = H; const x = c.getContext('2d');
+  const dur = p.rows[p.rows.length - 1][0] || 1, a = Math.max(0, p.t0 - t0), b = Math.min(v.duration || 1e9, a + dur);
+  await hdSeek(v, a);
+  const paint = () => paintRep(x, W, H, p, v.currentTime + t0 - p.t0, v, 1.2 * W / 390); paint();
+  const types = ['video/mp4;codecs=avc1', 'video/mp4', 'video/webm;codecs=vp9', 'video/webm;codecs=vp8', 'video/webm'], mime = types.find(t => MediaRecorder.isTypeSupported(t));
+  const mr = new MediaRecorder(c.captureStream(30), Object.assign({ videoBitsPerSecond: 6000000 }, mime ? { mimeType: mime } : {})), ch = []; mr.ondataavailable = e => { if (e.data.size) ch.push(e.data); };
+  const done = new Promise(r => { mr.onstop = r; }); mr.start(500); v.playbackRate = spd; await v.play();
+  await new Promise(r => { let last = performance.now(), seen = -1; const f = () => { if (v.currentTime !== seen) { seen = v.currentTime; last = performance.now(); } paint(); $('exBar') && ($('exBar').value = (v.currentTime - a) / (b - a)); if (EX.stop || v.ended || v.currentTime >= b || performance.now() - last > 5000) return r(); setTimeout(f, 33); }; f(); }); // a timer: it goes on when the screen draws less
+  v.pause(); await new Promise(r => setTimeout(r, EX.stop ? 0 : 400)); mr.stop(); await done; v.removeAttribute('src'); v.load();
+  if (EX.stop) return null; const type = (mr.mimeType || 'video/webm').split(';')[0];
+  return new File(ch, `liftgrind-${p.lift}-rep${p.n}.${/mp4/.test(type) ? 'mp4' : 'webm'}`, { type });
+}
+function saveFile(f) { const u = URL.createObjectURL(f), a = document.createElement('a'); a.href = u; a.download = f.name; document.body.appendChild(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(u), 60000); }
+$('rpSave').onclick = async () => {
+  if (EX.on || !RP.v || !RP.url) return; if (RP.play) $('rpPlay').click(); const spd = +$('rpSpd').value, p = RP.p; EX.on = true; EX.stop = false;
+  lcDialog('Saving the video', `<p class="note">Rep ${p.n} with the bar path, at ${spdLab(spd)} speed. Keep the app open: it takes about ${Math.max(2, Math.round(RP.dur / spd) + 1)} s.</p><progress id="exBar" max="1" value="0" style="width:100%"></progress>`, [['Cancel', () => { EX.stop = true; }]]);
+  try {
+    const f = await exportRep(p, RP.url, RP.v.t0, spd); if (!f) { lcClose(); return; }
+    const share = navigator.canShare && navigator.canShare({ files: [f] });
+    lcDialog('The video is ready', `<p class="note">${(f.size / 1e6).toFixed(1)} MB. It is not kept in the app.</p>`, [['Close', lcClose], ...(share ? [['Share', () => navigator.share({ files: [f] }).catch(() => {})]] : []), ['Save', () => saveFile(f), 1]]);
+  } catch (e) { note('save video: ' + e); lcDialog('The video could not be saved', '<p class="note">This phone did not let the app record it. You can report it in Settings.</p>', [['OK', lcClose, 1]]); }
+  finally { EX.on = false; }
+};
+
+// ---------- history: numbers and bar paths of finished sets, on this phone only ----------
+// IndexedDB 'liftgrind' / 'sets'. No video and no pictures, so a set is a few tens of kB. Analysing the same
+// video again replaces its set.
+const HI = { db: null, cmp: [], list: [], lift: '', key: 'peakV' };
+const HKEYS = { peakV: ['Peak speed', 'm/s', f2], maxH: ['Max height', 'cm', f0], recvH: ['Receive height', 'cm', f0], dev: ['Drift', 'cm', f1], elbTurn: ['Elbow turnover', 'ms', f0], kg: ['Weight', 'kg', v => v == null ? '–' : String(+v)] };
+function hdb() { return HI.db = HI.db || new Promise((ok, bad) => { const q = indexedDB.open('liftgrind', 1); q.onupgradeneeded = () => q.result.createObjectStore('sets', { keyPath: 'id' }); q.onsuccess = () => ok(q.result); q.onerror = () => { HI.db = null; bad(q.error); }; }); }
+async function hdo(rw, f) { const d = await hdb(); return new Promise((ok, bad) => { const t = d.transaction('sets', rw ? 'readwrite' : 'readonly'), q = f(t.objectStore('sets')); t.oncomplete = () => ok(q && q.result); t.onerror = t.onabort = () => bad(t.error); }); }
+const histId = () => mode === 'file' && vid.fid ? 'f' + vid.fid : 's' + sess.sid;
+let histChain = Promise.resolve();
+function histSave() { // called whenever the results change
+  if (!sess || !sess.reps.length || $('res').style.display !== 'block') return histChain; const s0 = sess, id = histId();
+  const reps = sess.reps.map(r => { const p = packRep(r); p.snaps = []; for (const q of p.rows) { q[7] = 0; q[8] = 0; } return p; });
+  const kgT = $('sKg').value, kg = kgT === '' ? null : Math.max(0, +kgT) || null, rec1 = { id, at: mode === 'file' && vid.fat || Date.now(), lift: cfg.lift, who: cfg.name || '', kg, est: !!sess.floorEst, reps };
+  return histChain = histChain.then(async () => {
+    const old = await hdo(0, s => s.get(id)); if (old) { rec1.at = old.at; if (s0.kgSeen) {} else if (old.kg != null) { rec1.kg = old.kg; if (sess === s0) $('sKg').value = old.kg; } }
+    s0.kgSeen = true; await hdo(1, s => s.put(rec1)); $('setSt').textContent = 'Saved in History'; try { navigator.storage && navigator.storage.persist && navigator.storage.persist(); } catch (e) {}
+  }).catch(e => { note('history: ' + e); $('setSt').textContent = 'Could not be saved on this phone'; });
+}
+$('sKg').onchange = () => histSave();
+const bestOf = (s, k) => { if (k === 'kg') return s.kg; const v = s.reps.map(p => p.m[k]).filter(q => q != null && q === q); return !v.length ? null : k === 'dev' || k === 'elbTurn' ? Math.min(...v) : Math.max(...v); };
+const bestRep = s => s.reps.slice().sort((a, b) => (b.m.peakV || 0) - (a.m.peakV || 0))[0];
+const hDate = t => new Date(t).toLocaleDateString([], { day: 'numeric', month: 'short', year: '2-digit' });
+async function histOpen() {
+  if (ANA.on) return; if (!vid.paused && mode === 'file') vid.pause();
+  HI.cmp = []; await histChain;
+  try { HI.list = (await hdo(0, s => s.getAll())).sort((a, b) => b.at - a.at); } catch (e) { note('history: ' + e); HI.list = []; }
+  const L = [...new Set(HI.list.map(s => s.lift))]; if (!L.includes(HI.lift)) HI.lift = L.includes(cfg.lift) ? cfg.lift : L[0] || cfg.lift;
+  $('hLift').innerHTML = (L.length ? L : [cfg.lift]).map(k => `<option value="${k}">${LIFTS[k] || ''}</option>`).join(''); $('hLift').value = HI.lift;
+  $('hKey').innerHTML = Object.keys(HKEYS).map(k => `<option value="${k}">${HKEYS[k][0]}</option>`).join(''); $('hKey').value = HI.key;
+  $('live').classList.add('hide'); $('hist').style.display = 'block'; histDraw(); scrollTo(0, 0);
+}
+$('histBtn').onclick = $('histBtn2').onclick = histOpen;
+$('hBack').onclick = () => { $('hist').style.display = 'none'; $('live').classList.remove('hide'); draw(); };
+$('hLift').onchange = e => { HI.lift = e.target.value; HI.cmp = []; histDraw(); }; $('hKey').onchange = e => { HI.key = e.target.value; histDraw(); };
+function histDraw() { const L = HI.list.filter(s => s.lift === HI.lift); histGraph(L); histCmp(); histCards(L); }
+function histGraph(L) {
+  const c = $('hC'), x = sizeCanvas(c), W = c.clientWidth, H = c.clientHeight, [name, un, f] = HKEYS[HI.key], P = L.slice().reverse().map(s => ({ s, v: bestOf(s, HI.key) })).filter(p => p.v != null);
+  x.clearRect(0, 0, W, H); HI.pts = []; $('hTip').textContent = !L.length ? 'No sets saved yet. A set is saved when its results open.' : !P.length ? `No ${name.toLowerCase()} in these sets.` : `${name}, ${HI.key === 'kg' ? 'each set' : 'best rep of each set'}, oldest first. Tap a point.`;
+  if (!P.length) return; let lo = Math.min(...P.map(p => p.v)), hi = Math.max(...P.map(p => p.v)); const pad = Math.max((hi - lo) * 0.2, Math.abs(hi) * 0.03, 0.02); lo -= pad; hi += pad;
+  const X = i => 48 + (P.length === 1 ? 0.5 : i / (P.length - 1)) * (W - 72), Y = v => 14 + (hi - v) / (hi - lo) * (H - 44); x.font = '12px system-ui'; x.lineWidth = 1;
+  for (const u of [0, 0.5, 1]) { const v = lo + pad * 0.5 + (hi - lo - pad) * u; x.strokeStyle = '#2a313b'; x.beginPath(); x.moveTo(48, Y(v)); x.lineTo(W - 8, Y(v)); x.stroke(); x.fillStyle = '#8a95a3'; x.fillText(HI.key === 'peakV' ? f2(v) : HI.key === 'dev' ? f1(v) : f0(v), 8, Y(v) + 4); }
+  x.strokeStyle = '#3fb6ff'; x.lineWidth = 2; x.beginPath(); P.forEach((p, i) => i ? x.lineTo(X(i), Y(p.v)) : x.moveTo(X(i), Y(p.v))); x.stroke();
+  P.forEach((p, i) => { HI.pts.push([X(i), p]); x.fillStyle = HI.cmp.includes(p.s.id) ? '#ff8c00' : '#3fb6ff'; x.beginPath(); x.arc(X(i), Y(p.v), 5, 0, 7); x.fill(); });
+  x.fillStyle = '#8a95a3'; x.fillText(hDate(P[0].s.at), 48, H - 8); if (P.length > 1) { const t = hDate(P[P.length - 1].s.at); x.fillText(t, W - 8 - x.measureText(t).width, H - 8); }
+}
+$('hC').addEventListener('pointerdown', e => { if (!HI.pts || !HI.pts.length) return; const px = e.clientX - $('hC').getBoundingClientRect().left, [, p] = HI.pts.slice().sort((a, b) => Math.abs(a[0] - px) - Math.abs(b[0] - px))[0], [name, un, f] = HKEYS[HI.key]; $('hTip').textContent = `${hDate(p.s.at)}${p.s.kg ? ` · ${p.s.kg} kg` : ''} · ${name} ${f(p.v)} ${un}`; });
+function histCards(L) {
+  const el = $('hList'); el.innerHTML = '';
+  for (const s of L) {
+    const d = document.createElement('div'), b = bestRep(s), on = HI.cmp.includes(s.id); d.className = 'rc';
+    const cell = k => `<div><small>${HKEYS[k][0]}</small><b>${HKEYS[k][2](bestOf(s, k))}</b> ${HKEYS[k][1]}</div>`;
+    d.innerHTML = `<h3>${s.kg ? s.kg + ' kg · ' : ''}${s.reps.length} rep${s.reps.length > 1 ? 's' : ''}<span>${hDate(s.at)} ${new Date(s.at).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}</span></h3><div class="mg" style="grid-template-columns:1fr 1fr">${['peakV', 'maxH', 'recvH', 'dev'].map(cell).join('')}</div><div class="row"></div>`;
+    const row = d.querySelector('.row'), bt = (t, f, pri) => { const q = document.createElement('button'); q.textContent = t; if (pri) q.className = 'pri'; q.onclick = () => f(q); row.appendChild(q); };
+    bt(on ? 'Comparing' : 'Compare', () => { HI.cmp = on ? HI.cmp.filter(q => q !== s.id) : [...HI.cmp, s.id].slice(-2); histDraw(); }, on);
+    bt('Best rep', () => openReplay(b, null));
+    bt('Delete', q => { if (q.dataset.sure) hdo(1, o => o.delete(s.id)).then(() => { HI.list = HI.list.filter(o => o !== s); HI.cmp = HI.cmp.filter(o => o !== s.id); histDraw(); }); else { q.dataset.sure = 1; q.textContent = 'Tap again to delete'; setTimeout(() => { delete q.dataset.sure; q.textContent = 'Delete'; }, 4000); } });
+    el.appendChild(d);
+  }
+}
+// two sets: their best reps drawn from the same start line, in cm, away from the lifter to the right
+function histCmp() {
+  const el = $('hCmp'); el.innerHTML = ''; if (!HI.cmp.length) return; if (HI.cmp.length < 2) { el.innerHTML = '<p class="note">Pick a second set to compare.</p>'; return; }
+  const A = HI.cmp.map(id => HI.list.find(s => s.id === id)).sort((a, b) => a.at - b.at), C = ['#ff8c00', '#3fb6ff'], R = A.map(bestRep);
+  const rows = ['kg', 'peakV', 'maxH', 'recvH', 'dev', 'elbTurn'].filter(k => A.some(s => (k === 'kg' ? s.kg : bestRep(s).m[k]) != null));
+  el.innerHTML = `<div class="scroll"><table><tr><th>Best rep</th>${A.map((s, i) => `<th><span class="dot" style="background:${C[i]}"></span>${hDate(s.at)}</th>`).join('')}</tr>${rows.map(k => `<tr><td>${HKEYS[k][0]}</td>${A.map(s => `<td>${HKEYS[k][2](k === 'kg' ? s.kg : bestRep(s).m[k])} ${HKEYS[k][1]}</td>`).join('')}</tr>`).join('')}</table></div><canvas></canvas><p class="note">${R.every(p => p.m.dirSure) ? 'Bar paths of the best reps. Right = away from the lifter.' : 'Bar paths of the best reps, as filmed.'}</p>`;
+  const c = el.querySelector('canvas'), x = sizeCanvas(c), W = c.clientWidth, H = c.clientHeight, sure = R.every(p => p.m.dirSure);
+  const P = R.map(p => p.rows.slice(p.ix.liftIdx, p.ix.catchIdx + 1).filter(q => q[3] && q[4] != null).map(q => [(q[1] - p.x0) * (p.cmX || p.cm) * (sure ? p.m.dir : 1), q[4]]));
+  const top = Math.max(100, ...P.flat().map(q => q[1])) * 1.08, s = (H - 20) / top, M = q => [W / 2 + q[0] * s, H - 10 - q[1] * s];
+  x.font = '12px system-ui'; for (let h = 0; h < top; h += 50) { const y = M([0, h])[1]; x.strokeStyle = '#2a313b'; x.beginPath(); x.moveTo(40, y); x.lineTo(W, y); x.stroke(); x.fillStyle = '#8a95a3'; x.fillText(h + ' cm', 4, y + 4); }
+  x.strokeStyle = 'rgba(255,255,255,.6)'; x.setLineDash([6, 6]); x.beginPath(); x.moveTo(W / 2, 0); x.lineTo(W / 2, H); x.stroke(); x.setLineDash([]); x.lineJoin = 'round';
+  P.forEach((p, i) => { x.strokeStyle = C[i]; x.lineWidth = 3; x.beginPath(); p.forEach((q, k) => k ? x.lineTo(...M(q)) : x.moveTo(...M(q))); x.stroke(); });
+}
+
+// ---------- crash log and problem report ----------
+// The last events and errors are kept on this phone (localStorage), without names, file names or pictures.
+// Nothing is sent by itself: the user reads the report and copies, shares or opens it as a GitHub issue.
+$('sRep').onclick = () => { $('dlg').style.display = 'none'; reportOpen(); };
+function reportText() {
+  const d = $('repTxt') ? $('repTxt').value.trim() : '';
+  return `${d || '(no description)'}\n\nLIFTGrind v${APP_VERSION} · ${navigator.userAgent}\nScreen ${innerWidth}x${innerHeight} · ${SPD.ms ? SPD.ms.toFixed(1) + ' ms per frame, ' + Math.round(SPD.fps) + ' fps' : 'no tracking yet'}\n\nLog:\n${LOG.list.join('\n')}`;
+}
+function reportOpen() {
+  $('crash').classList.add('hide');
+  lcDialog('Report a problem', `<p class="note">Write what happened. Nothing is sent until you choose how. Copy or share it to anyone you like, or open it on GitHub, where <b>anyone can read it</b> and you need an account.</p><textarea id="repTxt" aria-label="What happened?" placeholder="What happened?"></textarea><details><summary class="note">See the log that goes with it</summary><div id="log"></div></details>`,
+    [['Close', lcClose], ['Copy', e => { navigator.clipboard.writeText(reportText()).then(() => { e.target.textContent = 'Copied'; }, () => {}); }], ...(navigator.share ? [['Share', () => navigator.share({ title: 'LIFTGrind problem', text: reportText() }).catch(() => {})]] : []),
+      ['Open on GitHub', () => { let t = reportText(); const q = '```', head = t.split('\nLog:\n')[0], lines = LOG.list.slice(); let u; do { u = 'https://github.com/rextherunt77/liftgrind/issues/new?title=' + encodeURIComponent('Problem in v' + APP_VERSION) + '&body=' + encodeURIComponent(head + '\nLog:\n' + q + '\n' + lines.join('\n') + '\n' + q); } while (u.length > 7000 && lines.shift()); open(u, '_blank', 'noopener'); }, 1]]);
+  $('log').textContent = LOG.list.join('\n') || 'Empty';
+}
+$('crashNo').onclick = () => $('crash').classList.add('hide'); $('crashGo').onclick = reportOpen;
+if (LOG.crashed) $('crash').classList.remove('hide');
+
 // ---------- LIFTcode: share reps live with a coach's phone ----------
 // Same peer-to-peer method as WOD Code (Trystero over public Nostr relays; ?net=local tests in one browser).
 const LC_APP = 'liftgrind-liftcode-v1', LC_CH = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
 const LC_RELAYS = ['wss://relay.primal.net', 'wss://relay.nostr.net', 'wss://relay.snort.social', 'wss://nostr-pub.wellorder.net', 'wss://relay.ditto.pub', 'wss://relay.angor.io', 'wss://relay.nostrhub.fr', 'wss://nostr-01.yakihonne.com', 'wss://nostr.hifish.org', 'wss://fanfares.nostr1.com'];
-const lcNew = () => { const a = new Uint32Array(3); crypto.getRandomValues(a); return 'L' + [...a].map(x => LC_CH[x % LC_CH.length]).join(''); };
-const lcNorm = r => (r || '').toUpperCase().replace(/[^A-Z0-9]/g, '').replace(/O/g, '0').replace(/I/g, '1').slice(0, 4);
+const lcNew = () => { const a = new Uint32Array(6); crypto.getRandomValues(a); return 'L' + [...a].map(x => LC_CH[x % LC_CH.length]).join(''); };
+const lcNorm = r => (r || '').toUpperCase().replace(/[^A-Z0-9]/g, '').slice(0, 7);
 function netJoin(code) {
   if (new URLSearchParams(location.search).get('net') === 'local') {
     const me = Math.random().toString(36).slice(2, 9), bc = new BroadcastChannel('lg-' + code), h = { join: [], leave: [] }, on = {}, peers = new Set(); let open = true;
@@ -2368,7 +2580,7 @@ $('lcBtn').onclick = () => {
 };
 // coach side
 function coachJoin(code) {
-  code = lcNorm(code); if (code.length !== 4) return false;
+  code = lcNorm(code); if (code.length !== 7 && code.length !== 4) return false; // 4: an athlete on an older version
   lcStop(); LC.code = code; LC.role = 'coach';
   try { LC.net = netJoin(code); } catch (e) { $('cStat').textContent = 'This browser cannot make peer-to-peer connections.'; return true; }
   LC.net.onJoin(peer => { LC.peers.add(peer); LC.net.send('hi', {}, peer); coachStat(); });
@@ -2385,8 +2597,8 @@ function coachList() {
     const d = document.createElement('div'), m = p.m; d.className = 'rc';
     const tm = new Date(p.at).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
     d.innerHTML = `<h3><span class="dot" style="background:${COLS[(p.n - 1) % COLS.length]}"></span>Rep ${p.n} · ${LIFTS[p.lift] || ''}<span></span></h3>
-      <div class="mg"><div><small>Peak speed</small><b>${f2(m.peakV)}</b> m/s</div><div><small>Max height</small><b>${m.peakOut ? 'out' : (m.maxEst ? '≈' : '') + f0(m.maxH)}</b> cm</div><div><small>Catch</small><b>${f0(m.catchH)}</b> cm</div><div><small>Drop</small><b>${f0(m.drop)}</b> cm</div>
-      <div><small>Max drift</small><b class="${m.maxDevCol}">${f1(m.dev)}</b> cm</div><div><small>Path</small><b><span class="dot d${typeCol(m.type)}"></span>${m.type}</b></div><div><small>DX1 / DX2</small><b>${f1(m.dx1)}/${f1(m.dx2)}</b></div><div><small>Turnover</small><b>${m.turnover == null ? '–' : Math.round(m.turnover * 1000)}</b> ms</div></div>`;
+      <div class="mg"><div><small>Peak speed</small><b>${f2(m.peakV)}</b> m/s</div><div><small>Max height</small><b>${m.peakOut ? 'out' : (m.maxEst ? '≈' : '') + f0(m.maxH)}</b> cm</div><div><small>Receive</small><b>${f0(m.recvH != null ? m.recvH : m.catchH)}</b> cm</div><div><small>Drop</small><b>${f0(m.drop)}</b> cm</div>
+      <div><small>Max drift</small><b class="${m.maxDevCol}">${f1(m.dev)}</b> cm</div><div><small>Path</small><b>${m.type == null ? '–' : `<span class="dot d${typeCol(m.type)}"></span>${m.type}`}</b></div><div><small>DX1 / DX2</small><b>${f1(m.dx1)}/${f1(m.dx2)}</b></div><div><small>Turnover</small><b>${m.turnover == null ? '–' : Math.round(m.turnover * 1000)}</b> ms</div></div>`;
     d.querySelector('h3 span:last-child').textContent = (p.who ? p.who + ' · ' : '') + tm;
     const pc = poseCard(m); if (pc) { const dl = document.createElement('dl'); dl.className = 'pdl'; dl.innerHTML = pc; d.appendChild(dl); }
     const same = packs.filter(q => q.sid === p.sid && q.at <= p.at).map(q => q.m.peakV || 0);
@@ -2400,7 +2612,7 @@ function coachList() {
   }
 }
 $('cLeave').onclick = () => { lcStop(); LC.got.clear(); $('coach').style.display = 'none'; $('live').classList.remove('hide'); $('start').classList.remove('hide'); history.replaceState(null, '', location.pathname); };
-$('joinBtn').onclick = () => lcDialog('Join a LIFTcode', '<p class="note">Type the 4-character code shown on the athlete’s phone.</p><input id="lcIn" autocomplete="off" autocapitalize="characters" maxlength="6" style="width:100%;font:700 28px ui-monospace,monospace;letter-spacing:6px;text-align:center;text-transform:uppercase">',
+$('joinBtn').onclick = () => lcDialog('Join a LIFTcode', '<p class="note">Type the 7-character code shown on the athlete’s phone.</p><input id="lcIn" autocomplete="off" autocapitalize="characters" maxlength="9" style="width:100%;font:700 28px ui-monospace,monospace;letter-spacing:6px;text-align:center;text-transform:uppercase">',
   [['Cancel', lcClose], ['Join', () => { if (coachJoin($('lcIn').value)) lcClose(); else $('lcIn').focus(); }, 1]]);
 { const q = new URLSearchParams(location.search).get('code'); if (q) coachJoin(q); }
 
@@ -2486,12 +2698,46 @@ async function playWalk(t0, t1, run, fn, hold) {
     vid.requestVideoFrameCallback(cb); vid.play().catch(() => {});
   });
 }
+// ---------- which way the lifter faces ----------
+// Toward and away from the lifter need this. The bar path cannot tell it (it was read backwards on all three
+// test clips), but the feet can: toes in front of the heels. The light body model looks at a few phase
+// pictures after the set. Settings, or one tap in the results, overrides it.
+// 'left' = stands left of the bar = faces right in the picture.
+const FACE = { busy: false };
+function faceVote(Ls) { // Ls: landmarks of several frames
+  const v = []; for (const L of Ls) for (const [h, t] of [[29, 31], [30, 32]]) if (L && L[h] && L[t] && Math.min(L[h].visibility || 0, L[t].visibility || 0) > 0.3) v.push(L[t].x - L[h].x);
+  if (v.length < 4) return null; let sum = 0, all = 0; for (const q of v) { sum += q; all += Math.abs(q); } // clearly seen feet count more than nearly end-on ones
+  return Math.abs(sum) < all * 0.6 ? null : sum > 0 ? 'left' : 'right';
+}
+function setFace(f) { if (!f || !lock || !sess) return; lock.face = f; sess.cfg = sessCfg(); refreshReps(); faceRow(); histSave(); }
+function faceRow() {
+  const on = sess && sess.reps.length && lock; $('faceRow').classList.toggle('hide', !on); $('setRow').classList.toggle('hide', !on); if (!on) return;
+  const f = sessCfg().face; $('faceT').textContent = FACE.busy ? 'Checking which way you face…' : f === 'auto' ? 'Which way do you face in the picture?' : 'You face';
+  for (const b of $('faceRow').querySelectorAll('button')) b.classList.toggle('pri', b.dataset.f === f);
+}
+for (const b of document.querySelectorAll('#faceRow button')) b.onclick = () => { if (cfg.face !== 'auto') { cfg.face = 'auto'; save(); } setFace(b.dataset.f); };
+async function findFacing() {
+  if (FACE.busy || cfg.pose === 'off' || !sess || !sess.reps.length || !lock || sessCfg().face !== 'auto') return;
+  const s0 = sess, l0 = lock; FACE.busy = true; faceRow();
+  try {
+    for (let k = 0; k < 20 && !(s0.reps[0].snaps || []).some(q => q.blob); k++) await new Promise(r => setTimeout(r, 100));
+    if (!PL.lm) await loadPose('lite');
+    const Ls = []; if (PL.lm) for (const r of s0.reps.slice(0, 2)) for (const q of (r.snaps || []).slice(0, 7)) {
+      if (sess !== s0 || !q.blob) break; const bmp = await createImageBitmap(q.blob);
+      for (let k = 0; k < 40 && PL.busy; k++) await new Promise(z => setTimeout(z, 50));
+      PL.ts += 1000; PL.busy = true; try { const d = await within(PL.lm.detect(PL.ts, bmp), 4000, null); if (d && d.L) Ls.push(d.L); } finally { PL.busy = false; }
+    }
+    if (sess === s0 && lock === l0 && !l0.face) { const f = faceVote(Ls); note('facing ' + f + ' from ' + Ls.length + ' pictures'); FACE.busy = false; if (f) setFace(f); }
+  } catch (e) { note('facing: ' + e); }
+  FACE.busy = false; if (sess === s0) faceRow();
+}
+const dur1 = () => (vid.duration || 0).toFixed(1);
 async function analyseAll() {
   if (mode !== 'file' || !vid.duration || ANA.on) return;
   if (!tracker) { setMsg('aim', 'Lock on first: tap the bar end on the first frame, then press Analyse.', 'b'); return; }
   try { if (window.Notification && Notification.permission === 'default') Notification.requestPermission(); } catch (e) {}
   if (atEnd()) { vid.currentTime = 0.001; resetSet(true); } // played or analysed already: from the start again
-  vid.pause(); ANA.on = true; ANA.stop = false; keepAwake(); setMsg('aim', null); const run = ++ANA.run; let poseFails = 0, seekFails = 0;
+  vid.pause(); ANA.on = true; ANA.stop = false; keepAwake(); note(`analyse ${vid.videoWidth}x${vid.videoHeight} ${dur1()} s`); setMsg('aim', null); const run = ++ANA.run; let poseFails = 0, seekFails = 0;
   $('ana').classList.remove('hide'); $('anaAsk').classList.add('hide'); $('anaStop').classList.remove('hide'); $('anaBtn').disabled = true; $('playBtn').disabled = true;
   const t0 = performance.now(), dur = vid.duration, tStart = atEnd() ? 0 : vid.currentTime;
   let last = sess.S.length ? sess.S[sess.S.length - 1].t : -1, n = 0;
@@ -2687,7 +2933,7 @@ async function bodyPass() {
     if (!PL.lm && cfg.pose === 'heavy') await loadPose('full'); // no room or no patience on this phone: the medium one
   }
   if (!PL.lm) { $('anaT').textContent = 'Body model could not load'; $('anaS').textContent = 'Showing the bar results.'; setTimeout(() => { $('ana').classList.add('hide'); showResults(); }, 1500); return; }
-  ANA.on = true; ANA.stop = false; const run = ++ANA.run, idx = bodyFrames(), S = sess.S, t0 = performance.now(), raw = new Map(); let fails = 0, k = 0;
+  note('body analysis ' + PL.key); ANA.on = true; ANA.stop = false; const run = ++ANA.run, idx = bodyFrames(), S = sess.S, t0 = performance.now(), raw = new Map(); let fails = 0, k = 0;
   $('anaBtn').disabled = true; $('playBtn').disabled = true;
   const want = new Set(idx); let j = 0;
   if (idx.length) await walkFrames(S[idx[0]].t, S[idx[idx.length - 1]].t + 0.001, run, async mt => {
@@ -2709,6 +2955,7 @@ async function bodyPass() {
   if (run !== ANA.run) return;
   ANA.on = false; $('anaBtn').disabled = false; $('playBtn').disabled = false;
   settlePose(raw);
+  if (cfg.face === 'auto' && !lock.face) { const f = faceVote([...raw.values()].map(d => d.L)); if (f) { lock.face = f; sess.cfg = sessCfg(); for (const r of sess.reps) Object.assign(r, sess.metrics(r)); } }
   if (fails >= 3) setMsg('pose', 'Body model is not answering on this phone: results have the bar only.', 'w');
   for (const r of sess.reps) { Object.assign(r, poseMetrics(r)); lcSendSoon(r); } // the coach gets the body numbers too
   $('anaT').textContent = 'Analysis done'; $('anaS').textContent = 'Opening the results.'; anaNotify(sess.reps.length);
@@ -2790,10 +3037,10 @@ draw();
       pic: sv(`<path d="M34 50v30L14 65zM42 50v30" stroke="${M}"/><path d="M166 50v30l20-15zM158 50v30" stroke="${M}"/><rect x="56" y="40" width="88" height="50" rx="12" fill="${O}" stroke="none"/><path d="M86 66h28M89 60l6-7 7 4 9-11" stroke="#14171c"/>${tx(100, 82, 'Analyse', '#14171c', 12)}`) },
     { t: 'More', p: 'The other tools are under <b>More</b>. <b>Fit ring to plate</b> helps when a tap does not hit the plate. <b>Adjust</b> nudges the crosshair. <b>Track</b> switches between plate centre, sleeve end and bar centre. Video speed, switching the camera and <b>New set</b> are there too.',
       pic: sv(`${box(14, 8, 82, 34)}${box(104, 8, 82, 34)}${box(14, 50, 82, 34)}${box(104, 50, 82, 34)}<ellipse cx="55" cy="25" rx="9" ry="12" stroke="${O}"/><path d="M145 14v22M134 25h22" stroke="${O}"/><circle cx="55" cy="67" r="10" stroke="${O}"/><circle cx="55" cy="67" r="3" stroke="${O}"/>${tx(145, 73, '1×', O, 17)}<rect x="70" y="96" width="60" height="28" rx="8" stroke="${B}"/><path d="M88 110h.1M100 110h.1M112 110h.1" stroke="${B}" stroke-width="6"/>`) },
-    { t: 'Finish set', p: 'Press <b>Finish set</b> for the results. Drag the <b>orange cursor</b> along the graph to see height and speed at any moment. <b>What to improve</b> points at each fix on a slow clip of your own lift. <b>Replay</b> plays it slowly or frame by frame with the bar path on it.',
+    { t: 'Finish set', p: 'Press <b>Finish set</b> for the results. Drag the <b>orange cursor</b> along the graph to see height and speed at any moment. <b>What to improve</b> points at each fix on a slow clip of your own lift. <b>Replay</b> plays it slowly with the bar path on it, and can save that video. The numbers are kept in <b>History</b>.',
       pic: sv(`<path d="M10 90 C 40 88, 60 40, 90 30 S 140 80, 190 85" stroke="${B}"/><path d="M10 70 C 50 72, 80 66, 120 74 S 170 70, 190 70" stroke="${A}" stroke-width="2"/><path d="M110 12v108" stroke="${O}" stroke-width="2"/><circle cx="110" cy="12" r="5" fill="${O}" stroke="none"/>`) },
     { t: 'Share with your coach', p: 'Open <b>Settings</b> and press <b>LIFTcode</b> to get a short code. Your coach taps <b>Coach: join LIFTcode</b> and types it. Each finished rep goes to the coach\'s phone with its numbers, path and pictures. The video stays on your phone. You can open this tour again from Settings.',
-      pic: sv(`<rect x="22" y="22" width="50" height="86" rx="9" stroke="${M}" stroke-width="2"/><rect x="128" y="22" width="50" height="86" rx="9" stroke="${M}" stroke-width="2"/><path d="M80 65h40M110 56l10 9-10 9" stroke="${O}"/>${tx(47, 71, 'L7KP', O, 15)}`) }
+      pic: sv(`<rect x="22" y="22" width="50" height="86" rx="9" stroke="${M}" stroke-width="2"/><rect x="128" y="22" width="50" height="86" rx="9" stroke="${M}" stroke-width="2"/><path d="M80 65h40M110 56l10 9-10 9" stroke="${O}"/>${tx(47, 71, 'L7KP…', O, 12)}`) }
   ];
   let k = 0;
   const show = () => {
