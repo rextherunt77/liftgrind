@@ -1,5 +1,10 @@
 [
  {
+  "v": "0.22.1",
+  "date": "2026-12-22",
+  "note": "New lock on another plate gets its own floor level"
+ },
+ {
   "v": "0.22.0",
   "date": "2026-12-22",
   "note": "v0.22.0: \"What to improve\" section, each cue pointed out on a slow loop of the lift"
