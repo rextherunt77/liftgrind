@@ -147,3 +147,8 @@ Bugs found by going through the whole app with the test clips, a fake camera and
 - The camera is recorded in pieces (`recTick`): pieces without a lift are thrown away, and past 250 MB the oldest lifts lose their video.
 - LIFTcodes have 7 characters (4 still work for athletes on an older version).
 - Crash log: the last 60 events and errors stay on the phone (`note`, `LOG`). If the app was cut off, the next start says so. Settings > Report a problem: the user copies, shares or opens the report as a GitHub issue. Nothing is sent by itself.
+
+### 0.23.1
+- Analyse no longer hangs when the phone's video player stops in the middle ([issue 11](https://github.com/rextherunt77/liftgrind/issues/11)). Only a new frame counts as progress. After about 7 s without one, the video is loaded again and goes on from the same frame (`walkFrames`, `reloadVid`), then frame by frame, and if nothing helps it says where it stopped and keeps the reps found so far.
+- A seek that never finished no longer passes the old picture off as a new frame.
+- The crash log says where and how the video stopped.
