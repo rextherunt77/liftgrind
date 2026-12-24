@@ -1,10 +1,11 @@
 // LIFTGrind offline support: the app opens without internet after the first visit.
 // Network first (so a new version shows up at once when online), the saved copy when offline.
-const CACHE = 'liftgrind-0.22.1';
-// 'liftgrind-models' holds the downloaded body models (app.html, modelBuf) and is kept over updates
+const CACHE = 'liftgrind-0.23.0';
+// 'liftgrind-models' holds the downloaded body models (app.html, modelBuf) and is kept over updates;
+// the other Grind apps share this address, so only LIFTGrind's own old copies are removed
 const FILES = ['./', './index.html', './trystero.js', './manifest.webmanifest', './icons/icon-192.png', './icons/icon-512.png', './icons/icon-maskable-512.png', './icons/apple-touch-icon-180.png', './icons/liftgrind-icon.svg'];
 self.addEventListener('install', e => { e.waitUntil(caches.open(CACHE).then(c => c.addAll(FILES)).then(() => self.skipWaiting())); });
-self.addEventListener('activate', e => { e.waitUntil(caches.keys().then(ks => Promise.all(ks.filter(k => k !== CACHE && k !== 'liftgrind-models').map(k => caches.delete(k)))).then(() => self.clients.claim())); });
+self.addEventListener('activate', e => { e.waitUntil(caches.keys().then(ks => Promise.all(ks.filter(k => /^liftgrind-[\d.]+$/.test(k) && k !== CACHE).map(k => caches.delete(k)))).then(() => self.clients.claim())); });
 self.addEventListener('fetch', e => {
   const r = e.request;
   if (r.method !== 'GET' || new URL(r.url).origin !== location.origin) return;

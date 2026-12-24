@@ -126,3 +126,24 @@ Video stays on the phone. Nothing is uploaded.
 - Results: "What to improve" is a section of its own under the graph and its buttons. Each yellow or red cue has a card with a slow loop (quarter speed, 4:5, cropped to the lifter) from the set's own video. The loop stops on the moment and points at the fault: red or yellow = now, dashed green = aim. Tap to pause. Several cues in a rep: swipe sideways.
 - `fixSpot` says which frame and what to draw per cue key, `fixCut` cuts the frames (only for cards on the screen, the last 3 clips stay in memory), `fixSnap` falls back to the phase picture when there is no video.
 - Torso is not read from shoulders or hips behind the near plate, and a high catch is only claimed when the legs were seen at the bottom and the hips were more than 3 cm above the knees.
+
+### 0.22.2
+Bugs found by going through the whole app with the test clips, a fake camera and made-up bar paths:
+- Reps: touch-and-go reps are all counted (`Session.low`: the lowest point on the floor starts the next rep). Standing up after a pause in the squat, front squats and jerks are not counted as cleans or snatches. A hang lift filmed from the hang on is found; its heights are estimates from the body height (`floorEst`, shown with ≈).
+- Heights: saving Settings or using Adjust measured the floor from the last place the bar was still, for example the shoulders (126 cm became 68 cm). The floor now stays where it was (`Session.resize`), also when a new set starts, and bar centre mode keeps its scale.
+- Changing the lift or the settings with the results open updates the numbers and tips. An emptied drift limit goes back to the default.
+- Live camera after a video no longer stands still. The screen stays on after coming back to the app. Turning the phone drops the lock with a message instead of tracking the wrong place.
+- Opening a video, New set, Track and Live camera stop a running analysis; Finish set and the frame buttons wait for it.
+- LIFTcode: a new code no longer sends the reps shared with the last coach, the coach also gets the body numbers, and what comes from the other phone is checked before it is shown (`cleanPack`).
+- Updating keeps the downloaded body model and leaves the offline files of the other Grind apps alone.
+
+### 0.23.0
+- Which way the lifter faces is read from the feet (toes in front of heels) with the light body model on the phase pictures after a set, or from the body pass (`findFacing`, `faceVote`). Before, it was guessed from the first pull, which was backwards on all three test clips, and the "Lifter stands" setting was backwards too. The results show the direction and one tap changes it. Drift counts only away from the lifter once the direction is known; until then it is the largest distance either way, and toward/away, path type and DX numbers are left out. Path types are not used for hang lifts (their start line is not on the floor).
+- Receive height: where the falling speed of the bar peaks, so where the lifter starts to take its weight (`recvIdx`). The lowest point is now called Bottom. Drop = max height minus receive height.
+- History (IndexedDB `liftgrind`/`sets`): numbers and bar paths of each set, weight on the bar, a graph over time, two sets compared. No video or pictures. The same video analysed again replaces its set.
+- Replay > Save: the rep's video with the bar path and numbers drawn on it, at the chosen replay speed (`exportRep`).
+- Phone on its side: picture on the left, tiles and buttons on the right; the same for replay and pictures.
+- Hang lifts: touch-and-go without a pause at the hips is counted.
+- The camera is recorded in pieces (`recTick`): pieces without a lift are thrown away, and past 250 MB the oldest lifts lose their video.
+- LIFTcodes have 7 characters (4 still work for athletes on an older version).
+- Crash log: the last 60 events and errors stay on the phone (`note`, `LOG`). If the app was cut off, the next start says so. Settings > Report a problem: the user copies, shares or opens the report as a GitHub issue. Nothing is sent by itself.
